@@ -11,6 +11,6 @@
 
 ## 2. UMA Shared-Bus Accounting (`Opus B12`)
 
-On discrete PCIe systems (`RTX 5090 + Dual-Channel DDR5`), GPU HBM (`1,792 GB/s`) and CPU DDR5 (`90 GB/s`) are physically disjoint buses: running cold MoE experts on CPU adds `+90 GB/s` of parallel weight bandwidth (`Strata`, `llama.cpp --moe-cache-cpu-share`).
+On discrete PCIe systems (`RTX 5090 + Dual-Channel DDR5`), GPU HBM (`1,792 GB/s`) and CPU DDR5 (`90 GB/s`) are physically disjoint buses: running cold MoE experts on CPU adds `+90 GB/s` of parallel weight bandwidth (`Strata`, `llama.cpp` hybrid CPU+GPU expert cache split).
 On **UMA systems** (`Apple M4 Max 546 GB/s`, `AMD Strix Halo 256 GB/s`, `DGX Spark GB10 273 GB/s`), CPU cores, GPU SMs/CUs, and NVMe DMA engines share **one memory controller**:
 - CPU miss-expert execution helps **only** if GPU kernel launch/occupancy leaves unused memory-controller slots, never when GPU decode already saturates `> 80%` of $\text{BW}_{\text{shared}}$.

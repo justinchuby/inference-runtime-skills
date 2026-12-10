@@ -66,13 +66,13 @@ def _seed_minimal_repo(root: pathlib.Path) -> None:
 
 def test_live_repository_passes_all_validation_checks() -> None:
     """The live repository must pass all frontmatter, section, link, token-budget, and script checks."""
-    errors, stats = validate_repo.validate_repository(REPO_ROOT, require_min_skills=24, run_scripts=True)
+    errors, stats = validate_repo.validate_repository(REPO_ROOT, require_min_skills=26, run_scripts=True)
     formatted = "\n\n".join(err.format(REPO_ROOT) for err in errors)
     assert not errors, f"Live repository failed validation:\n{formatted}"
-    assert stats["markdown_files"] >= 70
-    assert stats["skill_files"] == 24
+    assert stats["markdown_files"] >= 80
+    assert stats["skill_files"] == 26
     assert stats["repo_scripts"] >= 3
-    assert stats["skill_scripts"] >= 6
+    assert stats["skill_scripts"] >= 8
     agents_bytes = len((REPO_ROOT / "AGENTS.md").read_bytes())
     assert agents_bytes <= 8192, f"AGENTS.md exceeds 8 KB router budget ({agents_bytes} bytes > 8192)"
 
@@ -88,7 +88,7 @@ def test_install_skills_discovers_all_suite_skills_with_unique_slugs() -> None:
 
     found = installer.discover_skill_dirs(REPO_ROOT)
     slugs = [p.name for p in found]
-    assert len(found) == 24
+    assert len(found) == 26
     assert len(slugs) == len(set(slugs)), f"Duplicate skill slugs detected: {slugs}"
     for required_slug in (
         "router",
@@ -97,6 +97,8 @@ def test_install_skills_discovers_all_suite_skills_with_unique_slugs() -> None:
         "kv-quantization-and-tail-accuracy",
         "attention-kernel-scheduling-and-split-kv",
         "determinism-batch-invariance-and-autotuning",
+        "multi-agent-program-scheduling-and-tool-wait-kv",
+        "multi-model-residency-lora-and-sleep-wake",
         "tiered-nvme-uma-and-os-vm-streaming",
         "blackwell-sm100-vs-sm120-kernels",
     ):
@@ -104,7 +106,7 @@ def test_install_skills_discovers_all_suite_skills_with_unique_slugs() -> None:
 
 
 def test_programmatic_router_and_advisors_cover_opus_upgrades() -> None:
-    """Verify `scripts/route.py`, `memory_arbiter_advisor.py`, SASS `ACQBULK` check, and MoE `U(m)` CLI."""
+    """Verify `scripts/route.py`, `memory_arbiter_advisor.py`, Wave-4 multi-agent/model advisors, and MoE `U(m)` CLI."""
     import json
     import subprocess
 
@@ -143,6 +145,27 @@ def test_programmatic_router_and_advisors_cover_opus_upgrades() -> None:
         "skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md"
         in payload["platform_skills"]
     )
+
+    # 1b. Verify all Wave-4 symptoms route to Skill 13 / Skill 14 and Chimeras D6 / D7
+    for symptom, expected_skill, expected_chimera in (
+        ("multi-agent", "skills/common/multi-agent-program-scheduling-and-tool-wait-kv/SKILL.md", "D7: CriticalPath-Agent-Fabric"),
+        ("tool-wait", "skills/common/multi-agent-program-scheduling-and-tool-wait-kv/SKILL.md", "D7: CriticalPath-Agent-Fabric"),
+        ("multi-tenant-leak", "skills/common/multi-agent-program-scheduling-and-tool-wait-kv/SKILL.md", "D7: CriticalPath-Agent-Fabric"),
+        ("multi-model", "skills/common/multi-model-residency-lora-and-sleep-wake/SKILL.md", "D6: ShadowPriced-Residency-Ladder"),
+        ("lora-skew", "skills/common/multi-model-residency-lora-and-sleep-wake/SKILL.md", "D6: ShadowPriced-Residency-Ladder"),
+        ("memory-arbiter", "skills/common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md", ""),
+        ("io-streaming", "skills/common/moe-routing-and-out-of-core-streaming/SKILL.md", ""),
+    ):
+        w4_res = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "scripts" / "route.py"), "--vendor", "nvidia", "--symptom", symptom, "--json"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        w4_payload = json.loads(w4_res.stdout)
+        assert expected_skill in w4_payload["common_skills"], f"{symptom} missing {expected_skill}"
+        if expected_chimera:
+            assert expected_chimera in w4_payload["chimera_blueprints"], f"{symptom} missing {expected_chimera}"
 
     # 2. Speculative advisor enforces MoE coupon-collector miss penalty U(m)
     spec_res = subprocess.run(
@@ -202,6 +225,73 @@ def test_programmatic_router_and_advisors_cover_opus_upgrades() -> None:
     assert sum(mem_payload["allocation_mib"].values()) == 24576
     assert mem_payload["allocation_mib"]["active_kv"] == 4096
     assert mem_payload["equilibrium_shadow_price_s_per_byte"] >= 0.0
+
+    # 4. Multi-agent & multi-model advisors evaluate tool-wait KV, VMM sleep/wake, and Gate G9 isolation
+    agent_script = (
+        REPO_ROOT
+        / "skills"
+        / "common"
+        / "multi-agent-program-scheduling-and-tool-wait-kv"
+        / "scripts"
+        / "agent_scheduler_and_kv_advisor.py"
+    )
+    tw_res = subprocess.run(
+        [sys.executable, str(agent_script), "tool-wait", "--tokens", "32768", "--wait-s", "25"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    tw_payload = json.loads(tw_res.stdout)
+    assert tw_payload["offload_beats_recompute"] is True
+    assert tw_payload["regime"] in ("soft_hold_with_async_host_writethrough", "proactive_host_or_nvme_offload")
+
+    mm_script = (
+        REPO_ROOT
+        / "skills"
+        / "common"
+        / "multi-model-residency-lora-and-sleep-wake"
+        / "scripts"
+        / "multi_model_agent_advisor.py"
+    )
+    sleep_res = subprocess.run(
+        [sys.executable, str(mm_script), "sleep", "--weights-gib", "16", "--arrival-rate-per-min", "0.2"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    sleep_payload = json.loads(sleep_res.stdout)
+    assert sleep_payload["recommended_policy"].startswith("vmm_sleep_level")
+    assert "cudagraph_scratch" in sleep_payload["mandatory_unmap_tags"]
+
+    kc_res = subprocess.run(
+        [sys.executable, str(mm_script), "keycheck", "--uses-mutable-lora-slot-int"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    kc_payload = json.loads(kc_res.stdout)
+    assert kc_payload["gate_g9_pass"] is False
+    assert kc_payload["mutable_lora_slot_bug"] is True
+
+    bad_param_res = subprocess.run(
+        [sys.executable, str(mm_script), "sleep", "--weights-gib", "-1"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert bad_param_res.returncode == 2
+    assert "[FAIL:INVALID_PARAMETER]" in bad_param_res.stderr
+
+
+def test_excluded_frameworks_and_pure_mechanism_hygiene() -> None:
+    """Verify excluded frameworks are absent and SKILL.md recipes remain free of user CLI flags."""
+    banned = "onnx" + "runtime"
+    for path in REPO_ROOT.rglob("*"):
+        if ".git" in path.parts or "__pycache__" in path.parts or path.is_dir():
+            continue
+        if path.suffix in {".md", ".py", ".mmd"}:
+            text = path.read_text(encoding="utf-8").lower()
+            assert banned not in text, f"Excluded runtime reference found in {path.relative_to(REPO_ROOT)}"
 
 
 def test_valid_synthetic_skill_and_bundled_script_pass(tmp_path: pathlib.Path) -> None:

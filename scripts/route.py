@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Programmatic 24-skill router over (vendor, driver, uma, arch, model_features, os, symptom).
+"""Programmatic 26-skill router over (vendor, driver, uma, arch, model_features, os, symptom).
 
-Implements Opus D13: maps structured hardware, driver, OS, UMA, model architecture features,
+Implements Opus D13 + Wave-4 B16..B31: maps structured hardware, driver, OS, UMA, model traits,
 and profiling symptoms directly to the minimal ordered set of `skills/common/*` and
-`skills/platforms/*` skills plus Chimera composite blueprints (`D1..D5`).
+`skills/platforms/*` skills plus Chimera composite blueprints (`D1..D7`).
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import pathlib
 import sys
 from typing import Sequence
 
-ALL_24_SKILLS: tuple[str, ...] = (
+ALL_26_SKILLS: tuple[str, ...] = (
     "skills/router/SKILL.md",
     "skills/common/m-regime-matmul-and-quant-ladders/SKILL.md",
     "skills/common/adaptive-speculative-decoding/SKILL.md",
@@ -28,6 +28,8 @@ ALL_24_SKILLS: tuple[str, ...] = (
     "skills/common/kv-quantization-and-tail-accuracy/SKILL.md",
     "skills/common/attention-kernel-scheduling-and-split-kv/SKILL.md",
     "skills/common/determinism-batch-invariance-and-autotuning/SKILL.md",
+    "skills/common/multi-agent-program-scheduling-and-tool-wait-kv/SKILL.md",
+    "skills/common/multi-model-residency-lora-and-sleep-wake/SKILL.md",
     "skills/platforms/cuda-nvidia/blackwell-sm100-vs-sm120-kernels/SKILL.md",
     "skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/SKILL.md",
     "skills/platforms/cuda-nvidia/sub-20us-pcie-roce-and-nvswitch-collectives/SKILL.md",
@@ -53,10 +55,17 @@ VALID_SYMPTOMS = (
     "hybrid",
     "kv-quant",
     "attention",
+    "memory-arbiter",
     "determinism",
     "tp",
     "io-stream",
+    "io-streaming",
     "accuracy",
+    "multi-agent",
+    "tool-wait",
+    "multi-model",
+    "lora-skew",
+    "multi-tenant-leak",
 )
 
 
@@ -129,35 +138,59 @@ def route_skills(
         _add(common, "skills/common/attention-kernel-scheduling-and-split-kv/SKILL.md")
     elif s == "determinism":
         _add(common, "skills/common/determinism-batch-invariance-and-autotuning/SKILL.md")
+    elif s == "memory-arbiter":
+        _add(common, "skills/common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md")
     elif s == "tp":
         _add(common, "skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md")
-    elif s == "io-stream":
+    elif s in ("io-stream", "io-streaming"):
         _add(common, "skills/common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md")
         _add(common, "skills/common/moe-routing-and-out-of-core-streaming/SKILL.md")
+    elif s in ("multi-agent", "tool-wait", "multi-tenant-leak"):
+        _add(common, "skills/common/multi-agent-program-scheduling-and-tool-wait-kv/SKILL.md")
+        _add(common, "skills/common/radix-kv-prefix-and-swa-caching/SKILL.md")
+        _add(common, "skills/common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md")
+        _add(chimeras, "D7: CriticalPath-Agent-Fabric")
+        if s == "multi-tenant-leak":
+            guardrails.append("Enforce Gate G9 chained cache_salt + model_digest + weight_reload_epoch + canonical_adapter_uid across all KV/encoder/drafter caches.")
+    elif s in ("multi-model", "lora-skew"):
+        _add(common, "skills/common/multi-model-residency-lora-and-sleep-wake/SKILL.md")
+        _add(common, "skills/common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md")
+        _add(chimeras, "D6: ShadowPriced-Residency-Ladder")
+        if s == "lora-skew":
+            guardrails.append("Partition HBM adapter slots into discrete rank buckets {8,16,32,64} and prevent cold starvation via bounded-wait LoRADrainer.")
 
     # 2. Model-feature enrichments
     if feats & {"moe", "out-of-core", "ple"}:
         _add(common, "skills/common/moe-routing-and-out-of-core-streaming/SKILL.md")
         _add(common, "skills/common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md")
-        _add(chimeras, "D1: Value-Priced Elastic Memory & Out-of-Core Speculative MoE")
+        _add(chimeras, "D1: ShadowHeap-MoE-Spec")
         if s == "speculative" or "spec" in feats:
             guardrails.append("Price MoE speculative tree width via U(m) = E*(1 - (1 - k/E)^m) before enabling m > 4.")
     if feats & {"gdn", "mamba", "ssm", "hybrid", "mla", "dsa", "swa"}:
         _add(common, "skills/common/hybrid-recurrent-and-sparse-attention/SKILL.md")
         _add(common, "skills/common/attention-kernel-scheduling-and-split-kv/SKILL.md")
-        _add(chimeras, "D2: Subtree-Masked WY + Log2-Absorbed Integer-PV Hybrid Engine")
-    if feats & {"think", "reasoning", "prefix", "agentic"}:
+        _add(chimeras, "D3: SubtreeWY-SemanticRadix")
+    if feats & {"think", "reasoning", "prefix"}:
         _add(common, "skills/common/radix-kv-prefix-and-swa-caching/SKILL.md")
-        _add(chimeras, "D4: Semantic-Boundary Thinking Controller + .magblk Prefix Streaming")
+        _add(chimeras, "D3: SubtreeWY-SemanticRadix")
+    if feats & {"agentic", "multi-agent", "tool-wait", "cascade"}:
+        _add(common, "skills/common/multi-agent-program-scheduling-and-tool-wait-kv/SKILL.md")
+        _add(common, "skills/common/radix-kv-prefix-and-swa-caching/SKILL.md")
+        _add(chimeras, "D7: CriticalPath-Agent-Fabric")
+    if feats & {"lora", "multi-lora", "multi-model", "sleep-wake"}:
+        _add(common, "skills/common/multi-model-residency-lora-and-sleep-wake/SKILL.md")
+        _add(common, "skills/common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md")
+        _add(chimeras, "D6: ShadowPriced-Residency-Ladder")
     if feats & {"long-ctx", "128k", "1m", "kv-quant"}:
         _add(common, "skills/common/kv-quantization-and-tail-accuracy/SKILL.md")
         _add(common, "skills/common/attention-kernel-scheduling-and-split-kv/SKILL.md")
+        _add(chimeras, "D2: RotAbsorb-LazyFA4")
 
     # 3. Vendor / Driver / Arch / UMA -> Platform skills
     if v == "apple" or d == "metal" or o in ("macos", "darwin", "ios"):
         _add(platform_skills, "skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/SKILL.md")
         _add(platform_skills, "skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md")
-        guardrails.append("Avoid --kv fp8 on M-series (-12% vs FP16/RHT-INT8); keep <=32 MTLResidencySets + 100ms renewal thread.")
+        guardrails.append("Avoid FP8 KV on M-series (-12% vs FP16/RHT-INT8); keep <=32 MTLResidencySets + 100ms renewal thread.")
     elif v == "nvidia" or d == "cuda":
         _add(platform_skills, "skills/platforms/cuda-nvidia/blackwell-sm100-vs-sm120-kernels/SKILL.md")
         _add(platform_skills, "skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/SKILL.md")
@@ -169,7 +202,7 @@ def route_skills(
         if d == "vulkan" or (uma and o in ("windows", "linux") and "rocm" not in d and "hip" not in d):
             _add(platform_skills, "skills/platforms/vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp/SKILL.md")
             _add(platform_skills, "skills/platforms/amd-rocm-hip/rdna-cdna-wmma-and-vgpr-discipline/SKILL.md")
-            _add(chimeras, "D3: Zero-ROCm Vulkan 1.4 CoopMat + Movntdqa Cross-Vendor Stack")
+            _add(chimeras, "D5: ZeroROCm-CoopMat-UMA")
         else:
             _add(platform_skills, "skills/platforms/amd-rocm-hip/rdna-cdna-wmma-and-vgpr-discipline/SKILL.md")
             _add(platform_skills, "skills/platforms/vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp/SKILL.md")
@@ -183,13 +216,13 @@ def route_skills(
         if d == "vulkan" or v == "qualcomm":
             _add(platform_skills, "skills/platforms/vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp/SKILL.md")
 
-    if uma or s in ("capacity", "cold-start", "io-stream", "moe") or o in ("windows", "wsl2") or ("out-of-core" in feats):
+    if uma or s in ("capacity", "cold-start", "io-stream", "io-streaming", "moe", "tool-wait", "multi-model") or o in ("windows", "wsl2") or ("out-of-core" in feats):
         _add(platform_skills, "skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md")
         if uma:
             guardrails.append("UMA shared-bus law: price CPU miss-experts + GPU + 2*NVMe_DMA against single BW_shared.")
 
     _add(common, "skills/common/five-gate-verification-and-negative-results/SKILL.md")
-    _add(chimeras, "D5: Cold-Rotation Row-Class Solver + 8-Gate Verification Harness")
+    _add(chimeras, "D4: AssociativeSplitK-Trellis")
 
     return {
         "query": {
@@ -210,15 +243,17 @@ def route_skills(
 
 def run_self_test() -> int:
     repo_root = pathlib.Path(__file__).resolve().parent.parent
-    assert len(ALL_24_SKILLS) == 24
-    for rel in ALL_24_SKILLS:
+    assert len(ALL_26_SKILLS) == 26
+    for rel in ALL_26_SKILLS:
         assert (repo_root / rel).is_file(), f"Missing skill in catalog: {rel}"
 
-    # Verify every skill in ALL_24_SKILLS (except router itself) is reachable via routing queries
+    # Verify every skill in ALL_26_SKILLS (except router itself) is reachable via routing queries
     reached: set[str] = {"skills/router/SKILL.md"}
     sample_queries = [
         dict(vendor="nvidia", driver="cuda", uma=False, arch="sm120", model_features=["moe", "spec"], os_name="linux", symptom="speculative"),
         dict(vendor="nvidia", driver="cuda", uma=False, arch="sm100", model_features=["tp", "mla"], os_name="linux", symptom="tp"),
+        dict(vendor="nvidia", driver="cuda", uma=False, arch="sm100", model_features=["agentic"], os_name="linux", symptom="multi-agent"),
+        dict(vendor="nvidia", driver="cuda", uma=False, arch="sm90", model_features=["lora"], os_name="linux", symptom="multi-model"),
         dict(vendor="apple", driver="metal", uma=True, arch="m5", model_features=["gdn", "think", "kv-quant"], os_name="macos", symptom="bw"),
         dict(vendor="amd", driver="vulkan", uma=True, arch="gfx1151", model_features=["moe", "out-of-core"], os_name="windows", symptom="capacity"),
         dict(vendor="intel", driver="sycl", uma=False, arch="xe2", model_features=["long-ctx"], os_name="linux", symptom="attention"),
@@ -230,9 +265,9 @@ def run_self_test() -> int:
         reached.update(res["common_skills"])  # type: ignore[arg-type]
         reached.update(res["platform_skills"])  # type: ignore[arg-type]
 
-    missing = set(ALL_24_SKILLS) - reached
+    missing = set(ALL_26_SKILLS) - reached
     assert not missing, f"Unreachable skills in route.py: {sorted(missing)}"
-    print("OK: route.py --self-test passed (all 24 skills reachable and verified on disk).")
+    print("OK: route.py --self-test passed (all 26 skills reachable and verified on disk).")
     return 0
 
 
@@ -245,11 +280,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--driver", default="auto", help="Backend/driver (cuda, metal, hip, vulkan, sycl, webgpu, qnn, cpu).")
     p.add_argument("--uma", action="store_true", help="Set when running on Unified Memory (Apple, Strix Halo, Spark, Tegra, SoC).")
     p.add_argument("--arch", default="", help="Microarchitecture string (e.g. sm100, sm120, gfx1151, gfx1201, m5, xe2).")
-    p.add_argument("--model-features", default="", help="Comma-separated model traits (moe,gdn,mla,dsa,swa,think,out-of-core,spec,tp,kv-quant).")
+    p.add_argument("--model-features", default="", help="Comma-separated model traits (moe,gdn,mla,dsa,swa,think,agentic,lora,multi-model,out-of-core,spec,tp,kv-quant).")
     p.add_argument("--os", dest="os_name", default="linux", help="Target OS (linux, windows, wsl2, macos, ios, android).")
     p.add_argument("--symptom", default="bw", help=f"Primary profiling symptom ({', '.join(VALID_SYMPTOMS)}).")
     p.add_argument("--json", action="store_true", help="Emit JSON output.")
-    p.add_argument("--self-test", action="store_true", help="Verify all 24 skills exist and are reachable.")
+    p.add_argument("--self-test", action="store_true", help="Verify all 26 skills exist and are reachable.")
     return p
 
 

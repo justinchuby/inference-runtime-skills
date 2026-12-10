@@ -10,7 +10,7 @@ description: Compress KV caches safely to 2..8 bits via orthogonal Walsh-Hadamar
 Load this skill whenever enabling sub-FP16 KV caches (`FP8`, `INT8`, `K8V4`, `K8V5`, `Q4`, `SealKV`, `TurboQuant`, `TQ4`) to shrink decode memory bandwidth or fit `128K–1M` context windows:
 
 - **Naive `Q4_0` KV quantization degrades reasoning, code `pass@1`, or JSON tool calls** even when synthetic Needle-in-a-Haystack (`NIAH`) scores stay at `100%`.
-- **Enabling `--kv fp8` speeds up NVIDIA Hopper/Blackwell by `2.5×` yet slows down AMD RDNA4 (`-17%`) or Apple M5 Max (`-12%`)** (`Strata --kv auto`).
+- **Enabling `FP8` KV quantization speeds up NVIDIA Hopper/Blackwell by `2.5×` yet slows down AMD RDNA4 (`-17%`) or Apple M5 Max (`-12%`)** when the runtime lacks capability-gated KV format selection (`Strata`).
 - **Per-block KV dequantization inside FlashAttention burns ALU/FMA pipes** or forces per-tile online-softmax rescaling overhead on every KV block.
 - **Speculative rollback or chunked prefill corrupts quantized KV rings** when quantization lag $L_{\text{lag}} \le W_{\text{verify}}$.
 
@@ -27,7 +27,7 @@ Deep-dive reference: [`references/kv-quant-rotation-and-tail-gates.md`](referenc
    Key quantization errors $\epsilon_K$ enter $\text{softmax}((QK^T + Q\epsilon_K^T)/\sqrt{d})$ **exponentially**, whereas Value errors $\epsilon_V$ average **linearly** across attended tokens $\sum_j p_j \epsilon_{V,j}$.
    - **Default sub-8-bit point**: `K8V4` (`INT8/FP8` Keys + Hadamard-rotated `INT4` Values) saves **-23% to -25% VRAM vs INT8 KV** while avoiding the `Q4_0` Key perplexity cliff.
 
-3. **Vendor-Opposite `--kv fp8` Hardware Gate (`Strata` × `Opus B4`)**:
+3. **Vendor-Opposite `FP8` KV Hardware Gate (`Strata` × `Opus B4`)**:
    $$\text{Use } \texttt{FP8\_E4M3} \text{ KV iff } T_{\text{unpack\_fp8}} < \frac{\Delta B_{\text{kv}}}{\text{BW}_{\text{dram}}}$$
    - **CUDA (`SM89/90/100/120`)**: Hardware `cvt.rn.f16x2.e4m3x2` / TMA FP8 $\implies$ **+150% (`2.5×`)** long-context speedup.
    - **AMD RDNA4 (`gfx1201`) & Apple M-series (`M1–M5`)**: Software bit-shift / LUT unpack inside tight decode attention loops $\implies$ **-17% on RX 9070 XT** and **-12% on M5 Max** vs `FP16` or integer `RHT-INT8` / `K8V4`!
@@ -75,7 +75,7 @@ static_assert(SEAL_KV_FP16_LAG >= 2 * MAX_SPEC_VERIFY_TOKENS,
 | Runtime | Commit / Module | Mechanism | Measured Result |
 | :--- | :--- | :--- | :--- |
 | `uzu` | `attention/rht_int8`, `fa4` | Post-RoPE RHT-INT8 + `log2(v_scale)` `UINT8×UINT8` $PV$ + `8.0`-log2 lazy rescale | **2×** KV BW cut + integer tensor-core $PV$ + **-90%** softmax rescales |
-| `Strata` & `RustingStrata` | `SealKV`, `TurboQuant`, `--kv auto` | `seal4`/`seal2` (`lag=32`), `WHT-128+QJL`, vendor-gated `FP8` vs `FP16`/`k8v4` | **+150%** CUDA `FP8`; avoids **-17% RDNA4** & **-12% M5 Max** regressions |
+| `Strata` & `RustingStrata` | `SealKV`, `TurboQuant`, capability KV router | `seal4`/`seal2` (`lag=32`), `WHT-128+QJL`, vendor-gated `FP8` vs `FP16`/`k8v4` | **+150%** CUDA `FP8`; avoids **-17% RDNA4** & **-12% M5 Max** regressions |
 | `Basalt` | `kv_q4.cu`, `attention_k_eq_v` | `920 B/tok` 3-format (`Q8/Q4/V-only`) + Gemma 4 unrotated V-only | **`1M` context in `< 1 GiB` VRAM**; **2×** lossless `K==V` savings |
 | `Magnitude` | `absorb_affine`, `K8V4` | Load-time $W_Q/W_O$ affine scale fold + INT8-K / rotated INT4-V | Zero decode dequantization instructions; near-FP16 reasoning accuracy |
 | `ExecuTorch` & `llama.cpp` | `#19866` (`TQ4`), `#21038` (WHT) | 4-bit codebook + L2-norm `TQ4` & block Walsh-Hadamard KV rotation | `64K` context on laptop/mobile with `< 3%` PPL delta vs catastrophic raw Q4 |
@@ -84,7 +84,7 @@ static_assert(SEAL_KV_FP16_LAG >= 2 * MAX_SPEC_VERIFY_TOKENS,
 
 - **Never validate `4-bit` KV caches using single-needle NIAH alone (`Opus B4`)**: Unrotated or poorly scaled `Q4` KV passes `100%` NIAH (one dominant attention spike survives noise) while suffering **+8–12% perplexity degradation** and broken multi-hop/JSON tool arguments.
 - **Never apply Hadamard rotation to shared `K==V` layers (`Basalt`)**: Rotating `K` on `attention_k_eq_v` layers breaks raw `V` readout unless un-rotated on `O`, destroying the zero-cost `V`-only aliasing win.
-- **Never enable `--kv fp8` blindly on RDNA4 or Apple Silicon**: Without native hardware FP8 unpack in the attention inner loop, bit-manipulation instructions cost more than the `2×` DRAM savings (`-17%` RX 9070 XT, `-12%` M5 Max).
+- **Never dispatch `FP8` KV blindly on RDNA4 or Apple Silicon**: Without native hardware FP8 unpack in the attention inner loop, bit-manipulation instructions cost more than the `2×` DRAM savings (`-17%` RX 9070 XT, `-12%` M5 Max).
 - **Never quantize the active speculative verification tail (`lag <= W_verify`)**: Quantizing tokens before verification settles forces lossy re-writes or stale KV scales after draft rejection.
 
 ## Verification Contract

@@ -6,7 +6,7 @@ Distilled from [`docs/cross-pollination/async-pipeline-kv-lifecycle-and-moe.md`]
 
 | Runtime Style | Step $t \to t+1$ Token Relay | KV / Pos Metadata Update | Host Completion Wait |
 | :--- | :--- | :--- | :--- |
-| **Python Lazy DAG (`mlx-lm`)** | Unevaluated `mx.array` passed to `_step(y)`; `mx.async_eval(next_y)` before `y.item()` | Capacity-padded KV + device `mx.array` offset (`#5061`) | C++ `StreamThread` + Metal `addCompletedHandler` (`MAX_ACTIVE_TASKS=10`) |
+| **Python Lazy DAG (`mlx-lm`)** | Unevaluated symbolic tensor passed to `step_fn(y)`; queue async DAG eval of `next_y` before scalar readback | Capacity-padded KV + device-resident scalar offset (`#5061`) | C++ `StreamThread` + Metal `addCompletedHandler` (`MAX_ACTIVE_TASKS=10`) |
 | **Python Eager Server (`SGLang` / `vLLM`)** | Dual-stream `FutureMap` negative slots (`-slot_idx`) + `TVM-FFI` (`1–2 µs`) | In-graph Triton metadata hooks (`#32219`) + NumPy block-table diffs (`#25266`) | Dedicated D2H copy stream event for batch $N-1$ while batch $N$ runs |
 | **Native C++/Zig (`LiteRT-LM` / `TensorFold` / `llama.cpp`)** | `Sampler::HandlesInput()` GPU subgraph writing `(tok, pos+1, mask)` | Static `ggml_cgraph` / 512-node CUDA Graph / 128-op `VkCommandBuffer` | iOS ARM64 `LDAXR/WFE`; Linux `50–200 µs` spin; WebGPU `EM_ASYNC_JS` `mapAsync()` |
 

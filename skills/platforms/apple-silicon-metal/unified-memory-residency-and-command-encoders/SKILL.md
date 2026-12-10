@@ -84,7 +84,7 @@ void bind_and_barrier_if_hazard(id<MTLComputeCommandEncoder> enc,
 
 - **Putting all buffers into a single `MTLResidencySet` (`mlx-core #4211`)**: One byte over `iogpu.wired_limit_mb` triggers catastrophic whole-model page-out/page-in thrashing.
 - **Adding `mmap` (`bytesNoCopy`) weight buffers into `MTLResidencySet` (`mlx-core #4883`)**: Fights the macOS unified buffer cache and degrades multi-hundred-GB model throughput.
-- **Lowering `mx.set_wired_limit(0)` while async Metal command buffers are still in flight (`mlx-lm a72e31d`)**: Triggers IOGPU driver stalls or crashes; always synchronize queues first.
+- **Shrinking or zeroing the Metal wired-memory limit while async `MTLCommandBuffer`s are still in flight (`mlx-lm a72e31d`)**: Triggers IOGPU driver stalls or crashes; always synchronize command queues before releasing residency sets or lowering wired caps.
 - **Unbounded dispatches in a single `MTLCommandBuffer` on giant prefill graphs**: Exceeding `500,000` resource bindings aborts command submission; flush at `~450,000`.
 
 ## Verification Contract

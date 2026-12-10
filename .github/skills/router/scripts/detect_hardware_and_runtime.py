@@ -84,6 +84,35 @@ SYMPTOM_TO_COMMON_SKILLS: dict[str, list[str]] = {
         "skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md",
         "skills/common/moe-routing-and-out-of-core-streaming/SKILL.md",
     ],
+    "memory-arbiter": [
+        "skills/common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md",
+        "skills/common/multi-model-residency-lora-and-sleep-wake/SKILL.md",
+    ],
+    "io-streaming": [
+        "skills/common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md",
+        "skills/common/moe-routing-and-out-of-core-streaming/SKILL.md",
+    ],
+    "multi-agent": [
+        "skills/common/multi-agent-program-scheduling-and-tool-wait-kv/SKILL.md",
+        "skills/common/radix-kv-prefix-and-swa-caching/SKILL.md",
+        "skills/common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md",
+    ],
+    "tool-wait": [
+        "skills/common/multi-agent-program-scheduling-and-tool-wait-kv/SKILL.md",
+        "skills/common/radix-kv-prefix-and-swa-caching/SKILL.md",
+    ],
+    "multi-model": [
+        "skills/common/multi-model-residency-lora-and-sleep-wake/SKILL.md",
+        "skills/common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md",
+    ],
+    "lora-skew": [
+        "skills/common/multi-model-residency-lora-and-sleep-wake/SKILL.md",
+        "skills/common/m-regime-matmul-and-quant-ladders/SKILL.md",
+    ],
+    "multi-tenant-leak": [
+        "skills/common/multi-agent-program-scheduling-and-tool-wait-kv/SKILL.md",
+        "skills/common/radix-kv-prefix-and-swa-caching/SKILL.md",
+    ],
     "accuracy": [
         "skills/common/five-gate-verification-and-negative-results/SKILL.md",
         "skills/common/kv-quantization-and-tail-accuracy/SKILL.md",
@@ -250,7 +279,7 @@ def build_recommendations(
         composites = ["PC-PMML", "Elastic-Quadrant-VMM"]
 
     common = list(SYMPTOM_TO_COMMON_SKILLS[symptom])
-    if symptom in ("capacity", "cold-start", "moe") or uma != "Discrete" or os_low == "windows":
+    if symptom in ("capacity", "cold-start", "moe", "io-streaming", "tool-wait", "multi-model") or uma != "Discrete" or os_low == "windows":
         io_skill = "skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md"
         if io_skill not in plat_skills:
             plat_skills.append(io_skill)
@@ -413,7 +442,12 @@ def run_self_test() -> int:
     assert mob.uma_quadrant == "Q4-Mobile-Hetero-UMA"
     assert "heterogeneous-npu-disaggregation-and-zero-copy" in mob.recommended_platform_skills[0]
 
-    print("OK: detect_hardware_and_runtime.py passed all 5 hardware/quadrant simulation self-tests.")
+    ma = build_recommendations(symptom="multi-agent", **SIMULATION_PROFILES["rtx5090"])  # type: ignore[arg-type]
+    assert "skills/common/multi-agent-program-scheduling-and-tool-wait-kv/SKILL.md" in ma.recommended_common_skills
+    mm = build_recommendations(symptom="multi-model", **SIMULATION_PROFILES["rtx5090"])  # type: ignore[arg-type]
+    assert "skills/common/multi-model-residency-lora-and-sleep-wake/SKILL.md" in mm.recommended_common_skills
+
+    print("OK: detect_hardware_and_runtime.py passed all 7 hardware/quadrant & multi-agent/model self-tests.")
     return 0
 
 

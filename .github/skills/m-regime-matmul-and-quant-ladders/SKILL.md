@@ -52,7 +52,7 @@ Let $M$ be token rows, $K$ reduction dim, $N$ output cols, $N_{\text{CU}}$ physi
    - Route $M \in [2, 24]$ to narrow MMA (`8×8` / `16×8` / `16×16`) streaming weights directly into registers/threadgroup memory without full 2D shared-memory staging.
    - Fuse dynamic activation quantization (`FP4` / `INT8` + `bsums` + optional online `FWHT-128` using rational `(x * 408 / 577) >> (log2_N / 2)` for odd $\log_2 N$) into `RMSNorm` and share it across sibling `Q+K+V` or `gate+up` projections (`FlashInfer #2233`, `ExecuTorch dd34e8da`, `TensorFold 8eb95ea22`).
 5. **Preserve `<3%` high-leverage outlier escapes, compress drafters aggressively**:
-   - Keep final decoder layer `o_proj`/`down_proj` (when activations approach FP16 `65,504` / FP8 `448`), MoE `router`, EAGLE `fc`, and `<2 bpw` `attn_v` at 6–16 bits (`--keep-last-layer-fp16`).
+   - Keep final decoder layer `o_proj`/`down_proj` (when activations approach FP16 `65,504` / FP8 `448`), MoE `router`, EAGLE `fc`, and `<2 bpw` `attn_v` at 6–16 bits via selective mixed-precision layer promotion.
    - Quantize speculative MTP/DFlash `lm_head` to **4-bit group-32 `affine4`** (`+16.4%` decode, zero target distribution drift).
 6. **Pair with platform kernel skills**: `skills/platforms/cuda-nvidia/blackwell-sm100-vs-sm120-kernels`, `skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels`, `skills/platforms/amd-rocm-hip/rdna-cdna-wmma-and-vgpr-discipline`, `skills/platforms/vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp`, or `skills/platforms/mobile-npu-arm-cpu/arm-kleidiai-sme-sve-and-big-little-scheduling`.
 

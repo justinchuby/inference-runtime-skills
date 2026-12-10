@@ -9,8 +9,8 @@ description: Classify LLM/VLM/audio inference bottlenecks, auto-detect hardware 
 
 Load this skill **first** whenever optimizing, profiling, porting, or auditing an inference runtime across the **14-engine synthesis** (`TensorRT-Edge-LLM`, `TensorFold`, `llama.cpp`, `mlx-lm`, `mlx`, `LiteRT-LM`, `SGLang`, `vLLM`, `FlashInfer`, `ExecuTorch`, `trymirai/uzu`, `Basalt`, `Strata`/`RustingStrata`, and `magnitudedev/magnitude`) when the bottleneck class or `(vendor, driver, UMA, arch)` trap is not yet isolated.
 
-- Run `python scripts/route.py --vendor <v> --driver <d> --uma <u...> --arch <a> --model-features <f> --os <os> --symptom <s>` (or live host probe `python skills/router/scripts/detect_hardware_and_runtime.py --symptom <class>`) to emit the exact `skills/common/*` + `skills/platforms/*` load order across all **24 skills**.
-- Consult [references/beyond-sota-composites.md](references/beyond-sota-composites.md) and [docs/cross-pollination/opus-second-opinion-audit.md](../../../docs/cross-pollination/opus-second-opinion-audit.md) for cross-runtime composites and Chimera designs `D1..D5`.
+- Run `python scripts/route.py --vendor <v> --driver <d> --uma <u...> --arch <a> --model-features <f> --os <os> --symptom <s>` (or live host probe `python skills/router/scripts/detect_hardware_and_runtime.py --symptom <class>`) to emit the exact `skills/common/*` + `skills/platforms/*` load order across all **26 skills**.
+- Consult [references/beyond-sota-composites.md](references/beyond-sota-composites.md), [docs/cross-pollination/multi-agent-and-multi-model-serving.md](../../../docs/cross-pollination/multi-agent-and-multi-model-serving.md), and [docs/cross-pollination/opus-second-opinion-audit.md](../../../docs/cross-pollination/opus-second-opinion-audit.md) for cross-runtime composites and Chimera designs `D1..D7`.
 - Visual decision trees live in [docs/diagrams/README.md](../../../docs/diagrams/README.md) and the 14-engine synthesis in [docs/cross-pollination/wave3-14-runtime-synthesis.md](../../../docs/cross-pollination/wave3-14-runtime-synthesis.md).
 
 ## Quantitative Crossovers & Equations
@@ -37,7 +37,7 @@ $$\text{GPU Busy} = \left|\bigcup_{s} [t_{\text{start}, s}, t_{\text{end}, s}]\r
 
 1. **Route via Multi-Dimensional `(vendor, driver, UMA, arch, features, os, symptom)` CLI**:
    ```bash
-   # Multi-dimensional programmatic router across all 24 skills
+   # Multi-dimensional programmatic router across all 26 skills
    python scripts/route.py --vendor amd --driver vulkan --uma --arch gfx1151 \
      --model-features moe,kv-quant --os linux --symptom capacity
 
@@ -45,20 +45,22 @@ $$\text{GPU Busy} = \left|\bigcup_{s} [t_{\text{start}, s}, t_{\text{end}, s}]\r
    python skills/router/scripts/detect_hardware_and_runtime.py --symptom bw
    python skills/router/scripts/detect_hardware_and_runtime.py --simulate jetson-thor --symptom speculative --json
    ```
-   Choose `--symptom` from observed profiler signals (`bw`, `launch`, `compute`, `capacity`, `cold-start`, or domain shortcuts `speculative`, `moe`, `hybrid`, `kv-quant`, `attention`, `memory-arbiter`, `determinism`, `io-streaming`, `tp`, `accuracy`).
-2. **Load the Matching Common Skill (`skills/common/*` — 12 Skills)**:
+   Choose `--symptom` from observed profiler signals (`bw`, `launch`, `compute`, `capacity`, `cold-start`, or domain shortcuts `speculative`, `moe`, `hybrid`, `kv-quant`, `attention`, `memory-arbiter`, `determinism`, `io-streaming`, `tp`, `accuracy`, `multi-agent`, `tool-wait`, `multi-model`, `lora-skew`, `multi-tenant-leak`).
+2. **Load the Matching Common Skill (`skills/common/*` — 14 Skills)**:
    - Kernel math / `calibrate:` $M$-dispatch / `W4A4` decode ban: [m-regime-matmul-and-quant-ladders](../../../skills/common/m-regime-matmul-and-quant-ladders/SKILL.md)
    - Speculative decoding + MoE $U(m)$ coupon-collector penalty: [adaptive-speculative-decoding](../../../skills/common/adaptive-speculative-decoding/SKILL.md)
    - Hybrid GDN/Mamba2 (`TreeVerify`, `GdnHeadPairing`, `Cache Bridge`): [hybrid-recurrent-and-sparse-attention](../../../skills/common/hybrid-recurrent-and-sparse-attention/SKILL.md)
-   - Prefix radix / 3-probe `<think>` compaction / cost-aware `SLRU`: [radix-kv-prefix-and-swa-caching](../../../skills/common/radix-kv-prefix-and-swa-caching/SKILL.md)
-   - KKT `s/B` memory arbitration (`ExpertBank <-> KV <-> Prefix`): [memory-arbitration-elastic-kv-and-expert-tiering](../../../skills/common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md)
-   - Rotated KV quant (`SealKV`, `RHT`+`log2(v_scale)`, `--kv auto`, Gate `G3`): [kv-quantization-and-tail-accuracy](../../../skills/common/kv-quantization-and-tail-accuracy/SKILL.md)
+   - Prefix radix / 3-probe `<think>` compaction / chained isolation keys: [radix-kv-prefix-and-swa-caching](../../../skills/common/radix-kv-prefix-and-swa-caching/SKILL.md)
+   - KKT `s/B` memory arbitration (`ExpertBank <-> KV <-> Prefix <-> Sleep`): [memory-arbitration-elastic-kv-and-expert-tiering](../../../skills/common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md)
+   - Rotated KV quant (`SealKV`, `RHT`+`log2(v_scale)`, capability KV router, Gate `G3`): [kv-quantization-and-tail-accuracy](../../../skills/common/kv-quantization-and-tail-accuracy/SKILL.md)
    - `VEC` vs Tensor Core GQA crossover, Split-KV, `LSA` zero-mat indexer: [attention-kernel-scheduling-and-split-kv](../../../skills/common/attention-kernel-scheduling-and-split-kv/SKILL.md)
    - Async step $t+1$ overlap / Gumbel-rejection `UnifiedSampling`: [zero-bubble-async-pipeline-and-sampling](../../../skills/common/zero-bubble-async-pipeline-and-sampling/SKILL.md)
    - MoE routing (`Mixed(1+K+F)`, `MonoMoE SwapAB`, `BW_shared`): [moe-routing-and-out-of-core-streaming](../../../skills/common/moe-routing-and-out-of-core-streaming/SKILL.md)
    - Two-phase graph fusion / `alloc_dep` / startup arenas: [liveness-safe-graph-fusion-and-arenas](../../../skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md)
    - Associative `int32` Split-K determinism, `alpha=8` autotuning & bit-unpack ALU: [determinism-batch-invariance-and-autotuning](../../../skills/common/determinism-batch-invariance-and-autotuning/SKILL.md)
-   - 5-Gate contract + canonical `dual_accuracy_gate.py` tiers: [five-gate-verification-and-negative-results](../../../skills/common/five-gate-verification-and-negative-results/SKILL.md)
+   - 5-Gate contract + canonical `dual_accuracy_gate.py` tiers + `G9..G11`: [five-gate-verification-and-negative-results](../../../skills/common/five-gate-verification-and-negative-results/SKILL.md)
+   - Multi-agent `PLAS` DAG scheduling, Soft-Hold/Offload KV, CoW + `Cascade`, `CacheBlend`: [multi-agent-program-scheduling-and-tool-wait-kv](../../../skills/common/multi-agent-program-scheduling-and-tool-wait-kv/SKILL.md)
+   - Rank-bucketed Multi-LoRA, VA-preserving VMM sleep/wake, `GDSF`, `Bridge-then-Heal`: [multi-model-residency-lora-and-sleep-wake](../../../skills/common/multi-model-residency-lora-and-sleep-wake/SKILL.md)
 3. **Compose the Target Platform Skill (`skills/platforms/<track>/*` — 11 Skills across 6 Tracks)**:
    - **NVIDIA CUDA**: [blackwell-sm100-vs-sm120-kernels](../../../skills/platforms/cuda-nvidia/blackwell-sm100-vs-sm120-kernels/SKILL.md), [cuda-graphs-pdl-and-virtual-kv](../../../skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/SKILL.md), [sub-20us-pcie-roce-and-nvswitch-collectives](../../../skills/platforms/cuda-nvidia/sub-20us-pcie-roce-and-nvswitch-collectives/SKILL.md)
    - **Apple Silicon Metal**: [metal-simdgroup-nax-and-quant-kernels](../../../skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/SKILL.md), [unified-memory-residency-and-command-encoders](../../../skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md)
@@ -67,7 +69,7 @@ $$\text{GPU Busy} = \left|\bigcup_{s} [t_{\text{start}, s}, t_{\text{end}, s}]\r
    - **Mobile NPU & ARM CPU**: [heterogeneous-npu-disaggregation-and-zero-copy](../../../skills/platforms/mobile-npu-arm-cpu/heterogeneous-npu-disaggregation-and-zero-copy/SKILL.md), [arm-kleidiai-sme-sve-and-big-little-scheduling](../../../skills/platforms/mobile-npu-arm-cpu/arm-kleidiai-sme-sve-and-big-little-scheduling/SKILL.md)
    - **Host OS & Storage I/O**: [tiered-nvme-uma-and-os-vm-streaming](../../../skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md)
 4. **Apply Cross-Runtime Composites & Verify**:
-   - Check [references/beyond-sota-composites.md](references/beyond-sota-composites.md) for synergistic server $\leftrightarrow$ edge combinations and Chimera `D1..D5`.
+   - Check [references/beyond-sota-composites.md](references/beyond-sota-composites.md) for synergistic server $\leftrightarrow$ edge combinations and Chimera `D1..D7`.
    - Enforce all 5 gates in [five-gate-verification-and-negative-results](../../../skills/common/five-gate-verification-and-negative-results/SKILL.md).
 
 ## Cross-Engine Evidence

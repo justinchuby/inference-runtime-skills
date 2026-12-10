@@ -34,7 +34,7 @@ Deep-dive reference: [`references/async-overlap-and-sampling-matrix.md`](referen
 ## Step-by-Step Optimization Recipe
 
 1. **Enqueue Step $t+1$ *before* synchronizing Step $t$**:
-   - **Lazy Graph Python (`MLX`)**: Build `next_y = _step(y)` symbolically on unevaluated `mx.array` `y`, call `mx.async_eval(next_y)` first, and only then call `y.item()` (`mlx-lm generate.py`). Promote `KVCache.offset` to a device `mx.array` so variable-accept speculation stays async too.
+   - **Lazy Symbolic DAG Runtimes**: Construct `next_y = step_fn(y)` symbolically over unevaluated device-tensor handles, submit asynchronous graph evaluation of `next_y` first, and only then read step $t$'s scalar token (`mlx-lm generate.py`). Store `KVCache.offset` as a device-resident scalar tensor so variable-accept speculation stays async without host graph breaks.
    - **Eager Dual-Stream Python (`PyTorch`)**: Schedule batch $N+1$ on `schedule_stream` using negative `FutureMap` slot indices (`-slot_idx`), resolved on-device via CUDA event wait after `forward_stream` finishes batch $N$ (`SGLang #11210`); upload only flat NumPy block-table **diffs** (`vLLM #25266`). Above `2,000 tok/s`, call `gc.freeze()` + `gc.disable()` (with manual periodic collection) and bind C++ kernels via `TVM-FFI` (`1–2 µs` vs `15 µs` `pybind11`).
    - **Native C++/Zig (`CUDA/Metal/Vulkan/WebGPU`)**: Chain an on-device input-staging kernel (`Sampler::HandlesInput()`, `LiteRT-LM faba3507`) writing `(sampled_tok, pos+1, mask)` directly into step $t+1$'s device buffers; submit step $t+1$ before awaiting step $t$'s 4-byte `int32` readback.
 2. **Replace OS kernel-sleep waits with low-latency completion primitives**:
@@ -80,7 +80,7 @@ def pre_softmax_filter(logits, min_p: float, top_k: int):
 | `LiteRT-LM` | `faba3507`, `39889f6f`, `fd03d1c3`, `4dcc05f8` | `HandlesInput()` + ARM64 `WFE` + WebGPU `mapAsync` + Highway Top-K | **+15–25%** iOS decode, **-4 ms/tok** WebGPU, **4.8×** CPU Top-K |
 | `FlashInfer` & `vLLM` | `#3461`, `#1641`, `vllm #71717` | `top_k_first` radix sampling + `TVM-FFI` + UVA host grammar bitmasks | **2–4×** sampler speed; **-80..300 µs/step** structured output |
 | `TensorFold` & `llama.cpp` | `#2941`, `b00f466b`, `#33734` | Non-final chunk early-exit + pre-`o_proj` slice + TP sharded argmax | **-3.9% to -11.7%** TTFT; **+5.22%** TP decode |
-| `mlx-lm` | `b43194c`, `24fefe3`, `f79dba7` | 1-step-ahead `mx.async_eval` + `prompt[:-1]` peel + $O(V)$ `min_p` | Zero-bubble Metal pipeline + `-1.5 GB` prefill peak RAM |
+| `mlx-lm` | `b43194c`, `24fefe3`, `f79dba7` | 1-step-ahead lazy DAG queue + `prompt[:-1]` peel + $O(V)$ `min_p` | Zero-bubble Metal pipeline + `-1.5 GB` prefill peak RAM |
 
 ## Anti-Patterns & Reverted Traps
 

@@ -4,29 +4,31 @@ This repository organizes skills using **two-tier progressive disclosure** so co
 
 ## Entrypoint Routing Order
 
-1. Start at root [`AGENTS.md`](../../AGENTS.md), [`scripts/route.py`](../../scripts/route.py), or [`skills/router/SKILL.md`](../../skills/router/SKILL.md) (`python scripts/route.py ...` or `python skills/router/scripts/detect_hardware_and_runtime.py --symptom <class>`) to classify the active bottleneck, probe `(vendor, driver, UMA, arch)`, and review [Beyond-SOTA Composites & Chimera `D1..D5`](../../skills/router/references/beyond-sota-composites.md).
+1. Start at root [`AGENTS.md`](../../AGENTS.md), [`scripts/route.py`](../../scripts/route.py), or [`skills/router/SKILL.md`](../../skills/router/SKILL.md) (`python scripts/route.py ...` or `python skills/router/scripts/detect_hardware_and_runtime.py --symptom <class>`) to classify the active bottleneck, probe `(vendor, driver, UMA, arch)`, and review [Beyond-SOTA Composites & Chimera `D1..D7`](../../skills/router/references/beyond-sota-composites.md).
 2. Load **one** matching Common skill under `skills/common/<skill>/SKILL.md` for universal equations, state-machine invariants, and diagnostic CLI scripts.
 3. Load **one** matching Platform skill under `skills/platforms/<platform>/<skill>/SKILL.md` for ISA tile rules, residency APIs, OS I/O physics, and compiler/driver traps.
 4. Validate changes against [`five-gate-verification-and-negative-results`](../../skills/common/five-gate-verification-and-negative-results/SKILL.md) (`dual_accuracy_gate.py --tier {lossless,quantized,aggressive_lowbit}`) before claiming speedups.
 
-## Complete 24-Skill Catalog (14 Engines Distilled)
+## Complete 26-Skill Catalog (14 Engines Distilled)
 
 ### Router (`1` Skill)
-- [`router`](../../skills/router/SKILL.md) — Multi-dimensional `(vendor, driver, UMA, arch, features, os, symptom)` dispatch (`scripts/route.py`, `detect_hardware_and_runtime.py`) + [Beyond-SOTA Composites & Chimera `D1..D5`](../../skills/router/references/beyond-sota-composites.md).
+- [`router`](../../skills/router/SKILL.md) — Multi-dimensional `(vendor, driver, UMA, arch, features, os, symptom)` dispatch (`scripts/route.py`, `detect_hardware_and_runtime.py`) + [Beyond-SOTA Composites & Chimera `D1..D7`](../../skills/router/references/beyond-sota-composites.md).
 
-### Common Hardware-Agnostic Skills (`12` Skills)
+### Common Hardware-Agnostic Skills (`14` Skills)
 - [`m-regime-matmul-and-quant-ladders`](../../skills/common/m-regime-matmul-and-quant-ladders/SKILL.md) — 4-tier `calibrate:` $M$-dispatch, strict `W4A4` decode ban (`>= 1,024`), `bsums` hoisting, `W2A16` super-scales (`matmul_regime_advisor.py`).
 - [`adaptive-speculative-decoding`](../../skills/common/adaptive-speculative-decoding/SKILL.md) — EAGLE-3/4 vs `DFlash2`/`DMTP`, MoE $U(m)$ coupon-collector penalty, `DDTree`, `CoupledDraft`, `dead_until` grammar skip (`spec_decode_advisor.py`).
-- [`hybrid-recurrent-and-sparse-attention`](../../skills/common/hybrid-recurrent-and-sparse-attention/SKILL.md) — Subtree-masked WY `TreeVerify`, consumer-mask `fill(0)` law, `GdnHeadPairing`, cross-model `Cache Bridge`, $r = m/s < 0.3$ gate.
-- [`radix-kv-prefix-and-swa-caching`](../../skills/common/radix-kv-prefix-and-swa-caching/SKILL.md) — Bidirectional radix trie, 3-probe `<think>` span + 4-boundary semantic checkpoints, cost-aware `SLRU`, `.magblk` NVMe prefix super-blocks.
-- [`memory-arbitration-elastic-kv-and-expert-tiering`](../../skills/common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md) — KKT `s/B` shadow-price arbiter (`ExpertBank <-> KV <-> Prefix`), `PooledKv` 16B cells, `KvElastic` 2 MiB VMM donation (`memory_arbiter_advisor.py`).
-- [`kv-quantization-and-tail-accuracy`](../../skills/common/kv-quantization-and-tail-accuracy/SKILL.md) — `SealKV` `lag=32 > W_verify`, RHT-INT8 + `log2(v_scale)` integer `PV` + FA-4 lazy rescale, `--kv auto` (`RDNA4 -17%` FP8 trap), Opus Gate `G3`.
+- [`hybrid-recurrent-and-sparse-attention`](../../skills/common/hybrid-recurrent-and-sparse-attention/SKILL.md) — Subtree-masked WY `TreeVerify`, consumer-mask `fill(0)` law, `GdnHeadPairing`, $A \cdot S \cdot B$ `Cache Bridge`, $r = m/s < 0.3$ gate.
+- [`radix-kv-prefix-and-swa-caching`](../../skills/common/radix-kv-prefix-and-swa-caching/SKILL.md) — Chained-key bidirectional radix trie, 3-probe `<think>` span + 4-boundary semantic checkpoints, Laplace worth $w_i$ + `.stratapc` NVMe KV.
+- [`memory-arbitration-elastic-kv-and-expert-tiering`](../../skills/common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md) — KKT `s/B` shadow-price arbiter (`ExpertBank <-> KV <-> Prefix <-> Sleep`), `PooledKv` 16B cells, `KvElastic` 2 MiB VMM donation (`memory_arbiter_advisor.py`).
+- [`kv-quantization-and-tail-accuracy`](../../skills/common/kv-quantization-and-tail-accuracy/SKILL.md) — `SealKV` `lag=32 > W_verify`, RHT-INT8 + `log2(v_scale)` integer `PV` + FA-4 lazy rescale, capability-gated KV (`RDNA4 -17%` FP8 trap), Opus Gate `G3`.
 - [`attention-kernel-scheduling-and-split-kv`](../../skills/common/attention-kernel-scheduling-and-split-kv/SKILL.md) — `VEC` vs Tensor Core GQA (`GQA > 4`), occupancy Split-KV, `160x` zero-materialization `LSA` indexer, reverse-`K` MLA `tile_K==tile_V`.
 - [`zero-bubble-async-pipeline-and-sampling`](../../skills/common/zero-bubble-async-pipeline-and-sampling/SKILL.md) — Step $t+1$ host-ahead async overlap, 1-token logit peel, sorting-free Gumbel-rejection `UnifiedSampling`, `vhead_bitplane` Seed Pass.
 - [`moe-routing-and-out-of-core-streaming`](../../skills/common/moe-routing-and-out-of-core-streaming/SKILL.md) — `Mixed(1+K+F)` foresight rows, `MonoMoE SwapAB`, `RouterLookahead v2`, persistent `MoeMega`, `BW_shared` UMA contention law.
 - [`liveness-safe-graph-fusion-and-arenas`](../../skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md) — Two-phase structural + runtime graph fusion, `alloc_dep` view safety, zero-copy weight arena repack + `MADV_DONTNEED`.
 - [`determinism-batch-invariance-and-autotuning`](../../skills/common/determinism-batch-invariance-and-autotuning/SKILL.md) — Associative `int32` Split-K + RNE no-FMA epilogue, `ROTATION_LAYERS = 4` cold-LLC autotuner + $\alpha=8$ yardstick, register bit-unpack ALU cookbook.
-- [`five-gate-verification-and-negative-results`](../../skills/common/five-gate-verification-and-negative-results/SKILL.md) — 5-gate verification contract, canonical `dual_accuracy_gate.py` tiers (`--kl-p99`, `--storage-noise-rms`), negative-result catalog.
+- [`five-gate-verification-and-negative-results`](../../skills/common/five-gate-verification-and-negative-results/SKILL.md) — 5-gate + `G9..G11` verification contract, canonical `dual_accuracy_gate.py` tiers (`--kl-p99`, `--storage-noise-rms`), negative-result catalog.
+- [`multi-agent-program-scheduling-and-tool-wait-kv`](../../skills/common/multi-agent-program-scheduling-and-tool-wait-kv/SKILL.md) — `PLAS` critical-path MLFQ + `W=64` LPM, Soft-Hold/Offload tool-wait KV ($\rho < 1$), CoW + `Cascade`, `CacheBlend`, Gate `G9` salted isolation (`agent_scheduler_and_kv_advisor.py`).
+- [`multi-model-residency-lora-and-sleep-wake`](../../skills/common/multi-model-residency-lora-and-sleep-wake/SKILL.md) — Rank-bucketed Multi-LoRA + `LoRADrainer` + Cake MoE, VA-preserving VMM sleep/wake (`\tau_{\text{sleep}}`), `GDSF` eviction, `8-SM` Green Contexts, `Bridge-then-Heal` (`multi_model_agent_advisor.py`).
 
 ### Platform-Specific Hardware & OS Skills (`11` Skills across `6` Tracks)
 - **NVIDIA CUDA**: [`blackwell-sm100-vs-sm120-kernels`](../../skills/platforms/cuda-nvidia/blackwell-sm100-vs-sm120-kernels/SKILL.md), [`cuda-graphs-pdl-and-virtual-kv`](../../skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/SKILL.md) (`audit_ptx_pdl_and_spills.py`), [`sub-20us-pcie-roce-and-nvswitch-collectives`](../../skills/platforms/cuda-nvidia/sub-20us-pcie-roce-and-nvswitch-collectives/SKILL.md)

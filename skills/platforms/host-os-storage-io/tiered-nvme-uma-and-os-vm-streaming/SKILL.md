@@ -7,7 +7,7 @@ description: Maximize out-of-core NVMe/RAM/VRAM streaming and eliminate OS virtu
 
 ## When to Use
 
-Load this skill whenever weights, KV caches, prefix super-blocks (`.magblk`), or MoE experts stream across **NVMe SSD $\leftrightarrow$ Host DRAM $\leftrightarrow$ GPU/UMA** on Linux, Windows (WDDM & WSL2), or macOS:
+Load this skill whenever weights, KV caches, persistent prefix super-blocks (`.stratapc` / scoped disk KV), or MoE experts stream across **NVMe SSD $\leftrightarrow$ Host DRAM $\leftrightarrow$ GPU/UMA** on Linux, Windows (WDDM & WSL2), or macOS:
 
 - **First-token cold load or out-of-core MoE stalls** on small `4–8 KiB` reads, OS page-cache double-buffering (`kswapd` / Windows Standby thrash), or `15–50 ms` NVMe APST sleep wakeups between chat turns.
 - **Windows WDDM silently pages CUDA allocations over PCIe (`10×` cliff)** when Windows DWM/browser claims `10–15%` of physical VRAM, or `BELOW_NORMAL_PRIORITY_CLASS` + `VirtualLock` triggers a `30×` kernel stall (`Basalt #2115`, `Magnitude 1e5c83d5`).
@@ -45,7 +45,7 @@ Deep-dive reference: [`references/os-io-vmm-and-residency-matrix.md`](references
 3. **macOS Apple Silicon (`F_NOCACHE` + 100 ms Residency Keepalive + Xattr)**:
    - Set `fcntl(fd, F_NOCACHE, 1)` when streaming out-of-core models > `2/3` RAM so Unified Memory isn't split 50/50 with dead Unified Buffer Cache copies.
    - Spawn a lightweight background thread calling `MTLResidencySet` commit/request every **`100 ms`** while a session is warm (`Magnitude`): XNU aggressively unwires idle GPU residency pages after `~1 s` of inter-turn user pause, causing `500–1,200 ms` re-fault spikes on the next keystroke!
-   - Stamp generated `.magblk` / NPU / KV cache directories with `setxattr(..., "com.apple.metadata:com_apple_backup_excludeItem", ...)` so `backupd` (Time Machine) and Spotlight (`mds`) never steal SSD bandwidth during inference.
+   - Stamp generated `.stratapc` / NPU / KV cache directories with `setxattr(..., "com.apple.metadata:com_apple_backup_excludeItem", ...)` so `backupd` (Time Machine) and Spotlight (`mds`) never steal SSD bandwidth during inference.
 4. **NVMe APST Autonomous Sleep Keepalive (`Basalt`)**:
    - Consumer PCIe Gen4/Gen5 SSDs drop into `APST PS3/PS4` deep sleep after `50–200 ms` idle, adding `15–50 ms` wake latency on the first out-of-core expert miss of a new turn. Issue one `4 KiB` direct read every `100 ms` while an interactive out-of-core session is active (stop immediately on session idle timeout).
 
@@ -71,7 +71,7 @@ def wddm_safe_grow_bytes(nvml_free_bytes: int, safety_hysteresis_bytes: int = 51
 
 | Runtime | Commit / PR | Mechanism | Measured Result |
 | :--- | :--- | :--- | :--- |
-| `Magnitude` | `1e5c83d5`, macOS keepalive, `.magblk` | WDDM `nvml` lazy budget clamp + `100 ms` Metal residency renewal + NVMe `.magblk` | Eliminates WDDM `10×` cliff & macOS `1 s` unwire spike; **59.4×** prefix TTFT |
+| `Magnitude` & `RustingStrata` | `1e5c83d5`, macOS keepalive, `.stratapc` | WDDM `nvml` lazy budget clamp + `100 ms` Metal residency renewal + geometry-checked NVMe KV | Eliminates WDDM `10×` cliff & macOS `1 s` unwire spike; **59.4×** warm prefix TTFT |
 | `Basalt` | `#2115`, `nvme_keepalive` | Windows `WorkingSetLedger` (`512 MiB` hysteresis) + APST keepalive + `IOCP` | Zero `VirtualLock` `30×` stalls; sub-ms Turn-N NVMe expert wake |
 | `uzu` | `loader/geometric_ramp` | `256 KiB × (11/5)` geometric NVMe chunk ramp | Sub-ms layer-0 compute start + full sequential NVMe saturation |
 | `TensorFold` & `llama.cpp` | `#3667`, `#33698` | `8 MiB` `io_uring` `O_DIRECT` + `>1.2×`/`>0.67×` RAM bypass | **7.4×** faster NVMe reads (`7.8 GB/s`); **+84.8%** SSD PLE decode |

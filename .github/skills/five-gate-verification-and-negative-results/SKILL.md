@@ -47,8 +47,9 @@ Execute all **5 Gates** in strict order — **stop immediately if any gate fails
    - Also check the **5-invariant determinism contract** (`TensorFold`): `run 1 == run 2`, `solo == concurrent`, `fresh == resumed prefix`, `TP=1 == TP=k` (when symmetric wire rounding applies), and `drafted == undrafted` (`T=0`).
 4. **Gate 4 — Cold/Warm Multi-Stream ABBA End-to-End Serving**:
    - Run interleaved `ABBA` full-model serving across `BS=1` and `BS=8..32` at both short (`4K`) and long (`32K–128K`) contexts. If speculative decoding is active, verify adaptive depth controllers did not shift into a slower operating point (`TensorFold #3305`).
-5. **Gate 5 — Reproducible Receipt & Negative-Result Recording**:
-   - Record commit SHA, exact hardware SKU (`SM120` vs `SM100`, `M2` vs `M5`, `gfx1151` vs `gfx1201`), compiler version, Gate 1–4 metrics, and log any failed/reverted hypotheses so future sessions never repeat them.
+5. **Gate 5 — Reproducible Receipt, Extended Serving Gates (`G9–G11`) & Negative-Result Recording**:
+   - Record commit SHA, exact hardware SKU (`SM120` vs `SM100`, `M2` vs `M5`, `gfx1151` vs `gfx1201`), compiler version, Gate 1–4 metrics, and log failed/reverted hypotheses.
+   - When touching prefix/KV caches, agent schedulers, Multi-LoRA, or VMM sleep/wake, also enforce [`docs/cross-pollination/opus-second-opinion-audit.md`](../../../docs/cross-pollination/opus-second-opinion-audit.md) **Gates `G9` (Multi-Tenant & Adapter/Epoch Key Isolation)**, **`G10` (Agentic Tool-Loop Goodput & Fairness)**, and **`G11` (20-Cycle Sleep/Wake & Single-Hop Cache Bridge Integrity)**.
 
 ### Reference 5-Gate Execution Checklist
 

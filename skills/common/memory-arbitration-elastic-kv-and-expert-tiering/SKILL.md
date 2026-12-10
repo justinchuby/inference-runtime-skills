@@ -9,7 +9,7 @@ description: Arbitrate physical VRAM/UMA dynamically across MoE expert caches, g
 
 Load this skill whenever multiple runtime subsystems compete for a fixed physical VRAM or unified-memory budget—especially long-context MoE serving (`Model + MaxKV > VRAM`), multi-turn agentic sessions, or variable-concurrency servers:
 
-- **Static `--gpu-memory-utilization` partitions starve either MoE decode or KV growth**: pre-reserving `256K` KV leaves expert slots cold at short context, while pinning cold experts causes OOM as context grows.
+- **Fixed boot-time pool partitions starve either MoE decode, KV growth, or sleeping models**: pre-reserving `256K` KV leaves expert slots cold at short context, while pinning cold experts causes OOM as context grows.
 - **Virtual Memory (`cuMemMap` / HIP VMM) wastes `40×–64×` physical VRAM on idle batch slots** when mapping `2 MiB` physical granules per `(layer, head_kind)` tensor.
 - **Prefix caches thrash (`0%` multi-turn hit rate)** because the allocator prices KV reserve from `max_context / 2` instead of observed live turn length (`Magnitude #389`).
 - **Apple Silicon or Vulkan heaps spike RSS on unvisited KV pages** or oscillate physical `2 MiB` / `64 MiB` pages back and forth across turn boundaries.
@@ -18,14 +18,14 @@ Deep-dive reference: [`references/elastic-vmm-and-shadow-pricing-matrix.md`](ref
 
 ## Quantitative Crossovers & Equations
 
-Let $M_{\text{phys}}$ be total physical device memory partitioned into fixed granules $\Delta$ (`2 MiB` VMM pages or `64 MiB` `ServingHeap` slabs) across consumers $i \in \{\text{ActiveKV}, \text{ExpertBank}, \text{PrefixCache}, \text{DraftVerify}, \text{Staging}\}$ with allocations $\sum_i x_i \le M_{\text{phys}}$:
+Let $M_{\text{phys}}$ be total physical device memory partitioned into fixed granules $\Delta$ (`2 MiB` VMM pages or `64 MiB` `ServingHeap` slabs) across consumers $i \in \{\text{ActiveKV}, \text{ExpertBank}, \text{PrefixCache}, \text{ToolWaitKV}, \text{SleepingModel}, \text{AdapterSlots}, \text{DraftVerify}\}$ with allocations $\sum_i x_i \le M_{\text{phys}}$:
 
-1. **Universal Value-Density (`s/B`) KKT Optimality Condition (`Magnitude serving_heap.rs` × `Opus B2`)**:
+1. **Universal Value-Density (`s/B`) KKT Optimality Condition (`Magnitude serving_heap.rs` × `Opus B2, B16`)**:
    Define each consumer's marginal latency-saved per byte $\mu_i(x_i) = -\partial T_{\text{turn}} / \partial x_i$ (`seconds / byte`):
    $$\mu_{\text{expert}}(e) = \frac{p_{\text{hit}}(e) \cdot (\tau_{\text{host}} - \tau_{\text{vram}})}{B_{\text{expert}}}, \quad
      \mu_{\text{prefix}}(c) = \frac{p_{\text{reuse}}(c) \cdot T_{\text{prefill}}(c)}{B_{\text{block}}(c)}, \quad
-     \mu_{\text{draft}}(d) = \frac{\Delta T_{\text{spec}}(d)}{B_{\text{draft}}(d)}$$
-   At equilibrium, every non-saturated elastic pool shares equal marginal shadow price $\lambda^*$: $\mu_i(x_i^*) = \lambda^*$. `ActiveKV` holds hard priority ($\mu_{\text{kv}} = +\infty$) up to observed live token demand.
+     \mu_{\text{sleep}}(m) = \frac{\lambda_m \cdot T_{\text{wake}}(m)}{W(m)}$$
+   Tool-wait unpinned KV bids $\mu_{\text{tool}}(s) = P_{\text{return}}(\Delta t) \cdot \min(T_{\text{pf}}, T_{\text{reload}})/B_{\text{kv}}$ and rank-bucketed LoRA slots bid $\lambda_a T_{\text{load},a}/B_{\text{slot}}(r_a)$ ([multi-model-residency-lora-and-sleep-wake](../multi-model-residency-lora-and-sleep-wake/SKILL.md)). At equilibrium, every non-saturated elastic pool shares equal marginal shadow price $\lambda^*$: $\mu_i(x_i^*) = \lambda^*$, while `ActiveKV` holds hard priority up to observed live token demand.
 
 2. **Anti-Thrash Migration Hysteresis Gate (`Opus B2`)**:
    Reassign granule $\Delta$ from donor $j$ to recipient $i$ over horizon $H$ steps (`H >= 16`) iff net saved time strictly exceeds remap + DMA cost $C_{\text{mig}}$:
@@ -72,7 +72,7 @@ def rebalance_granule(pools, granule_bytes: int, horizon_steps: int, mig_cost_s:
 | Runtime | Commit / Module | Mechanism | Measured Result |
 | :--- | :--- | :--- | :--- |
 | `Magnitude` | `serving_heap.rs`, `#389` | `64 MiB` universal `s/B` arbiter + observed-turn KV pricing | **22.7×** faster Turn-7 TTFT (`1.53s -> 0.067s`); zero static pool tuning |
-| `Strata` | `KvElastic`, `--kv-grow` | `2 MiB` cold-expert VMM stage lend to growing KV + reclaim on reset | **5.27×–6.78×** decode speedup at `128K–262K` on 16–24 GB GPUs |
+| `Strata` | `KvElastic` VMM donor | `2 MiB` cold-expert VMM stage lend to growing KV + reclaim on reset | **5.27×–6.78×** decode speedup at `128K–262K` on 16–24 GB GPUs |
 | `Basalt` | `kv_pool.cu` (`PooledKv`) | Side-by-side `16 B` all-layer cells per `2 MiB` VMM granule + `set_unmapped` | **0 B** idle batch-slot VRAM (eliminates `40×–64×` per-layer VMM waste) |
 | `vLLM` | `#56492` (`ExtensibleKVCache`) | Pre-reserved VA + post-graph `cuMemMap` physical KV growth | Elastic KV expansion without recapturing CUDA Graphs |
 | `uzu` | `metal/placement_heap` | Metal 4 `MTLHeapType::Placement` sparse page-table KV mapping | Zero physical UMA backing for unvisited max-context KV pages |
@@ -87,5 +87,5 @@ def rebalance_granule(pools, granule_bytes: int, horizon_steps: int, mig_cost_s:
 ## Verification Contract
 
 1. **Pointer-Stability & Zero-Idle-VRAM Gate**: Capture CUDA/HIP Graphs at startup, grow `ActiveKV` from `1K -> 128K` via cold-expert granule donation, then reset sequences and assert `0` graph recaptures and `0 B` idle slot physical backing.
-2. **Multi-Turn Workload Replay Gate (`Opus G1`)**: Replay an interleaved trace (short tool-call turns + cached prefixes + one `128K` turn) and verify both p50/p99 TTFT and decode `tok/s` beat static `--gpu-memory-utilization` splits with `< 1%` granule remap overhead.
+2. **Multi-Turn Workload Replay Gate (`Opus G1`)**: Replay an interleaved trace (short tool-call turns + cached prefixes + one `128K` turn) and verify both p50/p99 TTFT and decode `tok/s` beat fixed boot-time pool splits with `< 1%` granule remap overhead.
 3. **Accuracy Gate**: Pass `quantized` or `lossless` tier in [`dual_accuracy_gate.py`](../five-gate-verification-and-negative-results/scripts/dual_accuracy_gate.py) across `grow -> shrink -> regrow` VMM cycles with `0xff` NaN-poisoned unmapped-tail canary checks.

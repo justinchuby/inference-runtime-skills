@@ -76,11 +76,10 @@ void release_repacked_weight_pages_safely(uint8_t* map_base, size_t metadata_end
 ## Verification Contract
 
 1. Cold-boot twice in a row: verify Run 1 populates all role-keyed NPU cache entries (`vision`, `audio`, `prefill`, `decode`) and Run 2 reaches first token in **`< 3.0 s`** with `0` NPU recompilations:
-   ```bash
-   # Android QNN / NeuroPilot cold-vs-warm cache & RSS verification
-   adb shell "rm -rf /data/local/tmp/npu_cache/* && /data/local/tmp/litert_lm_bench --cache_dir=/data/local/tmp/npu_cache"
-   adb shell "/data/local/tmp/litert_lm_bench --cache_dir=/data/local/tmp/npu_cache" # Assert init_ms < 3000
-   adb shell "cat /proc/\$(pidof litert_lm_bench)/status | grep -E 'VmHWM|VmRSS'"
+   ```cpp
+   // Cold-vs-warm role-keyed NPU binary cache & PeakRSS verification invariant:
+   // Run 1 (empty cache_dir): compiles {vision, audio, prefill, decode} artifacts cleanly.
+   // Run 2 (populated cache_dir): 0 compiler invocations, first_token_ms < 3000, VmHWM <= 1.05 * delegated_weights.
    ```
 2. Force Linux/Android memory reclaim (`echo 3 > /proc/sys/vm/drop_caches` or `process_madvise`) after prime-shape specialization and assert patched tensor shapes remain intact (zero `4099`/`1031` prime-sentinel reversions).
 3. Inspect `dmabuf` / `RSS` counters during NPU prefill $\to$ GPU decode handoff to confirm **zero host-staging copies** and `PeakRSS <= 1.05 * delegated_weights`:
