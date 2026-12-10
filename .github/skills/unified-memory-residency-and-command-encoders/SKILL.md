@@ -1,6 +1,8 @@
 ---
 name: unified-memory-residency-and-command-encoders
 description: Prevent 56x macOS Metal residency thrashing on 100-400+ GB models via <=32 sharded MTLResidencySets, run persistent untracked concurrent command encoders under the 500K descriptor cap, wake host threads with ARM64 LDAXR/WFE, and scale multi-Mac clusters over Thunderbolt 5 RDMA (jaccl).
+surprise_score: 9.2
+surprise_tier: 4
 ---
 
 # Apple Unified Memory Residency, Command Encoders & Thunderbolt 5 RDMA

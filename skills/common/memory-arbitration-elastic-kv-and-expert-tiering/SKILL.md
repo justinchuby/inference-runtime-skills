@@ -1,6 +1,8 @@
 ---
 name: memory-arbitration-elastic-kv-and-expert-tiering
 description: Arbitrate physical VRAM/UMA dynamically across MoE expert caches, growing KV caches, prefix caches, and speculative scratch via marginal s/B shadow pricing, side-by-side PooledKv VMM cells, and 2 MiB cold-expert page donation.
+surprise_score: 8.1
+surprise_tier: 3
 ---
 
 # Dynamic Memory Arbitration, Elastic KV & Expert Tiering

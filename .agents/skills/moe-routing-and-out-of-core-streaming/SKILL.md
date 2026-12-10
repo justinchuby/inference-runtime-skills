@@ -1,6 +1,8 @@
 ---
 name: moe-routing-and-out-of-core-streaming
 description: Optimize Mixture-of-Experts (MoE) and Per-Layer Embeddings (PLE) via Zipf-safe 3-regime token-sort gating, broadcast quantize-once scatter, non-PoT single-wave tiles (N24/48/72/80 + 64-col), deterministic FP32 top-k reduction, and in-graph CLOCK/ClassLRU O_DIRECT streaming.
+surprise_score: 7.8
+surprise_tier: 3
 ---
 
 # MoE Routing, Skew-Safe Tiling & Out-of-Core Streaming

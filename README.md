@@ -34,7 +34,18 @@ flowchart TD
    - `skills/platforms/vulkan-intel-xpu-webgpu/` — [Zero-ROCm RDNA3/Strix Halo Vulkan 1.4 `coopmat`, `(vendor, UMA, arch)` register rules & TDR-safe GPU loops](skills/platforms/vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp/SKILL.md) plus [Intel Xe2 DPAS/SOA `Q2_K` & WebGPU streaming](skills/platforms/vulkan-intel-xpu-webgpu/intel-xe2-sycl-and-webgpu-streaming/SKILL.md).
    - `skills/platforms/mobile-npu-arm-cpu/` — [Disaggregated NPU prefill + storage-domain KV zero-point init + `AHardwareBuffer` zero-copy](skills/platforms/mobile-npu-arm-cpu/heterogeneous-npu-disaggregation-and-zero-copy/SKILL.md) plus [`smidr_el1` SME SMCU cap, `SME2` `base+2*nr` packer & 1-reg `vqtbl1q_s8`](skills/platforms/mobile-npu-arm-cpu/arm-kleidiai-sme-sve-and-big-little-scheduling/SKILL.md).
    - `skills/platforms/host-os-storage-io/` — [Geometric NVMe ramp, Linux `io_uring`, Windows WDDM/`WorkingSetLedger`, macOS `100 ms` wire renewal & APST keepalive](skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md).
-4. **Forensic Provenance & Visual Routers ([`docs/forensics/`](docs/forensics/README.md), [`docs/cross-pollination/`](docs/cross-pollination/README.md), [`docs/diagrams/`](docs/diagrams/README.md))**: 13 forensic & tip-of-`main` blind-spot reports across 14 engines, 10 cross-runtime & `Opus 5.5` syntheses, and 8 Mermaid architectural decision trees.
+4. **Forensic Provenance & Visual Routers ([`docs/forensics/`](docs/forensics/README.md), [`docs/cross-pollination/`](docs/cross-pollination/README.md), [`docs/diagrams/`](docs/diagrams/README.md))**: 13 forensic & tip-of-`main` blind-spot reports across 14 engines, 11 cross-runtime, `Opus 5.5`, & surprise-audit syntheses, and 9 Mermaid architectural decision trees + 1 SVG surprise distribution dashboard.
+
+---
+
+## Expected vs. Surprising: 26-Skill Surprise Distribution
+
+An independent evaluation session rated all **26 skills** against what a seasoned inference-systems engineer would expect when building a runtime from scratch (`S1` conventional-wisdom reversal `35%`, `S2` undocumented silicon/compiler/OS behavior `25%`, `S3` algorithmic elegance `20%`, `S4` silent-trap blast radius `20%`). Every `SKILL.md` frontmatter carries its `surprise_score` and `surprise_tier`, backed by [`skills/surprise_scores.json`](skills/surprise_scores.json) and the full technique-by-technique ledger in [`docs/cross-pollination/skill-surprise-analysis.md`](docs/cross-pollination/skill-surprise-analysis.md):
+
+![26-Skill Surprise Distribution](docs/diagrams/skill-surprise-distribution.svg)
+
+- **Distribution (`1.0–9.8 / 10`, mean `7.72`, median `8.1`, SD `1.88`)**: **Platform skills average `8.94`** (`9/11` in **Tier 4: Paradigm-Shifting**, driven by undocumented ISA/compiler/OS traps with `mean S2 = 9.30`), **Common skills average `7.24`** (peaking where precision, lifecycle, or scheduler fairness invert intuitive behavior), and the organizational **`router` anchors `1.0`**.
+- **Tier Breakdown**: **Tier 4 (`8.3–10.0`, `11` skills)** — folklore-breaking reversals (`metal-simdgroup-nax-and-quant-kernels` `9.8` hidden `.ll` AIR `igemm` + 64B `BypassL1L2`; `cuda-graphs-pdl-and-virtual-kv` `9.6` `__restrict__` loads hoisted above `ACQBULK`; `sub-20us-pcie-roce-and-nvswitch-collectives` `9.4` `-0.0` Lamport deadlock & TP wire-rounding; `unified-memory-residency-and-command-encoders` `9.2` `56.3×` residency-set sharding; `blackwell-sm100-vs-sm120-kernels` `9.1` TMEM split; `kv-quantization-and-tail-accuracy` `9.0` CUDA `+2.5×` vs RDNA4 `-17%` / M5 `-12%` FP8 KV reversal) · **Tier 3 (`6.5–8.2`, `10` skills)** — counterintuitive multi-agent/model, MoE, hybrid, and SME traps · **Tier 2 (`4.5–6.4`, `3` skills)** — nuanced regime crossovers · **Tier 1 (`0.0–4.4`, `2` skills)** — foundational routing & verification hygiene.
 
 ---
 

@@ -74,6 +74,29 @@ def _add(acc: list[str], item: str) -> None:
         acc.append(item)
 
 
+_SURPRISE_CACHE: dict[str, dict[str, object]] | None = None
+
+
+def _load_surprise_index() -> dict[str, dict[str, object]]:
+    global _SURPRISE_CACHE
+    if _SURPRISE_CACHE is not None:
+        return _SURPRISE_CACHE
+    registry_path = pathlib.Path(__file__).resolve().parent.parent / "skills" / "surprise_scores.json"
+    if not registry_path.is_file():
+        _SURPRISE_CACHE = {}
+        return _SURPRISE_CACHE
+    payload = json.loads(registry_path.read_text(encoding="utf-8"))
+    _SURPRISE_CACHE = {
+        str(entry["source_path"]).replace("\\", "/"): {
+            "surprise_score": float(entry["surprise_score"]),
+            "surprise_tier": int(entry["surprise_tier"]),
+            "flagship_callout": str(entry.get("flagship_callout", "")),
+        }
+        for entry in payload.get("skills", [])
+    }
+    return _SURPRISE_CACHE
+
+
 def route_skills(
     vendor: str = "auto",
     driver: str = "auto",
@@ -224,6 +247,19 @@ def route_skills(
     _add(common, "skills/common/five-gate-verification-and-negative-results/SKILL.md")
     _add(chimeras, "D4: AssociativeSplitK-Trellis")
 
+    surprise_idx = _load_surprise_index()
+    selected = [*common, *platform_skills]
+    surprise_scores = {
+        rel: surprise_idx[rel]["surprise_score"]
+        for rel in selected
+        if rel in surprise_idx
+    }
+    surprise_tiers = {
+        rel: surprise_idx[rel]["surprise_tier"]
+        for rel in selected
+        if rel in surprise_idx
+    }
+
     return {
         "query": {
             "vendor": v,
@@ -236,6 +272,8 @@ def route_skills(
         },
         "common_skills": common,
         "platform_skills": platform_skills,
+        "surprise_scores": surprise_scores,
+        "surprise_tiers": surprise_tiers,
         "chimera_blueprints": chimeras,
         "guardrails": guardrails,
     }
@@ -244,8 +282,11 @@ def route_skills(
 def run_self_test() -> int:
     repo_root = pathlib.Path(__file__).resolve().parent.parent
     assert len(ALL_26_SKILLS) == 26
+    surprise_idx = _load_surprise_index()
+    assert len(surprise_idx) == 26, f"Expected 26 entries in skills/surprise_scores.json, got {len(surprise_idx)}"
     for rel in ALL_26_SKILLS:
         assert (repo_root / rel).is_file(), f"Missing skill in catalog: {rel}"
+        assert rel in surprise_idx, f"Missing surprise score for skill: {rel}"
 
     # Verify every skill in ALL_26_SKILLS (except router itself) is reachable via routing queries
     reached: set[str] = {"skills/router/SKILL.md"}
@@ -264,6 +305,8 @@ def run_self_test() -> int:
         res = route_skills(**q)  # type: ignore[arg-type]
         reached.update(res["common_skills"])  # type: ignore[arg-type]
         reached.update(res["platform_skills"])  # type: ignore[arg-type]
+        for s_rel in [*res["common_skills"], *res["platform_skills"]]:  # type: ignore[union-attr]
+            assert s_rel in res["surprise_scores"]  # type: ignore[operator]
 
     missing = set(ALL_26_SKILLS) - reached
     assert not missing, f"Unreachable skills in route.py: {sorted(missing)}"
@@ -310,12 +353,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.json:
         print(json.dumps(plan, indent=2))
     else:
+        scores = plan["surprise_scores"]  # type: ignore[assignment]
+        tiers = plan["surprise_tiers"]  # type: ignore[assignment]
         print("Recommended Common Skills:")
         for s in plan["common_skills"]:  # type: ignore[union-attr]
-            print(f"  - {s}")
+            tag = f" [surprise {scores[s]:.1f}/10 · T{tiers[s]}]" if s in scores else ""  # type: ignore[index]
+            print(f"  - {s}{tag}")
         print("Recommended Platform Skills:")
         for s in plan["platform_skills"]:  # type: ignore[union-attr]
-            print(f"  - {s}")
+            tag = f" [surprise {scores[s]:.1f}/10 · T{tiers[s]}]" if s in scores else ""  # type: ignore[index]
+            print(f"  - {s}{tag}")
         if plan["guardrails"]:
             print("Critical Hardware/OS Guardrails:")
             for g in plan["guardrails"]:  # type: ignore[union-attr]

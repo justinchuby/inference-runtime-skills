@@ -166,9 +166,9 @@ flowchart TD
     Spec --> Trie["uzu GPU Trie DFS Bitmask:<br/>Incremental grammar.rollback() +<br/>O(1) dead_until = trie_end + 1<br/>subtree skip on invalid node"]
 
     KV --> Pooled["Basalt PooledKv Side-by-Side Cells:<br/>1 VMM granule maps ALL layers per pos;<br/>add_fixed / set_unmapped => 0 idle VRAM"]
-    KV --> K8V4["Strata Asymmetric --kv k8v4:<br/>INT8 Keys + Hadamard-Rotated INT4 Values<br/>(-23% VRAM vs INT8, avoids q4_0 PPL cliff)<br/>+ --kv-streaming (32K VRAM + RAM tail)"]
+    KV --> K8V4["Strata Asymmetric K8V4 KV:<br/>INT8 Keys + Hadamard-Rotated INT4 Values<br/>(-23% VRAM vs INT8, avoids q4_0 PPL cliff)<br/>+ Hybrid 32K VRAM + RAM Tail Streaming"]
 
-    Tier --> Lend["Strata --kv-grow & Stage Lend:<br/>Loan unused KV VMM to GPU MoE cache;<br/>reclaim as context grows + CPU AVX-512<br/>in-place miss compute + pair profiles"]
+    Tier --> Lend["Strata Elastic KV VMM & Stage Lend:<br/>Loan unused KV VMM to GPU MoE cache;<br/>reclaim as context grows + CPU AVX-512<br/>in-place miss compute + pair profiles"]
     Tier --> Mag["Magnitude Seismic + Solver:<br/>Capability where-clauses (never PCI-ID)<br/>+ Combinatorial neighborhood solver<br/>arbitrating flexing KV vs 3-tier MoE"]
 
     Det --> BInv["Basalt Row-Class Invariance:<br/>Canonical prompt grid => bitwise identical<br/>solo vs batch vs draft (until KV growth<br/>evicts GPU expert copy to CPU RAM)"]
@@ -214,3 +214,10 @@ flowchart TD
 
     D1 & D2 & D3 & D4 & D5 & D6 & D7 --> Verify["Gates G1-G11:<br/>SASS ACQBULK + Dual KL/Noise Tier<br/>+ Cold ABBA + Salted Multi-Tenant"]
 ```
+
+## 10. 26-Skill Expected-vs-Surprising Distribution Dashboard ([`skill-surprise-distribution.svg`](skill-surprise-distribution.svg))
+
+Visualizes the independent 26-skill surprise evaluation ([`../cross-pollination/skill-surprise-analysis.md`](../cross-pollination/skill-surprise-analysis.md), [`../../skills/surprise_scores.json`](../../skills/surprise_scores.json)): histogram + tier breakdown (**Panel A**), all 26 skills ranked `1.0–9.8/10` with flagship callouts (**Panel B**), and `S1` conventional-wisdom reversal vs `S2` undocumented silicon/compiler/OS behavior (**Panel C**).
+
+![26-Skill Surprise Distribution](skill-surprise-distribution.svg)
+

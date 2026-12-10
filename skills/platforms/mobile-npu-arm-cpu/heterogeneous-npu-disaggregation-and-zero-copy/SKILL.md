@@ -1,6 +1,8 @@
 ---
 name: heterogeneous-npu-disaggregation-and-zero-copy
 description: Disaggregate mobile/PC NPU prefill + GPU/CPU decode + Vision/Audio encoders with 30x role-keyed NPU binary caches, prime magic-number static shape patching, AHardwareBuffer/DMA-BUF zero-copy KV/embeddings, -3 GB single-delegate CPU fallback drops, and COW page protection.
+surprise_score: 8.8
+surprise_tier: 4
 ---
 
 # Heterogeneous NPU Disaggregation, Zero-Copy Buffers & Cold-Start Caches

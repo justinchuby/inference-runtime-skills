@@ -1,6 +1,8 @@
 ---
 name: radix-kv-prefix-and-swa-caching
 description: Manage multi-turn Radix KV prefix trees, 3-phase <think>/<thought> reasoning KV compaction, bounded SWA ring reclamation, Walsh-Hadamard TQ4/FP8 KV quantization, K=V/cross-layer KV sharing, and 3D-mRoPE-preserving VLM token pruning.
+surprise_score: 6.2
+surprise_tier: 2
 ---
 
 # Radix KV Prefix, `<think>` Compaction & SWA Caching

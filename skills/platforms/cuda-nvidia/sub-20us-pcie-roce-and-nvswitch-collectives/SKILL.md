@@ -1,6 +1,8 @@
 ---
 name: sub-20us-pcie-roce-and-nvswitch-collectives
 description: Replace 40-150 us NCCL small-payload latency in Tensor/Expert Parallelism using 64B PCIe cache-line arrival tokens, 4-chunk Copy-Engine DMA rings, NVSwitch multimem.red + Lamport clear, ConnectX-7 RoCE fused NVFP4+AllReduce, and symmetric T_wire rounding.
+surprise_score: 9.4
+surprise_tier: 4
 ---
 
 # Sub-20 µs PCIe, RoCE & NVSwitch Tensor/Expert Collectives

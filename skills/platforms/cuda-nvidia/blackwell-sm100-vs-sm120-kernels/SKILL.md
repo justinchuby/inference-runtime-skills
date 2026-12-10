@@ -1,6 +1,8 @@
 ---
 name: blackwell-sm100-vs-sm120-kernels
 description: Target NVIDIA Blackwell SM100/110 (B200/GB300/Thor tcgen05 UMMA + TMEM + >=2KB TMA rows) vs SM120/121 (RTX 5090/Pro 6000/Spark register mma.sync.block_scale, zero TMEM), gate GeForce FP32-acc halving via NVML, and optimize Ampere/Ada lop3 W4A16.
+surprise_score: 9.1
+surprise_tier: 4
 ---
 
 # NVIDIA Blackwell (`SM100/110` vs `SM120/121`) & Ampere/Ada Kernels

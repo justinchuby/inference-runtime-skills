@@ -1,6 +1,8 @@
 ---
 name: rdna-cdna-wmma-and-vgpr-discipline
 description: Optimize AMD ROCm/HIP kernels across RDNA3.5/Strix Halo (gfx1151), RDNA4 (gfx1201), and CDNA3/4 (MI300X/MI355X) via 0-bit-exact INT8 WMMA prefill, RDNA4 BF16 1-ULP recurrent drift guards, multi-row shared KV walks, pp8 Stream-K, and zero-VGPR-spill CI gates.
+surprise_score: 8.9
+surprise_tier: 4
 ---
 
 # AMD ROCm / HIP: RDNA & CDNA WMMA, Multi-Row KV & VGPR Discipline

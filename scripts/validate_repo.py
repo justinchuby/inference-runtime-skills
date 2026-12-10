@@ -24,6 +24,8 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import json
+import math
 import pathlib
 import re
 import subprocess
@@ -48,7 +50,19 @@ KEBAB_CASE_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 FENCE_OPEN_RE = re.compile(r"^(\s*)(`{3,}|~{3,})")
 INLINE_CODE_RE = re.compile(r"(`+)(?:(?!\1).)*\1")
-MARKDOWN_LINK_RE = re.compile(r"(?<!!)\[([^\]]+)\]\(([^)\r\n]+)\)")
+MARKDOWN_LINK_RE = re.compile(r"!?\[([^\]]*)\]\(([^)\r\n]+)\)")
+
+
+def expected_surprise_tier(score: float) -> int:
+    """Map composite surprise_score in [0.0, 10.0] to canonical surprise_tier 1..4."""
+    rounded = math.floor(score * 10.0 + 0.5) / 10.0
+    if rounded < 4.5:
+        return 1
+    if rounded < 6.5:
+        return 2
+    if rounded < 8.3:
+        return 3
+    return 4
 
 
 @dataclasses.dataclass(frozen=True)
@@ -263,6 +277,78 @@ def validate_skill_file(skill_path: pathlib.Path) -> list[ValidationError]:
                 ),
             )
         )
+
+    raw_score = fields.get("surprise_score", "").strip()
+    parsed_score: float | None = None
+    if not raw_score:
+        errors.append(
+            ValidationError(
+                check="frontmatter-surprise-score",
+                path=skill_path,
+                line=1,
+                problem="Missing or empty 'surprise_score' field in YAML frontmatter.",
+                context=f"Found keys: {sorted(fields.keys())}.",
+                remediation="Add 'surprise_score: <0.0..10.0>' inside the YAML frontmatter block matching skills/surprise_scores.json.",
+            )
+        )
+    else:
+        try:
+            candidate_score = float(raw_score)
+            if not math.isfinite(candidate_score) or candidate_score < 0.0 or candidate_score > 10.0:
+                raise ValueError("out of [0.0, 10.0] range")
+            parsed_score = candidate_score
+        except ValueError:
+            errors.append(
+                ValidationError(
+                    check="frontmatter-surprise-score",
+                    path=skill_path,
+                    line=1,
+                    problem="Invalid 'surprise_score' in YAML frontmatter (expected finite float in 0.0..10.0).",
+                    context=f"surprise_score={raw_score!r}",
+                    remediation="Set 'surprise_score' to a numeric value between 0.0 and 10.0 (e.g. 'surprise_score: 8.5').",
+                )
+            )
+
+    raw_tier = fields.get("surprise_tier", "").strip()
+    if not raw_tier:
+        errors.append(
+            ValidationError(
+                check="frontmatter-surprise-tier",
+                path=skill_path,
+                line=1,
+                problem="Missing or empty 'surprise_tier' field in YAML frontmatter.",
+                context=f"Found keys: {sorted(fields.keys())}.",
+                remediation="Add 'surprise_tier: <1..4>' inside the YAML frontmatter block (<4.5->1, 4.5..6.4->2, 6.5..8.2->3, >=8.3->4).",
+            )
+        )
+    else:
+        try:
+            parsed_tier = int(raw_tier)
+            if str(parsed_tier) != raw_tier or parsed_tier not in (1, 2, 3, 4):
+                raise ValueError("not an integer in 1..4")
+            if parsed_score is not None and parsed_tier != expected_surprise_tier(parsed_score):
+                exp_tier = expected_surprise_tier(parsed_score)
+                errors.append(
+                    ValidationError(
+                        check="frontmatter-surprise-tier",
+                        path=skill_path,
+                        line=1,
+                        problem="Frontmatter 'surprise_tier' does not match 'surprise_score' threshold band.",
+                        context=f"surprise_score={parsed_score:.1f}, surprise_tier={parsed_tier}, expected_tier={exp_tier}.",
+                        remediation=f"Set 'surprise_tier: {exp_tier}' (bands: <4.5->1, 4.5..6.4->2, 6.5..8.2->3, >=8.3->4).",
+                    )
+                )
+        except ValueError:
+            errors.append(
+                ValidationError(
+                    check="frontmatter-surprise-tier",
+                    path=skill_path,
+                    line=1,
+                    problem="Invalid 'surprise_tier' in YAML frontmatter (expected integer 1, 2, 3, or 4).",
+                    context=f"surprise_tier={raw_tier!r}",
+                    remediation="Set 'surprise_tier' to 1, 2, 3, or 4 matching the composite surprise_score band.",
+                )
+            )
 
     headings, _ = collect_markdown_headings(lines)
     h2_sections: list[tuple[int, str]] = [(line_no, title) for line_no, level, title in headings if level == 2]
@@ -501,6 +587,130 @@ def validate_markdown_links(
     return errors
 
 
+def validate_surprise_registry(
+    repo_root: pathlib.Path,
+    skill_files: Sequence[pathlib.Path],
+    require_registry: bool = False,
+) -> list[ValidationError]:
+    """Cross-check skills/surprise_scores.json against all SKILL.md frontmatter values."""
+    errors: list[ValidationError] = []
+    registry_path = repo_root / "skills" / "surprise_scores.json"
+    if not registry_path.is_file():
+        if require_registry:
+            errors.append(
+                ValidationError(
+                    check="surprise-registry-missing",
+                    path=registry_path,
+                    line=None,
+                    problem="Canonical surprise dataset 'skills/surprise_scores.json' is missing.",
+                    context=f"Expected {len(skill_files)} skills indexed in {registry_path}.",
+                    remediation="Persist normalized 'skills/surprise_scores.json' covering every SKILL.md under skills/.",
+                )
+            )
+        return errors
+
+    try:
+        payload = json.loads(registry_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        errors.append(
+            ValidationError(
+                check="surprise-registry-json",
+                path=registry_path,
+                line=exc.lineno,
+                problem=f"Malformed JSON in skills/surprise_scores.json ({exc.msg}).",
+                context=f"Line {exc.lineno}, column {exc.colno}.",
+                remediation="Fix JSON syntax in skills/surprise_scores.json so json.loads succeeds.",
+            )
+        )
+        return errors
+
+    entries = payload.get("skills")
+    summary_count = payload.get("summary", {}).get("count")
+    if not isinstance(entries, list) or summary_count != len(entries) or len(entries) != len(skill_files):
+        errors.append(
+            ValidationError(
+                check="surprise-registry-count",
+                path=registry_path,
+                line=1,
+                problem="Mismatch between skills/surprise_scores.json count and discovered SKILL.md files.",
+                context=(
+                    f"summary.count={summary_count!r}, len(skills)={len(entries) if isinstance(entries, list) else 'N/A'}, "
+                    f"discovered_skill_files={len(skill_files)}."
+                ),
+                remediation="Ensure skills/surprise_scores.json contains exactly one entry per SKILL.md and summary.count matches.",
+            )
+        )
+        if not isinstance(entries, list):
+            return errors
+
+    by_rel_path: dict[str, dict[str, object]] = {}
+    for idx, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            continue
+        raw_src = str(entry.get("source_path", ""))
+        if "\\" in raw_src:
+            errors.append(
+                ValidationError(
+                    check="surprise-registry-path",
+                    path=registry_path,
+                    line=1,
+                    problem=f"Entry #{idx + 1} in skills/surprise_scores.json uses Windows backslashes in source_path.",
+                    context=f"source_path={raw_src!r}",
+                    remediation="Normalize source_path to POSIX repo-relative forward slashes (e.g. 'skills/common/<slug>/SKILL.md').",
+                )
+            )
+        by_rel_path[raw_src.replace("\\", "/")] = entry
+
+    expected_paths = {sf.resolve().relative_to(repo_root.resolve()).as_posix(): sf for sf in skill_files}
+    missing_in_json = sorted(set(expected_paths) - set(by_rel_path))
+    extra_in_json = sorted(set(by_rel_path) - set(expected_paths))
+    if missing_in_json or extra_in_json:
+        errors.append(
+            ValidationError(
+                check="surprise-registry-coverage",
+                path=registry_path,
+                line=1,
+                problem="skills/surprise_scores.json source_path set does not match SKILL.md files on disk.",
+                context=f"missing_in_json={missing_in_json}, extra_in_json={extra_in_json}",
+                remediation="Synchronize skills/surprise_scores.json entries so every SKILL.md under skills/ appears once.",
+            )
+        )
+
+    for rel_posix, sf in sorted(expected_paths.items()):
+        entry = by_rel_path.get(rel_posix)
+        if entry is None:
+            continue
+        fields, _, fm_errs = parse_yaml_frontmatter(sf, sf.read_text(encoding="utf-8").splitlines())
+        if fm_errs:
+            continue
+        fm_name = fields.get("name", "").strip()
+        json_id = str(entry.get("skill_id", "")).strip()
+        try:
+            fm_score = round(float(fields.get("surprise_score", "")), 1)
+            fm_tier = int(fields.get("surprise_tier", ""))
+            json_score = round(float(entry["surprise_score"]), 1)  # type: ignore[arg-type]
+            json_tier = int(entry["surprise_tier"])  # type: ignore[arg-type]
+        except (KeyError, TypeError, ValueError):
+            continue
+
+        if fm_name != json_id or fm_score != json_score or fm_tier != json_tier:
+            errors.append(
+                ValidationError(
+                    check="surprise-registry-mismatch",
+                    path=sf,
+                    line=1,
+                    problem="SKILL.md frontmatter surprise metadata diverges from skills/surprise_scores.json.",
+                    context=(
+                        f"SKILL.md=(name={fm_name!r}, score={fm_score}, tier={fm_tier}) vs "
+                        f"JSON=(skill_id={json_id!r}, score={json_score}, tier={json_tier})."
+                    ),
+                    remediation="Align SKILL.md 'surprise_score' and 'surprise_tier' with its entry in skills/surprise_scores.json.",
+                )
+            )
+
+    return errors
+
+
 def run_script_probe(
     script_path: pathlib.Path, flag: str, timeout_sec: float = 20.0
 ) -> ValidationError | None:
@@ -621,6 +831,14 @@ def validate_repository(
 
     for skill_file in skill_files:
         errors.extend(validate_skill_file(skill_file))
+
+    errors.extend(
+        validate_surprise_registry(
+            repo_root=repo_root,
+            skill_files=skill_files,
+            require_registry=require_min_skills >= 26,
+        )
+    )
 
     md_files = discover_markdown_files(repo_root)
     errors.extend(validate_markdown_links(repo_root, md_files))

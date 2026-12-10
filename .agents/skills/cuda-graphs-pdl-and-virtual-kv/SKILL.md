@@ -1,6 +1,8 @@
 ---
 name: cuda-graphs-pdl-and-virtual-kv
 description: Eliminate CUDA launch latency, PDL memory-ordering races, graph-instantiation stalls, and KV fragmentation via 512-node chunked CUDA Graphs, PTX/SASS __restrict__ + SM100 GDC audits, cuMemMap virtual KV pools, and <16KB host-pinned metadata isolation.
+surprise_score: 9.6
+surprise_tier: 4
 ---
 
 # CUDA Graphs, Programmatic Dependent Launch (PDL) & Virtual KV Pools

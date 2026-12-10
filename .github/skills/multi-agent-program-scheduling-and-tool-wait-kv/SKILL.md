@@ -1,6 +1,8 @@
 ---
 name: multi-agent-program-scheduling-and-tool-wait-kv
 description: Schedule multi-turn agent DAGs, price tool-wait KV hold vs async host/NVMe offload, accelerate sub-agent fan-out via CoW + Cascade Attention + mid-prompt selective recompute, bound grammar caches, and enforce salted tenant isolation.
+surprise_score: 8.0
+surprise_tier: 3
 ---
 
 # Multi-Agent Program Scheduling & Tool-Wait KV Lifecycle

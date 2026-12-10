@@ -1,6 +1,8 @@
 ---
 name: five-gate-verification-and-negative-results
 description: Enforce the mandatory 5-Gate Optimization Verification Contract (ISA/PDL/spill audit -> isolated microbench -> teacher-forced dual cosine + norm-ratio gate -> cold/warm ABBA multi-stream serve -> signed receipt) and consult the cross-engine negative-result catalog before coding.
+surprise_score: 4.0
+surprise_tier: 1
 ---
 
 # Five-Gate Verification Contract & Master Negative-Result Catalog

@@ -1,6 +1,8 @@
 ---
 name: metal-simdgroup-nax-and-quant-kernels
 description: Optimize Apple Silicon Metal kernels across M1-M5 (g13-g17) using qmv_mma/qmv_nax M=3..16 streaming bridges, Metal 4 512B threadgroup F8_E4M3 LUTs, 2-pass FlashDecode + GQA qmul caching, Neumann GDN inverse, and M1/M2 vs M3-M5 register-diet specialization.
+surprise_score: 9.8
+surprise_tier: 4
 ---
 
 # Apple Silicon Metal SIMDGroup, M5 NAX & Quantization Kernels

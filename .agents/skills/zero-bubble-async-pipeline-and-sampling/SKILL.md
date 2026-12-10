@@ -1,6 +1,8 @@
 ---
 name: zero-bubble-async-pipeline-and-sampling
 description: Eliminate host-device synchronization bubbles via 1-step-ahead async queuing (FutureMap / async_eval / HandlesInput), peel non-output prompt logits before o_proj/lm_head, run pre-softmax O(V) threshold/radix sampling, and overlap zero-copy grammar bitmasks.
+surprise_score: 5.9
+surprise_tier: 2
 ---
 
 # Zero-Bubble Async Pipeline, Logit Peeling & Pre-Softmax Sampling

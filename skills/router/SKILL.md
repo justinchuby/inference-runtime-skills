@@ -1,6 +1,8 @@
 ---
 name: router
 description: Classify LLM/VLM/audio inference bottlenecks, auto-detect hardware ISA and UMA memory quadrant, and dispatch to the exact Common + Platform optimization skill pair and Beyond-SOTA composite recipe.
+surprise_score: 1.0
+surprise_tier: 1
 ---
 
 # router — Hardware, UMA Quadrant & Bottleneck Decision Router

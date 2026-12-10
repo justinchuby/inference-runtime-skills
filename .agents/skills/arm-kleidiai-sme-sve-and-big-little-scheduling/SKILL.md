@@ -1,6 +1,8 @@
 ---
 name: arm-kleidiai-sme-sve-and-big-little-scheduling
 description: Maximize ARM64/x86 CPU LLM inference via smidr_el1 physical SME SMCU thread capping, KleidiAI 8da4w + SpinQuant rational 408/577 FHT, SVE bit-split Q5_K, B>=32 gated L2-tiled GEMM, Highway SIMD Top-K, and big/prime core thread pinning.
+surprise_score: 8.1
+surprise_tier: 3
 ---
 
 # ARM `KleidiAI`, `SME2`/`SVE` Matrix Units & `big.LITTLE` Scheduling

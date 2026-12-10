@@ -29,6 +29,8 @@ def _valid_skill_markdown(
     slug: str = "demo-skill",
     extra_body: str = "\nSee [Reference Table](references/table.md) for deep commit provenance.\n",
     pad_lines: int = 95,
+    surprise_score: float = 7.5,
+    surprise_tier: int = 3,
 ) -> str:
     sections = "\n\n".join(
         f"## {title}\n\n"
@@ -42,6 +44,8 @@ def _valid_skill_markdown(
         f"---\n"
         f"name: {slug}\n"
         f"description: Optimize demo kernel dispatch across memory-bandwidth and compute regimes.\n"
+        f"surprise_score: {surprise_score:.1f}\n"
+        f"surprise_tier: {surprise_tier}\n"
         f"---\n\n"
         f"# {slug}\n\n"
         f"{sections}\n"
@@ -164,6 +168,8 @@ def test_programmatic_router_and_advisors_cover_opus_upgrades() -> None:
         )
         w4_payload = json.loads(w4_res.stdout)
         assert expected_skill in w4_payload["common_skills"], f"{symptom} missing {expected_skill}"
+        assert expected_skill in w4_payload["surprise_scores"], f"{symptom} missing surprise_score for {expected_skill}"
+        assert 0.0 <= w4_payload["surprise_scores"][expected_skill] <= 10.0
         if expected_chimera:
             assert expected_chimera in w4_payload["chimera_blueprints"], f"{symptom} missing {expected_chimera}"
 
@@ -289,9 +295,81 @@ def test_excluded_frameworks_and_pure_mechanism_hygiene() -> None:
     for path in REPO_ROOT.rglob("*"):
         if ".git" in path.parts or "__pycache__" in path.parts or path.is_dir():
             continue
-        if path.suffix in {".md", ".py", ".mmd"}:
+        if path.suffix in {".md", ".py", ".mmd", ".json", ".svg"}:
             text = path.read_text(encoding="utf-8").lower()
             assert banned not in text, f"Excluded runtime reference found in {path.relative_to(REPO_ROOT)}"
+
+
+def test_surprise_scores_registry_and_dashboard_integrity() -> None:
+    """Verify skills/surprise_scores.json, SVG dashboard, and frontmatter/mirror parity."""
+    import json
+
+    registry_path = REPO_ROOT / "skills" / "surprise_scores.json"
+    svg_path = REPO_ROOT / "docs" / "diagrams" / "skill-surprise-distribution.svg"
+    analysis_path = REPO_ROOT / "docs" / "cross-pollination" / "skill-surprise-analysis.md"
+    assert registry_path.is_file()
+    assert svg_path.is_file()
+    assert analysis_path.is_file()
+
+    payload = json.loads(registry_path.read_text(encoding="utf-8"))
+    assert payload["summary"]["count"] == 26
+    assert len(payload["skills"]) == 26
+    svg_text = svg_path.read_text(encoding="utf-8")
+
+    for entry in payload["skills"]:
+        slug = entry["skill_id"]
+        score = entry["surprise_score"]
+        tier = entry["surprise_tier"]
+        assert 0.0 <= score <= 10.0
+        assert tier in (1, 2, 3, 4)
+        assert f'id="rank-{slug}"' in svg_text
+        for mirror_root in (REPO_ROOT / ".github" / "skills", REPO_ROOT / ".agents" / "skills"):
+            mirror_md = mirror_root / slug / "SKILL.md"
+            assert mirror_md.is_file(), f"Missing mirrored SKILL.md: {mirror_md}"
+            fm, _, errs = validate_repo.parse_yaml_frontmatter(mirror_md, mirror_md.read_text(encoding="utf-8").splitlines())
+            assert not errs
+            assert round(float(fm["surprise_score"]), 1) == round(float(score), 1)
+            assert int(fm["surprise_tier"]) == int(tier)
+
+
+def test_surprise_frontmatter_and_registry_mismatch_errors_are_actionable(tmp_path: pathlib.Path) -> None:
+    import json
+
+    _seed_minimal_repo(tmp_path)
+    skill_dir = tmp_path / "skills" / "common" / "demo-skill"
+    (skill_dir / "references").mkdir(parents=True)
+    (skill_dir / "references" / "table.md").write_text("# Table\n", encoding="utf-8")
+    # Tier 1 contradicts score 9.1 (which requires Tier 4)
+    (skill_dir / "SKILL.md").write_text(
+        _valid_skill_markdown("demo-skill", surprise_score=9.1, surprise_tier=1),
+        encoding="utf-8",
+    )
+    errors, _ = validate_repo.validate_repository(tmp_path, run_scripts=False)
+    assert any(e.check == "frontmatter-surprise-tier" for e in errors)
+
+    # Fix frontmatter tier, then plant a mismatching skills/surprise_scores.json
+    (skill_dir / "SKILL.md").write_text(
+        _valid_skill_markdown("demo-skill", surprise_score=9.1, surprise_tier=4),
+        encoding="utf-8",
+    )
+    (tmp_path / "skills" / "surprise_scores.json").write_text(
+        json.dumps(
+            {
+                "summary": {"count": 1},
+                "skills": [
+                    {
+                        "skill_id": "demo-skill",
+                        "surprise_score": 5.5,
+                        "surprise_tier": 2,
+                        "source_path": "skills/common/demo-skill/SKILL.md",
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    errors2, _ = validate_repo.validate_repository(tmp_path, run_scripts=False)
+    assert any(e.check == "surprise-registry-mismatch" for e in errors2)
 
 
 def test_valid_synthetic_skill_and_bundled_script_pass(tmp_path: pathlib.Path) -> None:

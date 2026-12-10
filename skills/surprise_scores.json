@@ -1,0 +1,1014 @@
+{
+  "method": {
+    "tracked_revision": "2ee1ad3",
+    "wave_4_brief": "docs/cross-pollination/multi-agent-and-multi-model-serving.md",
+    "wave_4_drafts": {
+      "multi-agent-program-scheduling-and-tool-wait-kv": "11b738844f7a1bcd38489e276780bf2c0bc167ad3874f021bfb9a210576574a9",
+      "multi-model-residency-lora-and-sleep-wake": "24d67a346292d3562dad42f05e79239753ab16728e68a563979e4c87cad1db82"
+    },
+    "weights": {
+      "s1_reversal": 0.35,
+      "s2_undocumented": 0.25,
+      "s3_elegance": 0.2,
+      "s4_blast_radius": 0.2
+    },
+    "score_range": [
+      0.0,
+      10.0
+    ],
+    "tier_names": {
+      "1": "Foundational / Expected",
+      "2": "Nuanced Crossovers",
+      "3": "Counterintuitive Traps",
+      "4": "Paradigm-Shifting / Folklore-Breaking"
+    },
+    "tier_thresholds": [
+      0.0,
+      4.5,
+      6.5,
+      8.3
+    ],
+    "composite_rounding": "half-up to 1 decimal, then tier thresholds applied",
+    "evidence_note": "Corpus claims plus selected local source spot checks, not benchmark reproductions.",
+    "audit_baseline_revision": "acaa11d9624069f0a430d7c80ee4761b2558430c"
+  },
+  "summary": {
+    "count": 26,
+    "mean": 7.72,
+    "median": 8.1,
+    "std": 1.88,
+    "std_kind": "population",
+    "min": 1.0,
+    "max": 9.8,
+    "histogram_bins": [
+      {
+        "lower": 0,
+        "upper": 1,
+        "upper_inclusive": false,
+        "count": 0,
+        "by_tier": {
+          "1": 0,
+          "2": 0,
+          "3": 0,
+          "4": 0
+        }
+      },
+      {
+        "lower": 1,
+        "upper": 2,
+        "upper_inclusive": false,
+        "count": 1,
+        "by_tier": {
+          "1": 1,
+          "2": 0,
+          "3": 0,
+          "4": 0
+        }
+      },
+      {
+        "lower": 2,
+        "upper": 3,
+        "upper_inclusive": false,
+        "count": 0,
+        "by_tier": {
+          "1": 0,
+          "2": 0,
+          "3": 0,
+          "4": 0
+        }
+      },
+      {
+        "lower": 3,
+        "upper": 4,
+        "upper_inclusive": false,
+        "count": 0,
+        "by_tier": {
+          "1": 0,
+          "2": 0,
+          "3": 0,
+          "4": 0
+        }
+      },
+      {
+        "lower": 4,
+        "upper": 5,
+        "upper_inclusive": false,
+        "count": 1,
+        "by_tier": {
+          "1": 1,
+          "2": 0,
+          "3": 0,
+          "4": 0
+        }
+      },
+      {
+        "lower": 5,
+        "upper": 6,
+        "upper_inclusive": false,
+        "count": 2,
+        "by_tier": {
+          "1": 0,
+          "2": 2,
+          "3": 0,
+          "4": 0
+        }
+      },
+      {
+        "lower": 6,
+        "upper": 7,
+        "upper_inclusive": false,
+        "count": 2,
+        "by_tier": {
+          "1": 0,
+          "2": 1,
+          "3": 1,
+          "4": 0
+        }
+      },
+      {
+        "lower": 7,
+        "upper": 8,
+        "upper_inclusive": false,
+        "count": 5,
+        "by_tier": {
+          "1": 0,
+          "2": 0,
+          "3": 5,
+          "4": 0
+        }
+      },
+      {
+        "lower": 8,
+        "upper": 9,
+        "upper_inclusive": false,
+        "count": 9,
+        "by_tier": {
+          "1": 0,
+          "2": 0,
+          "3": 4,
+          "4": 5
+        }
+      },
+      {
+        "lower": 9,
+        "upper": 10,
+        "upper_inclusive": true,
+        "count": 6,
+        "by_tier": {
+          "1": 0,
+          "2": 0,
+          "3": 0,
+          "4": 6
+        }
+      }
+    ],
+    "categories": {
+      "Common": {
+        "count": 14,
+        "mean": 7.24,
+        "mean_s1_reversal": 7.93,
+        "mean_s2_undocumented": 4.81,
+        "tier_counts": {
+          "1": 1,
+          "2": 3,
+          "3": 8,
+          "4": 2
+        }
+      },
+      "Platform": {
+        "count": 11,
+        "mean": 8.94,
+        "mean_s1_reversal": 9.33,
+        "mean_s2_undocumented": 9.3,
+        "tier_counts": {
+          "1": 0,
+          "2": 0,
+          "3": 2,
+          "4": 9
+        }
+      },
+      "Router": {
+        "count": 1,
+        "mean": 1.0,
+        "mean_s1_reversal": 1.5,
+        "mean_s2_undocumented": 0.5,
+        "tier_counts": {
+          "1": 1,
+          "2": 0,
+          "3": 0,
+          "4": 0
+        }
+      }
+    },
+    "tier_counts": {
+      "1": 2,
+      "2": 3,
+      "3": 10,
+      "4": 11
+    }
+  },
+  "skills": [
+    {
+      "skill_id": "metal-simdgroup-nax-and-quant-kernels",
+      "category": "Platform",
+      "track": "apple-silicon-metal",
+      "surprise_score": 9.8,
+      "surprise_tier": 4,
+      "s1_reversal": 9.8,
+      "s2_undocumented": 10.0,
+      "s3_elegance": 9.5,
+      "s4_blast_radius": 9.7,
+      "expected_techniques": [
+        "Dispatch by generation, dtype and M; route GEMV, narrow streaming MMA, larger Split-K GEMM and narrow-expert tiles separately.",
+        "Share KV across GQA heads, partition FlashDecode when underfilled, and audit spill/resource limits before launch."
+      ],
+      "surprising_techniques": [
+        "Direct AIR exposes integer NAX modes omitted by public MSL; cache-bypass loads need sufficient sector coalescing, with further chip-specific issue/yield behavior.",
+        "A 512-byte threadgroup FP8 lookup replaces painfully slow bitwise emulation in the cited PP benchmark, despite ALU-unpack advice on other GPUs.",
+        "More unroll on newer dynamic-cache chips can crash older fixed-register launch shapes; multi-simdgroup scratch alias needs full-threadgroup barriers on both transitions.",
+        "A finite inverse and reordered recurrence lower GDN register pressure; the structure makes a different MMA path viable.",
+        "GPU+ANE decode splitting loses to GPU-only when synchronization and numeric drift dominate; isolated encoder delegation is a different regime."
+      ],
+      "most_surprising_technique": "Direct AIR exposes integer NAX modes omitted by public MSL; cache-bypass loads need sufficient sector coalescing, with further chip-specific issue/yield behavior.",
+      "flagship_evidence": "uzu forensics documents AIR mangling and cache hints; local llama.cpp a0292428f (PR #33533) confirms native Metal FP8 work and mlx 7666ea571 confirms faster gated-delta kernels. The 64-byte/75x measurements are corpus-reported.",
+      "scoring_rationale": "Multiple independent reversals, hidden execution paths and a major algorithmic register rewrite justify the top anchor; the private ABI and benchmark figures remain device/compiler specific.",
+      "flagship_callout": "Hidden AIR INT8 + 64B rule",
+      "source_path": "skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/SKILL.md",
+      "source_sha256": "7344f017bc1ddfe8b8fe7fbb954499d7f7089d2282dcf987da930c11b18246b5",
+      "source_state": "tracked SKILL.md",
+      "rank": 1,
+      "audited_blob_sha256": "2b607b74399aaf379bfda2ffa5b23b9353a73a21e17ce49b5eb33e94a4e7b6fd"
+    },
+    {
+      "skill_id": "cuda-graphs-pdl-and-virtual-kv",
+      "category": "Platform",
+      "track": "cuda-nvidia",
+      "surprise_score": 9.6,
+      "surprise_tier": 4,
+      "s1_reversal": 10.0,
+      "s2_undocumented": 10.0,
+      "s3_elegance": 7.8,
+      "s4_blast_radius": 10.0,
+      "expected_techniques": [
+        "Eager-warm kernels before capture, key by stable shape/pointer/rank, update graph inputs via device metadata, and share scratch when lifetimes permit.",
+        "Reserve stable virtual KV addresses then add physical pages; use async pools for transient scratch and an existing slab for tiny metadata."
+      ],
+      "surprising_techniques": [
+        "A valid-looking source/PTX PDL wait can be bypassed by compiler scheduling/cache loads from a restrict-qualified input; audit final SASS and trace pointer provenance.",
+        "A Blackwell build can compile its CUTLASS dependent-grid wait to zero instructions if the SM100 macro isn't enabled.",
+        "Breaking a large graph into roughly 512-node chunks with a dummy root can be faster than a monolith; small metadata buffers can lose to generic async allocation.",
+        "A graph launch hides the faulting node; a debug node latch translates an opaque replay failure to a graph location."
+      ],
+      "most_surprising_technique": "A valid-looking source/PTX PDL wait can be bypassed by compiler scheduling/cache loads from a restrict-qualified input; audit final SASS and trace pointer provenance.",
+      "flagship_evidence": "Corpus Basalt audit 8973f6cc (check_pdl_order.py, ACQBULK parameter-bank taint), TensorFold #3652 and FlashInfer #2716/#2780. Source-level wait existence is not proof of machine-code ordering.",
+      "scoring_rationale": "A near-ceiling reversal, compiler and silent corruption judgment; graph diagnostics/taint are sharp but the mathematical novelty is lower than Metal's.",
+      "flagship_callout": "Read hoisted above PDL wait",
+      "source_path": "skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/SKILL.md",
+      "source_sha256": "4e34bd0810a1239872ca72fc1bab7c857b4e80828432fc434d3dd33549dae9f5",
+      "source_state": "tracked SKILL.md",
+      "rank": 2,
+      "audited_blob_sha256": "813cef741545523bed47e4478a45ad3150e45721077e979b34d646a35cf04bb7"
+    },
+    {
+      "skill_id": "sub-20us-pcie-roce-and-nvswitch-collectives",
+      "category": "Platform",
+      "track": "cuda-nvidia",
+      "surprise_score": 9.4,
+      "surprise_tier": 4,
+      "s1_reversal": 9.7,
+      "s2_undocumented": 9.2,
+      "s3_elegance": 8.7,
+      "s4_blast_radius": 9.9,
+      "expected_techniques": [
+        "Choose transport by payload, P2P/NUMA topology and available fabric; use one-shot small collectives and RS+AG for larger payloads.",
+        "Pipeline host staging with copy engines, fuse networking into ready GEMM tiles, and reduce communication by doing local sums and shard-local argmax first."
+      ],
+      "surprising_techniques": [
+        "A floating comparison of negative zero cannot distinguish arrival sentinels from valid zero; preserve bit identity and canonicalize payloads across the FTZ path.",
+        "Cast local and remote operands through the same wire dtype and reduce in fixed rank order: preserving extra local precision can create rank divergence.",
+        "Use cache-line-aligned payload+epoch instead of a separate flag and zeroing pass; pinned DMA rings can win when baseline P2P is unexpectedly unavailable.",
+        "Switch to row Reduce-Scatter before MoE prefill, so router/shared computations consume only their logical rows."
+      ],
+      "most_surprising_technique": "A floating comparison of negative zero cannot distinguish arrival sentinels from valid zero; preserve bit identity and canonicalize payloads across the FTZ path.",
+      "flagship_evidence": "Corpus vLLM/SGLang Lamport sentinel and FlashInfer #1749; local llama.cpp f3c3e0e9a demonstrates symmetric local wire rounding. TensorFold #2279/#3125 are corpus P2P anchors.",
+      "scoring_rationale": "Two distinct correctness traps can hang ranks; the proposed transport knees, negative-zero handling and FTZ behavior must be interpreted per implementation.",
+      "flagship_callout": "Negative zero can deadlock",
+      "source_path": "skills/platforms/cuda-nvidia/sub-20us-pcie-roce-and-nvswitch-collectives/SKILL.md",
+      "source_sha256": "a553041eca3252c75cfd8a7d0dc74f0b4b0ae3f3a156e2726fea444e7dc82bac",
+      "source_state": "tracked SKILL.md",
+      "rank": 3,
+      "audited_blob_sha256": "21f2f94a34ed70a7f420b0bfe56b024512e59d5aaea08ae9e00089516b0b50d1"
+    },
+    {
+      "skill_id": "unified-memory-residency-and-command-encoders",
+      "category": "Platform",
+      "track": "apple-silicon-metal",
+      "surprise_score": 9.2,
+      "surprise_tier": 4,
+      "s1_reversal": 10.0,
+      "s2_undocumented": 9.8,
+      "s3_elegance": 6.3,
+      "s4_blast_radius": 9.8,
+      "expected_techniques": [
+        "Reuse command resources, bound in-flight descriptors, track precise hazards, and synchronize queues before teardown.",
+        "Pre-register pinned RDMA buffers, choose topology-aware transport and symmetric wire numerics, and prefer sparse backing for unused KV."
+      ],
+      "surprising_techniques": [
+        "Breaking up one residency set rescued a 56.3x reported cliff; include only dynamic buffers, not already-backed mmap weights.",
+        "XNU may unwire idle allocations, so explicit renewal can prevent turn-boundary faults; a blocking completion wait may demote the host from performance cores.",
+        "Use exact byte-range hazard tracking and bounded topological lookahead to keep an untracked encoder open; sparse placement and native archive compression improve other startup/residency costs.",
+        "Resource-descriptor caps force command-buffer splits even when the compute graph is valid; TB5 UC RDMA with QoS-pinned pollers changes the small-message latency regime."
+      ],
+      "most_surprising_technique": "Breaking up one residency set rescued a 56.3x reported cliff; include only dynamic buffers, not already-backed mmap weights.",
+      "flagship_evidence": "Local mlx 09ebe730b (PR #4211) introduces residency sharding and 1b3744cfb (PR #4883) excludes user buffers. LiteRT-LM 39889f6f confirms nonblocking sampled-token wait; the XNU causation and numeric cliffs are reported by the corpus.",
+      "scoring_rationale": "An extreme, source-corroborated reversal plus OS/driver detail, rather than a fundamentally novel encoder algorithm.",
+      "flagship_callout": "56.3x from residency sharding",
+      "source_path": "skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md",
+      "source_sha256": "8acf37458609bbacbdc1779a25ab14978cf740535938d85811a2f3bdf33bc63e",
+      "source_state": "tracked SKILL.md",
+      "rank": 4,
+      "audited_blob_sha256": "20dd71d1dbf180ebb3f0db66f92b3eed4126d9b05c50c1d6001ea543fb1b0a9b"
+    },
+    {
+      "skill_id": "blackwell-sm100-vs-sm120-kernels",
+      "category": "Platform",
+      "track": "cuda-nvidia",
+      "surprise_score": 9.1,
+      "surprise_tier": 4,
+      "s1_reversal": 9.3,
+      "s2_undocumented": 10.0,
+      "s3_elegance": 7.5,
+      "s4_blast_radius": 9.3,
+      "expected_techniques": [
+        "Dispatch on actual SM features, compile architecture-specific targets, pipeline data movement and MMA, and validate final ISA and spills.",
+        "Align repacked payload/scale planes, reuse tile data, and scope fast-math to tested operations rather than global state math."
+      ],
+      "surprising_techniques": [
+        "SM100/110 exposes TMEM/tcgen05, whereas SM120/121 has zero TMEM and a different warp-synchronous MMA path; Thor also changes cluster capability.",
+        "A 1 KiB TMA row can cost more than half bandwidth; repacking aligned wider rows can recover most of it.",
+        "Consumer and workstation SKUs with the same SM can have different FP32-accumulate rates, but the faster FP16 mode can overflow deep models.",
+        "aarch64 nvcc/ptxas reportedly had an ASLR-sensitive register-allocation lottery; compare binaries before claiming a code or tile gain.",
+        "Pace L2 prefetch with a device timer to leave bandwidth for foreground work; use DSMEM radix, SwapAB and direct bit unpack when their shapes actually fit."
+      ],
+      "most_surprising_technique": "SM100/110 exposes TMEM/tcgen05, whereas SM120/121 has zero TMEM and a different warp-synchronous MMA path; Thor also changes cluster capability.",
+      "flagship_evidence": "Corpus: TensorRT-Edge-LLM 471d34d6/e649dadc/5136119f, FlashInfer #2586, llama.cpp #20612, TensorFold fad7e142. The first and third TensorRT objects are release commits in the local clone, not isolated benchmark diffs.",
+      "scoring_rationale": "Exceptional architectural and compiler specificity; the diagnostic rules hold more strongly than numerical TMA or FP16 crossovers across all SKUs.",
+      "flagship_callout": "Blackwell splits at TMEM",
+      "source_path": "skills/platforms/cuda-nvidia/blackwell-sm100-vs-sm120-kernels/SKILL.md",
+      "source_sha256": "38ac49ee9e4d038fbf58ed038b79cc8338bebaf31746524db55c05bbb5eabc56",
+      "source_state": "tracked SKILL.md",
+      "rank": 5,
+      "audited_blob_sha256": "999edbac4e7493e8dd9083189abd9e6e61ce9b2e555d3b34a582d41c3d5ab725"
+    },
+    {
+      "skill_id": "kv-quantization-and-tail-accuracy",
+      "category": "Common",
+      "track": "cross-runtime",
+      "surprise_score": 9.0,
+      "surprise_tier": 4,
+      "s1_reversal": 9.6,
+      "s2_undocumented": 8.1,
+      "s3_elegance": 9.6,
+      "s4_blast_radius": 8.6,
+      "expected_techniques": [
+        "Quantize cache selectively, dispatch by actual unpack bandwidth, preserve deterministic rounding, and test low-bit formats against representative long-context tasks.",
+        "Alias K/V or use V-only storage only when the model shares values; measure long-tail KL, retrieval, code and JSON rather than single-needle recall alone."
+      ],
+      "surprising_techniques": [
+        "FP8 cache was reported as 2.5x on CUDA but 17% slower on RDNA4 and 12% slower on M5 Max; memory savings do not guarantee a decode win.",
+        "Orthogonal post-RoPE Hadamard spreads outliers without changing dot products; use higher precision for keys than values and optional 1-bit QJL residual for key dot errors.",
+        "Fold Value scale into base-2 PV numerator weights to use unsigned integer matrix ops; preserve the unmodified softmax denominator, and gate lazy rescaling numerically.",
+        "Defer quantization past the speculative verify window so rejected positions rewind in FP16; don't rotate existing K==V storage if doing so breaks the value-only path.",
+        "Absorb static KV affine transforms into model projections at load time; avoid scale math in the decode loop."
+      ],
+      "most_surprising_technique": "FP8 cache was reported as 2.5x on CUDA but 17% slower on RDNA4 and 12% slower on M5 Max; memory savings do not guarantee a decode win.",
+      "flagship_evidence": "Strata capability-gated KV auto-dispatch is the corpus cross-SKU benchmark anchor; uzu attention/rht_int8 and corpus forensics commits 7e1c4dc5/99eb721a anchor integer PV. Do not equate fold of PV weights with normalizing modified logits.",
+      "scoring_rationale": "Big reversal across backends, plus algebra and silent long-tail/rollback failures; not a universal property of FP8 formats.",
+      "flagship_callout": "FP8 reverses by GPU",
+      "source_path": "skills/common/kv-quantization-and-tail-accuracy/SKILL.md",
+      "source_sha256": "ebfae627e1154cae1bad9477e9d8d2242a5a8a6ef7f970d40521e5ca59bb7ca5",
+      "source_state": "tracked SKILL.md",
+      "rank": 6,
+      "audited_blob_sha256": "73fa317d91487d4659b669d5467c6fc704d68f621b6eaf918a03bb01767fbefa"
+    },
+    {
+      "skill_id": "rdna-cdna-wmma-and-vgpr-discipline",
+      "category": "Platform",
+      "track": "amd-rocm-hip",
+      "surprise_score": 8.9,
+      "surprise_tier": 4,
+      "s1_reversal": 9.3,
+      "s2_undocumented": 9.1,
+      "s3_elegance": 7.5,
+      "s4_blast_radius": 9.1,
+      "expected_techniques": [
+        "Separate RDNA wave-width/matrix intrinsics from CDNA MFMA; repack narrow tiles, audit register spills and LDS usage, and drain work before recycling on cancel.",
+        "Stream shared KV once across packed verify/GQA rows, choose Stream-K when the wave underfills, and keep scale multiplication in an FP32 epilogue."
+      ],
+      "surprising_techniques": [
+        "Integer WMMA and the dot baseline can match exactly, while 1-ULP BF16 WMMA drift perturbs recurrent speculation and makes the faster path lose.",
+        "A software FP8 cache decode and higher launch-cost adaptive dispatch can lose to simpler HIP paths; Vulkan can beat ROCm on an APU in the cited test.",
+        "64 MiB weight slabs reduce TLB/page-walk overhead; map the whole HIP VMM range before zeroing to avoid KFD lock stalls.",
+        "mmap/host-pinned weights on an APU can duplicate memory or snoop bandwidth; a fixed wave32 mask corrupts the upper half of a CDNA wave."
+      ],
+      "most_surprising_technique": "Integer WMMA and the dot baseline can match exactly, while 1-ULP BF16 WMMA drift perturbs recurrent speculation and makes the faster path lose.",
+      "flagship_evidence": "Corpus: TensorFold 40328547 and 57805d5f (the local 57805d5f object is a release-notes commit, not independent proof of the 6.2% result); llama.cpp 153d324bc confirms the iGPU allocator-policy change.",
+      "scoring_rationale": "A strong numeric reversal and several driver/ISA specifics. Treat 8 KiB, row and bandwidth targets as measured tuning points.",
+      "flagship_callout": "Exact INT8, drifting BF16",
+      "source_path": "skills/platforms/amd-rocm-hip/rdna-cdna-wmma-and-vgpr-discipline/SKILL.md",
+      "source_sha256": "b4269ca69adaa0c2d90f750548f4986fdfa4c8f5d50bc52d4e2efb671f6ff4bb",
+      "source_state": "tracked SKILL.md",
+      "rank": 7,
+      "audited_blob_sha256": "fbb9ae35de8e903769b2f4f28c123bb470a268ca24c2b1c69556f31b3cf173fb"
+    },
+    {
+      "skill_id": "tiered-nvme-uma-and-os-vm-streaming",
+      "category": "Platform",
+      "track": "host-os-storage-io",
+      "surprise_score": 8.9,
+      "surprise_tier": 4,
+      "s1_reversal": 9.5,
+      "s2_undocumented": 9.3,
+      "s3_elegance": 6.8,
+      "s4_blast_radius": 9.3,
+      "expected_techniques": [
+        "Bypass page cache when streaming has no reuse; use aligned direct reads, completion queues and pinned bounded rings.",
+        "Account for shared buses, reserve RAM watermarks, adapt chunk sizes, and track live budget plus hysteresis before growing arenas."
+      ],
+      "surprising_techniques": [
+        "WDDM can silently page hot weights after another app claims VRAM; low process priority combined with heavy pinning can trigger an additional priority-inversion cliff.",
+        "APST wake or XNU idle unwiring can dominate the first token of the next turn; scoped keepalives trade power/I/O for latency.",
+        "Geometric reads start the first layer sooner without starving sustained NVMe; the chosen ratio and cap are hardware tuning, not constants.",
+        "WSL2 host mounts and RAM pinning can change feasible streaming tiers; RADV heap spills can migrate apparently device-local work; exclude generated caches from background indexing/backup where supported.",
+        "CPU and GPU miss work cannot add bandwidth on UMA; direct vs buffered I/O changes DRAM traffic as well as storage bandwidth."
+      ],
+      "most_surprising_technique": "WDDM can silently page hot weights after another app claims VRAM; low process priority combined with heavy pinning can trigger an additional priority-inversion cliff.",
+      "flagship_evidence": "Corpus Magnitude 1e5c83d5 and Basalt #2115/WorkingSetLedger tie the WDDM and pinning cases to code references; TensorFold #3667 anchors direct I/O. Thresholds like two-thirds of free RAM are empirical.",
+      "scoring_rationale": "Several opaque OS policy shifts cause large cliffs; the bus equation and rolling-buffer mechanisms are relatively standard.",
+      "flagship_callout": "Live VRAM budget beats startup",
+      "source_path": "skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md",
+      "source_sha256": "ef8def6b33d91edcbae41136e5424527fe65b4a77a079e2d60adba1cc7aeadbb",
+      "source_state": "tracked SKILL.md",
+      "rank": 8,
+      "audited_blob_sha256": "256cc740858f466cd6f7d3869f931986a8f8e816b4dac7c51b64df193a93e501"
+    },
+    {
+      "skill_id": "heterogeneous-npu-disaggregation-and-zero-copy",
+      "category": "Platform",
+      "track": "mobile-npu-arm-cpu",
+      "surprise_score": 8.8,
+      "surprise_tier": 4,
+      "s1_reversal": 9.4,
+      "s2_undocumented": 9.0,
+      "s3_elegance": 6.8,
+      "s4_blast_radius": 9.4,
+      "expected_techniques": [
+        "Use accelerator roles and shape buckets, precompile/cache by model, role and driver, and free delegate fallback weights and encoder scratch when dead.",
+        "Share weights across signatures/LoRA and dedup by content; hand off hardware buffers without staging, throttle background queues and gate accuracy."
+      ],
+      "surprising_techniques": [
+        "Reclaiming private dirty FlatBuffer pages can silently restore fabricated prime AOT dimensions; protect entire modified pages, not merely modified bytes.",
+        "Static signatures can patch prime sentinel dimensions at deployment while keeping one physical weight bank; role-less caching can overwrite a sibling's binary.",
+        "On uncached DMA buffers, read strided from cached source and write sequentially; symmetric transpose access patterns are not symmetric in cost.",
+        "Quantized NPU KV zero is the storage-domain zero point, not byte zero; ring visibility must follow actual valid tokens.",
+        "Compute-heavy NPU prefill need not imply NPU decode; safe zero-copy handoff or a static multi-signature path changes the crossover."
+      ],
+      "most_surprising_technique": "Reclaiming private dirty FlatBuffer pages can silently restore fabricated prime AOT dimensions; protect entire modified pages, not merely modified bytes.",
+      "flagship_evidence": "LiteRT-LM df33afed local diff disables original-buffer madvise when magic numbers are used; corpus 789428b7 and 258f40e6 provide shape and role-cache context.",
+      "scoring_rationale": "A source-confirmed OS surprise can silently undo an accelerator workaround; other mechanics largely apply established staging and cache principles.",
+      "flagship_callout": "COW restores prime dimensions",
+      "source_path": "skills/platforms/mobile-npu-arm-cpu/heterogeneous-npu-disaggregation-and-zero-copy/SKILL.md",
+      "source_sha256": "43f70c80b050e574e8e4dc747197a645398f6e7db1c4bb6bcaa9a6a7935a5112",
+      "source_state": "tracked SKILL.md",
+      "rank": 9,
+      "audited_blob_sha256": "52deea5cf5e8093d629a4ae200f8d11cdcfcc211ca9fab575a36d705a6810c01"
+    },
+    {
+      "skill_id": "vulkan-coopmat-command-batching-and-tp",
+      "category": "Platform",
+      "track": "vulkan-intel-xpu-webgpu",
+      "surprise_score": 8.7,
+      "surprise_tier": 4,
+      "s1_reversal": 9.2,
+      "s2_undocumented": 9.2,
+      "s3_elegance": 6.4,
+      "s4_blast_radius": 9.4,
+      "expected_techniques": [
+        "Batch command buffers, add barriers on true hazards and route by vendor/driver/architecture; check scratch and subgroup/row occupancy.",
+        "Use specializations unless measured driver behavior warrants a different variant; cap submissions and spin budgets against OS watchdogs."
+      ],
+      "surprising_techniques": [
+        "Deliberate dummy LDS can cap occupancy and improve FlashAttention throughput where more workgroups thrash registers/cache.",
+        "Coopmat row doubling can reverse from a UMA win into a discrete spill; large Adreno shapes can hit a reported 40x spill/driver-reset cliff.",
+        "Explicit fused coopmat op, compiled-out dead loads and uniform zero initialization sidestep distinct RADV/LLPC codegen pathologies.",
+        "Chunked GPU polls with conditional rendering and write-combining staging avoid watchdog resets; short host polling may beat sleep in multi-GPU decode.",
+        "Pure Vulkan cooperative matrices can outperform ROCm on the cited APU; host-mapped iGPU weight policy can still double residency."
+      ],
+      "most_surprising_technique": "Deliberate dummy LDS can cap occupancy and improve FlashAttention throughput where more workgroups thrash registers/cache.",
+      "flagship_evidence": "Corpus llama.cpp ggml-vulkan.cpp:1510/1580 and 277fc1220, Magnitude #374–#385 and RustingStrata src/gpu.rs; local llama.cpp 153d324bc only corroborates the iGPU mmap policy.",
+      "scoring_rationale": "Under-occupancy as a positive optimization and vendor compiler hazards are genuinely surprising; transfer and bounded batching alone are not.",
+      "flagship_callout": "Waste shared memory to go faster",
+      "source_path": "skills/platforms/vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp/SKILL.md",
+      "source_sha256": "bf44a6a1f91de8883543ca72c47a150b6c67cbd87632750f87c2917ca33ab1b1",
+      "source_state": "tracked SKILL.md",
+      "rank": 10,
+      "audited_blob_sha256": "34e230a7d2982d4b6068ee6a3726852a65440c92a61904d106416986e75539ad"
+    },
+    {
+      "skill_id": "liveness-safe-graph-fusion-and-arenas",
+      "category": "Common",
+      "track": "cross-runtime",
+      "surprise_score": 8.5,
+      "surprise_tier": 4,
+      "s1_reversal": 9.3,
+      "s2_undocumented": 7.6,
+      "s3_elegance": 7.5,
+      "s4_blast_radius": 9.3,
+      "expected_techniques": [
+        "Separate graph normalization from scheduling; model views as byte-offset constraints and check cycles/liveness before fusion.",
+        "Preplan metadata/activations/temporary arenas, reuse weight banks across buckets, interleave stream reservations and release unused fallback weights.",
+        "Repack weights in bounded windows, dedup identical tensors, detach lazy state, and cache compiled plans by buffer capacity rather than dynamic length."
+      ],
+      "surprising_techniques": [
+        "Reclaiming a private dirty mapping can silently revert patched tensor shapes to on-disk sentinels.",
+        "UMA needs different policies by coherency and mapping: Apple mmap may save copies, non-Metal iGPU mmap can double memory, Tegra managed memory can fault-stall, and mobile needs shared hardware buffers.",
+        "Erasing no-op views can expose fusion but hide lifetime dependencies; explicit alloc_dep edges prevent live-input overwrites.",
+        "Sparse residency and submodel roles can matter more than nominal RSS at startup; zero-copy resources are not zero-hazard."
+      ],
+      "most_surprising_technique": "Reclaiming a private dirty mapping can silently revert patched tensor shapes to on-disk sentinels.",
+      "flagship_evidence": "LiteRT-LM df33afed locally disables original-weight madvise for models with magic-number configs; llama.cpp 153d324bc locally confirms iGPU mmap gating. The 1.02x RSS bound assumes bounded staging and no other overhead.",
+      "scoring_rationale": "Two independent silent corruption paths plus an OS-policy reversal; the three-arena pattern and normal liveness analysis are not novel by themselves.",
+      "flagship_callout": "madvise reverts patch",
+      "source_path": "skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md",
+      "source_sha256": "5356fbffcd314a49ab68deef44fe0e45d9972439b4c3e6e5d3e17b64c55c57a9",
+      "source_state": "tracked SKILL.md",
+      "rank": 11,
+      "audited_blob_sha256": "b4635715da551858178715c02c11ec7c55d5320640eaf2697e266859e0fbf59a"
+    },
+    {
+      "skill_id": "arm-kleidiai-sme-sve-and-big-little-scheduling",
+      "category": "Platform",
+      "track": "mobile-npu-arm-cpu",
+      "surprise_score": 8.1,
+      "surprise_tier": 3,
+      "s1_reversal": 8.4,
+      "s2_undocumented": 8.2,
+      "s3_elegance": 8.6,
+      "s4_blast_radius": 7.1,
+      "expected_techniques": [
+        "Pin synchronized work to capable cores, use SIMD table lookup and vector threshold screening, and only pack L2 panels once enough rows amortize their cost.",
+        "Repack weight layout once, calibrate thread counts by backend and verify output under the selected precision path."
+      ],
+      "surprising_techniques": [
+        "Cap SME workers by physical shared SMCUs rather than logical or even big-core count; extra workers can make the matrix pipeline slower.",
+        "An integer rational Hadamard normalization can enable fast per-channel 8da4w where naive per-channel quantization fails on outliers.",
+        "An x16 SME2 kernel can stride through compatible x8 RHS layouts rather than storing weights twice; SVE high-bit split avoids scalar unpacking.",
+        "The fastest worker pool can deliberately exclude little cores and keep non-SME kernels on more workers than SME matmul."
+      ],
+      "most_surprising_technique": "Cap SME workers by physical shared SMCUs rather than logical or even big-core count; extra workers can make the matrix pipeline slower.",
+      "flagship_evidence": "Corpus llama.cpp #26169/SMCU and ExecuTorch dd34e8da. The throughput knee and physical-topology discovery path vary by device/OS.",
+      "scoring_rationale": "Good silicon reversal and integer quantization detail; typically a performance cliff rather than silent system failure.",
+      "flagship_callout": "More SME threads, less speed",
+      "source_path": "skills/platforms/mobile-npu-arm-cpu/arm-kleidiai-sme-sve-and-big-little-scheduling/SKILL.md",
+      "source_sha256": "24e7a27c421051e83d147f5082dba4051587fa0a9b9a5abcddd9bea4de053076",
+      "source_state": "tracked SKILL.md",
+      "rank": 12,
+      "audited_blob_sha256": "4a4fb0346a913f893a08a0b4b7a795851ba77ccde0ddb31c2bdb8154ef01edd4"
+    },
+    {
+      "skill_id": "memory-arbitration-elastic-kv-and-expert-tiering",
+      "category": "Common",
+      "track": "cross-runtime",
+      "surprise_score": 8.1,
+      "surprise_tier": 3,
+      "s1_reversal": 8.6,
+      "s2_undocumented": 6.5,
+      "s3_elegance": 9.4,
+      "s4_blast_radius": 8.0,
+      "expected_techniques": [
+        "Reserve virtual addresses before capture, lazily back physical pages, and prefer live KV demand to elastic caches.",
+        "Track heat/reuse; account for DMA/remap cost and use hysteresis plus watermarks before migrating pages."
+      ],
+      "surprising_techniques": [
+        "Interleave tiny cells across layers in one physical granule; sparse VA alone still burns per-layer page minimums and idle-slot memory.",
+        "Put expert, prefix and draft pools in the same marginal seconds-saved-per-byte auction; donate cold expert pages to growing active KV.",
+        "Pricing reserve from observed turn growth can beat apparently prudent max-context headroom by preserving repeat-hit prefix slabs.",
+        "HIP can stall or corrupt when zeroing before the whole range is mapped; a sparse address is not proof of safe initialization."
+      ],
+      "most_surprising_technique": "Interleave tiny cells across layers in one physical granule; sparse VA alone still burns per-layer page minimums and idle-slot memory.",
+      "flagship_evidence": "Corpus: Basalt kv_pool.cu PooledKv::add_cells/set_unmapped (2 MiB / 16 B), Magnitude serving_heap.rs/#389 and vLLM #56492. Zero idle backing is a layout property, distinct from whole-process VRAM use.",
+      "scoring_rationale": "Granularity and marginal valuation are the novel synthesis; the KKT optimum assumes smooth/convex-like marginal curves and real pages remain discrete.",
+      "flagship_callout": "All layers share a VMM page",
+      "source_path": "skills/common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md",
+      "source_sha256": "6360478ce059ec4f7ba88c85e7e3f3dadc5f426a7b4bbec320e25383337dd366",
+      "source_state": "tracked SKILL.md",
+      "rank": 13,
+      "audited_blob_sha256": "b4f03feb0f94dff5d7c88b49d51a854f71e5341de9061253917eb14ee9497c1b"
+    },
+    {
+      "skill_id": "multi-model-residency-lora-and-sleep-wake",
+      "category": "Common",
+      "track": "cross-runtime",
+      "surprise_score": 8.1,
+      "surprise_tier": 3,
+      "s1_reversal": 8.3,
+      "s2_undocumented": 6.0,
+      "s3_elegance": 9.3,
+      "s4_blast_radius": 9.0,
+      "expected_techniques": [
+        "Batch LoRA shrink/expand, share base weights, rank-bucket heterogeneous adapters, keep graph tables fixed and prefetch cold adapters without starving them.",
+        "Rank evictions by size, reload cost and frequency; schedule wake I/O by deadlines and budget host-wide UMA use."
+      ],
+      "surprising_techniques": [
+        "Fall back through shadow-prefill, target host/disk restore and exact prefill; on a calibrated cold path project RoPE and recurrent state, replay target tail, then heal exactly before another bridge.",
+        "Bin by adapter and expert jointly, communicate the low-rank intermediate under TP, and split a hot adapter into a merged replica when rank/dispatch overhead beats its residency cost.",
+        "Keep VA/topology while unmapping weights, KV and graph-private scratch; stale NCCL registrations, missing repack/scales/drafter state and ROCm VA reuse break wake even when pointers survive.",
+        "Price idle wake as ski rental, rank pinned copies by expected reload time saved per byte, and time-slice two decode workloads instead of sharing the same bandwidth bottleneck."
+      ],
+      "most_surprising_technique": "Fall back through shadow-prefill, target host/disk restore and exact prefill; on a calibrated cold path project RoPE and recurrent state, replay target tail, then heal exactly before another bridge.",
+      "flagship_evidence": "Strata q4_cache_bridge.cpp:517–1072 (3b4c803c4) is the corpus projection anchor. Wave 4 Law 9/B31/G11 proposes exact healing and a second-hop prohibition; treat them as design and test targets, not upstream benchmark results.",
+      "scoring_rationale": "Strong offload state-machine and handoff ideas; co-residency/GDSF principles themselves are established, and the composed bridge gate is less mature.",
+      "flagship_callout": "Bridge once; heal exact KV",
+      "source_path": "skills/common/multi-model-residency-lora-and-sleep-wake/SKILL.md",
+      "source_sha256": "fd347c5d4125eadf4a4aa4e8f766eb1c012b8588a591b66e53c330bed57fe61c",
+      "source_state": "tracked SKILL.md",
+      "rank": 14,
+      "audited_blob_sha256": "24d67a346292d3562dad42f05e79239753ab16728e68a563979e4c87cad1db82"
+    },
+    {
+      "skill_id": "multi-agent-program-scheduling-and-tool-wait-kv",
+      "category": "Common",
+      "track": "cross-runtime",
+      "surprise_score": 8.0,
+      "surprise_tier": 3,
+      "s1_reversal": 9.5,
+      "s2_undocumented": 3.9,
+      "s3_elegance": 9.1,
+      "s4_blast_radius": 9.4,
+      "expected_techniques": [
+        "Use refcounts, copy-on-write, async host/storage tiers and recompute fallback; cap compiled grammar memory and keep a lightweight cursor per request.",
+        "Age waiting requests, maintain tenant and weight/version isolation across cache layers, and protect decode TPOT via bounded prefill chunks."
+      ],
+      "surprising_techniques": [
+        "Fairer interleaving can collapse goodput once paused KV sets exceed HBM; install host write-through first and reason about one-way vs round-trip offload and miss-amplified utilization.",
+        "Global longest-prefix-match can starve cold cohorts; make prefix affinity a bounded tie-break behind critical-path attained service rather than prioritizing leaf calls.",
+        "Evict the newest active session and restore the oldest swapped session to avoid a swap limit cycle; use observed allocation pressure to price soft-hold survival.",
+        "Take semantic and periodic recurrent snapshots, prohibit interior forks, and snap prefill quanta to a canonical numerical grid.",
+        "Coalesce identical cold fan-out with zero follower slabs, share prefix reads via LSE cascade only above its cost knee, and repair reordered tool chunks selectively after key re-RoPE.",
+        "Side-caches and immutable adapter/weight/numerics identity must share the same isolation contract; bounded grammar caches and sparse subtree skip protect host RSS and wasted work."
+      ],
+      "most_surprising_technique": "Fairer interleaving can collapse goodput once paused KV sets exceed HBM; install host write-through first and reason about one-way vs round-trip offload and miss-amplified utilization.",
+      "flagship_evidence": "Wave 4 Laws 1–5, B16–B24, G9–G10; corpus source anchors SGLang HiRadixCache/#48409, Basalt session_engine.cpp:1789 and FlashInfer cascade.py:303. The reported 14x/7x figures are not independently reproduced.",
+      "scoring_rationale": "Severe scheduler inversion and a useful queueing model; bounded-LPM/CoW are known techniques, and most physics is workload rather than silicon.",
+      "flagship_callout": "Fairness can collapse goodput",
+      "source_path": "skills/common/multi-agent-program-scheduling-and-tool-wait-kv/SKILL.md",
+      "source_sha256": "b51a898a9a3f758406404a531cad68dbe849b321804fa338b75b7d1eea1c8c1e",
+      "source_state": "tracked SKILL.md",
+      "rank": 15,
+      "audited_blob_sha256": "11b738844f7a1bcd38489e276780bf2c0bc167ad3874f021bfb9a210576574a9"
+    },
+    {
+      "skill_id": "hybrid-recurrent-and-sparse-attention",
+      "category": "Common",
+      "track": "cross-runtime",
+      "surprise_score": 7.8,
+      "surprise_tier": 3,
+      "s1_reversal": 8.7,
+      "s2_undocumented": 4.1,
+      "s3_elegance": 9.5,
+      "s4_blast_radius": 9.0,
+      "expected_techniques": [
+        "Lay out recurrent state contiguously on the reduction axis; save one live bank, mask producer/consumer consistently, and checkpoint irreversible state at valid boundaries.",
+        "Use sparse routing only above measured length/selection crossovers; deduplicate indexers and share latent gathers across prefix/query groups."
+      ],
+      "surprising_techniques": [
+        "Per-tile small maxima do not bound total mass; global Skip-Softmax degraded hybrid retrieval in the corpus, requiring a per-layer mass-share gate.",
+        "Ancestor-masked triangular/WY verification and a compact replay tape replace branch-by-branch copies of recurrent state.",
+        "Multiplicative reset does not clear NaNs; recycled slots require actual writes and identical producer/consumer activity predicates.",
+        "Grouped vs tiled GDN head pairing can silently permute semantics with all tensor shapes still valid.",
+        "Absorb MLA weights for compressed one-query decode, but uncompress for compute-bound prefill; use a nilpotent Neumann inverse and right-to-left decay order to shrink register state.",
+        "Use BF16 high+low splits for near-FP32 MMA state updates, or FP64 inverse RoPE and calibrated recurrent projections for a cross-model state bridge."
+      ],
+      "most_surprising_technique": "Per-tile small maxima do not bound total mass; global Skip-Softmax degraded hybrid retrieval in the corpus, requiring a per-layer mass-share gate.",
+      "flagship_evidence": "Corpus: TensorRT-Edge-LLM 471d34d6/bb8a1d18, llama.cpp #31913, mlx #5074 and Strata Cache Bridge. Local mlx 7666ea571 confirms GDN kernel work, not the whole portability claim.",
+      "scoring_rationale": "Counterintuitive retrieval loss plus correctness hazards establish the high score; most novelty is algorithmic rather than OS/ISA dependent.",
+      "flagship_callout": "Sparse softmax hurts retrieval",
+      "source_path": "skills/common/hybrid-recurrent-and-sparse-attention/SKILL.md",
+      "source_sha256": "b844af55e638c110581474e68276cfde614d042872342cf31ec21c98cbd17984",
+      "source_state": "tracked SKILL.md",
+      "rank": 16,
+      "audited_blob_sha256": "2c5a6957e5f609063505c53678436f72b9bbf5102b0eff1eaa1e1c7816c92155"
+    },
+    {
+      "skill_id": "intel-xe2-sycl-and-webgpu-streaming",
+      "category": "Platform",
+      "track": "vulkan-intel-xpu-webgpu",
+      "surprise_score": 7.8,
+      "surprise_tier": 3,
+      "s1_reversal": 8.0,
+      "s2_undocumented": 8.5,
+      "s3_elegance": 7.0,
+      "s4_blast_radius": 7.2,
+      "expected_techniques": [
+        "Repack SOA weights, select subgroup/GRF modes, size browser buffers within limits, stream monotonically and reuse bind groups.",
+        "Double-buffer scalar readback and overlap submit/await; avoid mirroring full model weights into Wasm memory."
+      ],
+      "surprising_techniques": [
+        "Remapping grid axes can make query rows share a hot L2 slice instead of re-reading the whole KV set per row.",
+        "The reported DPAS internal precision differs from architectural float; explicit long-K flushes and boundary tests matter.",
+        "Dual integer DPAS implements Q2_K scale and offset without FP16 unpack because the bounded 4b times 2b product fits int8.",
+        "A nominal 1 ms emscripten sleep can become a 4 ms nested-timer clamp; awaiting the mapping promise avoids it."
+      ],
+      "most_surprising_technique": "Remapping grid axes can make query rows share a hot L2 slice instead of re-reading the whole KV set per row.",
+      "flagship_evidence": "TensorFold #1496/Xe2 reorder is the SKILL.md attribution, but local TensorFold history associates that PR number with DFlash2 scratch. Local LiteRT-LM fd03d1c3 directly confirms the WebGPU timer fix; do not treat the reported 41.7% Xe2 uplift as verified.",
+      "scoring_rationale": "Strong cache/ISA/browser behavior but lower blast radius and uncertain provenance on the grid headline; locality as a principle is expected.",
+      "flagship_callout": "Grid order rescues KV reuse",
+      "source_path": "skills/platforms/vulkan-intel-xpu-webgpu/intel-xe2-sycl-and-webgpu-streaming/SKILL.md",
+      "source_sha256": "1911d36840312804e02ba3ed957ffcd1ada8f33907c280fd24db80db9eae1db3",
+      "source_state": "tracked SKILL.md",
+      "rank": 17,
+      "audited_blob_sha256": "2940df2afe387b5226b6e88049e9bbd39c93e285531797b9098e4f962e9b0270"
+    },
+    {
+      "skill_id": "moe-routing-and-out-of-core-streaming",
+      "category": "Common",
+      "track": "cross-runtime",
+      "surprise_score": 7.8,
+      "surprise_tier": 3,
+      "s1_reversal": 8.7,
+      "s2_undocumented": 5.6,
+      "s3_elegance": 7.6,
+      "s4_blast_radius": 9.1,
+      "expected_techniques": [
+        "Route on actual token–expert pairs, deduplicate active experts and quantize once before scatter; sort only above the overhead knee.",
+        "Use resident slot maps and eviction, direct I/O outside RAM, and overlap copies, compute and communication when buses permit."
+      ],
+      "surprising_techniques": [
+        "Symmetric wire rounding is mandatory for TP MoE: local full precision can make identical ranks choose different experts or hang.",
+        "Non-power-of-two N72/N80 avoids a second hot-expert weight wave, narrow BN=64 avoids unused columns, and SwapAB fills the smaller MMA dimension.",
+        "Resident fused MoE avoids tiny sort launches; adaptive mid-regime dispatch can win on CUDA and lose on HIP; small-batch single-batch overlap beats halving the tile for TBO.",
+        "Fixed FP32 combine plus local shared-expert sum removes a collective; row Reduce-Scatter avoids replicating downstream token work.",
+        "Look ahead from post-attention plus shared-expert features; piggyback deadline-droppable expert prefetch in the existing copy descriptor.",
+        "CPU assist can overlap a discrete bus but steals bandwidth on UMA; variable-size permanent STQ homes avoid padding every expert to the largest one."
+      ],
+      "most_surprising_technique": "Symmetric wire rounding is mandatory for TP MoE: local full precision can make identical ranks choose different experts or hang.",
+      "flagship_evidence": "llama.cpp local f3c3e0e9a (PR #22299) explicitly rounds the local rank through wire precision for equivalence; the follow-on router hang is described by the corpus. FlashInfer #7961 and TensorFold #3667 are corpus anchors.",
+      "scoring_rationale": "Significant numerical/distributed severity alongside concrete load-shape and shared-bus reversals.",
+      "flagship_callout": "One ULP splits TP ranks",
+      "source_path": "skills/common/moe-routing-and-out-of-core-streaming/SKILL.md",
+      "source_sha256": "5e77fde5462205dcaebbb9dd0ee94d52ec2289e5903ebcab7f0c2bc35475791f",
+      "source_state": "tracked SKILL.md",
+      "rank": 18,
+      "audited_blob_sha256": "12b54c7fa98b3d47e2a91b0b7e543ddc81eb96afbe1bceffc9b5ff548e76ae7a"
+    },
+    {
+      "skill_id": "adaptive-speculative-decoding",
+      "category": "Common",
+      "track": "cross-runtime",
+      "surprise_score": 7.7,
+      "surprise_tier": 3,
+      "s1_reversal": 9.5,
+      "s2_undocumented": 3.5,
+      "s3_elegance": 8.7,
+      "s4_blast_radius": 8.7,
+      "expected_techniques": [
+        "Balance accepted tokens against draft plus verify cost; sweep batch, context, entropy and draft depth, with a warmup-aware EMA circuit breaker.",
+        "Keep sensitive draft layers in higher precision, move tree metadata/grammar checks onto the device, mask unused slots and test draft vs plain distribution parity."
+      ],
+      "surprising_techniques": [
+        "A reported 5.9% faster verifier shifted the adaptive depth heuristic and cut served two-stream throughput by 3.2%.",
+        "The distinct-expert union of a wide tree can multiply SSD/PCIe misses about 14x; cap width from a miss-aware model, not just target FLOPs.",
+        "Serial draft can win on low entropy; one-pass diffusion or parallel reuse of the native MTP layer can win on chat. Low-rank correction and n-gram fallback need little extra storage.",
+        "Two-stage coarse/exact vocabulary screening or a target-vocab map avoids scanning all weights; truncating the draft vocabulary too far can make speculation a net loss.",
+        "Draft/target rollback depths differ by one; share token-keyed Gumbel noise only with the right sampling contract, and reject mismatched logits/probability spaces.",
+        "Euler-tour skip can remove a whole rejected grammar subtree; forced grammar text can enter verification without drafting it. FP16 atomic combine can flip greedy acceptance."
+      ],
+      "most_surprising_technique": "A reported 5.9% faster verifier shifted the adaptive depth heuristic and cut served two-stream throughput by 3.2%.",
+      "flagship_evidence": "TensorFold corpus forensics records #3305 and the 3.08-to-2.98 tokens/round shift. Local LiteRT-LM 952bf286 confirms adaptive speculation, not the TensorFold benchmark.",
+      "scoring_rationale": "One of the strongest direct reversals; width/expert-union and sampler invariants score high for algorithm, with little undocumented silicon.",
+      "flagship_callout": "Faster verify, slower decode",
+      "source_path": "skills/common/adaptive-speculative-decoding/SKILL.md",
+      "source_sha256": "81b331762ade6a625382165fc171606a80cfc8805f2f4f42e072d596050ac771",
+      "source_state": "tracked SKILL.md",
+      "rank": 19,
+      "audited_blob_sha256": "72393857950128fab8481554234a3b54b234bdce3a81ee2a68d3583697251140"
+    },
+    {
+      "skill_id": "attention-kernel-scheduling-and-split-kv",
+      "category": "Common",
+      "track": "cross-runtime",
+      "surprise_score": 7.7,
+      "surprise_tier": 3,
+      "s1_reversal": 8.3,
+      "s2_undocumented": 5.0,
+      "s3_elegance": 9.7,
+      "s4_blast_radius": 8.1,
+      "expected_techniques": [
+        "Count effective GQA query rows, pick vector/matrix tiles by occupancy and dtype, reuse KV across query heads, and partition Split-KV by resident work.",
+        "Pad graph scratch, mask empty splits, use fixed chunks for deterministic merges, and fuse sinks/softcap/query scale/output gate in the epilogue."
+      ],
+      "surprising_techniques": [
+        "Reverse absorbed MLA's K slice order to leave the shared K/V latent in SRAM and eliminate separate global V loads.",
+        "Small quantized-KV decode can run faster on vector dots than matrix cores; GQA packing changes the crossover.",
+        "Sparse attention loses below an index+gather byte-cost threshold; streaming online top-k avoids the full L-by-L score matrix, and mathematical permutation invariance can remove index sorting.",
+        "Use outward-rounded low-precision dot intervals to refine only ambiguous top-k boundaries at higher precision without losing exact selection.",
+        "Skip causally unreachable SWA outputs or non-readout KV-sharing layers; bypass identity TMEM merge rescaling when the scale is exactly one."
+      ],
+      "most_surprising_technique": "Reverse absorbed MLA's K slice order to leave the shared K/V latent in SRAM and eliminate separate global V loads.",
+      "flagship_evidence": "Local llama.cpp fattn-mma-f16.cuh has the V_is_K_view load-reuse path; the corpus also cites Basalt qsa_interval.cu, Strata LSA and uzu RadixTopKSmall. The headline removes separate V loads only when K and V actually alias.",
+      "scoring_rationale": "The alias-by-loop-order and exact interval guard are unusually elegant; not every dispatch threshold or sparse win generalizes.",
+      "flagship_callout": "Reverse K, zero V loads",
+      "source_path": "skills/common/attention-kernel-scheduling-and-split-kv/SKILL.md",
+      "source_sha256": "78583b39139c42b53e07fd5324d1f35e34e550a2994e853778a7c5c2030f694e",
+      "source_state": "tracked SKILL.md",
+      "rank": 20,
+      "audited_blob_sha256": "584a2468600321d909ba33c971a01f80662728bf528b1fe59261e92b2b6e5bb2"
+    },
+    {
+      "skill_id": "determinism-batch-invariance-and-autotuning",
+      "category": "Common",
+      "track": "cross-runtime",
+      "surprise_score": 6.9,
+      "surprise_tier": 3,
+      "s1_reversal": 7.1,
+      "s2_undocumented": 4.5,
+      "s3_elegance": 7.9,
+      "s4_blast_radius": 8.3,
+      "expected_techniques": [
+        "Fix reduction ordering, Split-KV chunk size and row-class dispatch; detect dtype, backend and epilogue changes across batch sizes.",
+        "Persist tuned settings by capability fingerprint plus shape/dtype; rotate cold weights and reject wins within jitter; use exact-reference tolerances.",
+        "Prefer cheap register-local bit unpack over a shared LUT when its access pattern serializes or spills; NEON register lookup and AVX2 ternary sign tricks are routine SIMD tools."
+      ],
+      "surprising_techniques": [
+        "Associative integer accumulation or a last-arriver ordered CTA epilogue can preserve exact Split-K without a second reduction launch.",
+        "Exact row classes alone cannot save invariance when a growing KV pool silently moves a GPU expert to a CPU accumulator.",
+        "Tie dequant error to storage resolution instead of a universal FP16 epsilon; distinguish this heuristic from a correctness proof.",
+        "Branchless E2M1 subnormal scaling, lop3 magic bias and reversed-tape ALU trellis replace hot LUT gathers with arithmetic.",
+        "Repeated warm L2/LLC tuning can select a cold-serving loser; cache rotation should cover bytes as well as a minimum layer count."
+      ],
+      "most_surprising_technique": "Associative integer accumulation or a last-arriver ordered CTA epilogue can preserve exact Split-K without a second reduction launch.",
+      "flagship_evidence": "Corpus: TensorFold splitk_det/acq_rel epilogue; FlashInfer fixed_split_size; Basalt row_class/STQ; Magnitude ROTATION_LAYERS and uzu QtipGaussian. Integer exactness presumes no overflow and compatible scale factoring.",
+      "scoring_rationale": "The strongest surprise is a launch-free deterministic reduction and hidden placement dependence, not the fact that floating-point addition is nonassociative.",
+      "flagship_callout": "One kernel, exact Split-K",
+      "source_path": "skills/common/determinism-batch-invariance-and-autotuning/SKILL.md",
+      "source_sha256": "cdff4fe80bc6ebd237970c725468da58e961d692b3bd1bdee38cdc2beec24146",
+      "source_state": "tracked SKILL.md",
+      "rank": 21,
+      "audited_blob_sha256": "10ca44d89e348e0c88a25e79869ae0940ee74d8cdeebfbc358600e5355571e0b"
+    },
+    {
+      "skill_id": "radix-kv-prefix-and-swa-caching",
+      "category": "Common",
+      "track": "cross-runtime",
+      "surprise_score": 6.2,
+      "surprise_tier": 2,
+      "s1_reversal": 7.3,
+      "s2_undocumented": 2.5,
+      "s3_elegance": 7.6,
+      "s4_blast_radius": 7.4,
+      "expected_techniques": [
+        "Use a salted, model/media/position-aware radix cache; match prefixes, trim trimmable supersets, and restore associated draft state.",
+        "Protect reusable entries via cost-aware SLRU/TTL, tier cold pages to storage, align prefill to page boundaries, and recycle SWA beyond its window.",
+        "Reserve draft slack or save overwritten SWA ring entries; share model-native KV and co-schedule encoder eviction with LLM scratch."
+      ],
+      "surprising_techniques": [
+        "Render three synthetic template probes, snapshot before reasoning, keep stripped pages ephemeral, then replay only the visible answer to restore positions and next-turn cache reuse.",
+        "Boundary checkpoints allow a live transition from thinking to answering without restarting the turn, where the template semantics permit it.",
+        "Growing slice views can cause per-token recompilation; compile against padded capacity with a device/scalar offset.",
+        "Quantize old global KV with post-RoPE Hadamard and TQ4 rather than spending dequantization on tiny SWA rings; share value-only storage on compatible layers.",
+        "Prune visual tokens without compacting their original 3D mRoPE coordinates; ordinary sequence compaction changes the model's positional geometry."
+      ],
+      "most_surprising_technique": "Render three synthetic template probes, snapshot before reasoning, keep stripped pages ephemeral, then replay only the visible answer to restore positions and next-turn cache reuse.",
+      "flagship_evidence": "Local mlx-lm 2105aaf (PR #911) confirms server caching work; the three-phase replay composite is triangulated by corpus anchors vLLM #43797 and LiteRT-LM c3724b0d, not by the mlx-lm commit alone.",
+      "scoring_rationale": "Strong positional and template insight, with largely conventional cache structures and little hidden hardware behavior.",
+      "flagship_callout": "Replay answer after <think>",
+      "source_path": "skills/common/radix-kv-prefix-and-swa-caching/SKILL.md",
+      "source_sha256": "96bbbf3a725eb42ed19d4e8202f4e43dc86fa4b6d9786daf29b247fb87585167",
+      "source_state": "tracked SKILL.md",
+      "rank": 22,
+      "audited_blob_sha256": "afb5aa3cbe6077c344b6b28ef12fbd912cc90075b1f1ba9e4fd4a6e1b9022939"
+    },
+    {
+      "skill_id": "zero-bubble-async-pipeline-and-sampling",
+      "category": "Common",
+      "track": "cross-runtime",
+      "surprise_score": 5.9,
+      "surprise_tier": 2,
+      "s1_reversal": 6.3,
+      "s2_undocumented": 4.0,
+      "s3_elegance": 6.2,
+      "s4_blast_radius": 7.3,
+      "expected_techniques": [
+        "Enqueue the next step before host readback; use event/stream dependencies, device counters, compact metadata diffs, and avoid scalar/logprob synchronizations.",
+        "Avoid materializing unused prompt logits and vocabulary all-gathers; select top-k before softmax, and keep sampling and grammar masks on device.",
+        "Manage GC/FFI overhead and express buffer ownership on both streams; measure overlap and test sampling parity."
+      ],
+      "surprising_techniques": [
+        "A nonfinal chunk can stop inside the final transformer block immediately after its state write; peel to one row before final output projection and FFN even on the final chunk.",
+        "Negative FutureMap indices, symbolic lazy evaluation, and device sampler input staging encode the next-token dependency without a host scalar round trip.",
+        "WFE completion and direct browser mapAsync bypass unexpectedly costly platform wakeups; spinning briefly can beat a semaphore sleep on the measured TP path.",
+        "Two saturated prefills can worsen TTFT without increasing throughput; full-vocab FP32 upcast on UMA can make tiny-looking sampling overhead dominant.",
+        "A logit-space min-p threshold avoids softmax; sort-free fused Gumbel rejection, bitplane head screening, and zero-copy/sparse grammar overlays reduce different passes."
+      ],
+      "most_surprising_technique": "A nonfinal chunk can stop inside the final transformer block immediately after its state write; peel to one row before final output projection and FFN even on the final chunk.",
+      "flagship_evidence": "TensorFold #2941, llama.cpp #33734 and mlx-lm 24fefe3 are corpus anchors for early exit. Local LiteRT-LM fd03d1c3 directly replaces the timer poll; mlx-lm b43194c confirms async submission.",
+      "scoring_rationale": "Most overlap and sampling primitives are expected; skip boundaries, wakeup costs and synchronization failures raise severity rather than ISA novelty.",
+      "flagship_callout": "Skip final-block prompt work",
+      "source_path": "skills/common/zero-bubble-async-pipeline-and-sampling/SKILL.md",
+      "source_sha256": "5eb701d87376e64f53ea4616e39a3725ad472e8ca969efeaf0f7236d1723d177",
+      "source_state": "tracked SKILL.md",
+      "rank": 23,
+      "audited_blob_sha256": "c129fa62717d71be6cc6ccbf28c22b5caffc7609b42d95f9e85c9ec2fdad717d"
+    },
+    {
+      "skill_id": "m-regime-matmul-and-quant-ladders",
+      "category": "Common",
+      "track": "cross-runtime",
+      "surprise_score": 5.7,
+      "surprise_tier": 2,
+      "s1_reversal": 6.3,
+      "s2_undocumented": 3.6,
+      "s3_elegance": 6.4,
+      "s4_blast_radius": 6.5,
+      "expected_techniques": [
+        "Use bandwidth-floor GEMV for one row, narrow MMA for few rows, deterministic Split-K when the grid underfills, and large async MMA for compute-heavy prefill.",
+        "Calibrate by chip and dtype with cold layers; split aligned payload and scale planes, palette repeated metadata, and keep measured outlier projections at higher precision.",
+        "Share packed weights and fused activation quantization across compatible siblings; compress the draft head separately."
+      ],
+      "surprising_techniques": [
+        "More aggressive W4A4 can make small-M decode both slower and less accurate; sharing its physical weight layout with W4A16/W4A8 avoids storing two copies.",
+        "Hoist asymmetric zero points into activation block sums to keep inner MMA symmetric; apply group scales after FP32 accumulation to avoid BF16 double rounding.",
+        "Use a rational 408/577 integer butterfly normalization instead of hiding the odd Hadamard scale in dynamic quantization.",
+        "A warm-L2 tile win reversed in 16-stream serving; intermediate M tile occupancy, rather than a universal row threshold, determined the real winner."
+      ],
+      "most_surprising_technique": "More aggressive W4A4 can make small-M decode both slower and less accurate; sharing its physical weight layout with W4A16/W4A8 avoids storing two copies.",
+      "flagship_evidence": "Corpus: Basalt W4A4 decode results, TensorRT-Edge-LLM 471d34d6, TensorFold #1741 and ExecuTorch dd34e8da. mlx commit ba8c005c1 confirms the affine 3–16 row bridge, not a universal W4A4 cutoff.",
+      "scoring_rationale": "The row ladder and packing are expected, but the precision reversal and clean integer rewrites add distinct value. The recipe and sample dispatch disagree on the numerical W4A4 knee.",
+      "flagship_callout": "W4A4 loses at small M",
+      "source_path": "skills/common/m-regime-matmul-and-quant-ladders/SKILL.md",
+      "source_sha256": "f4c239348ac27a78e95098e46e50df610dc242ff228151553c575bb3a6db0456",
+      "source_state": "tracked SKILL.md",
+      "rank": 24,
+      "audited_blob_sha256": "9f8e7e076748452ca8b789b0a8fc189dfc436d3218f7c48400653e3dde516a95"
+    },
+    {
+      "skill_id": "five-gate-verification-and-negative-results",
+      "category": "Common",
+      "track": "cross-runtime",
+      "surprise_score": 4.0,
+      "surprise_tier": 1,
+      "s1_reversal": 3.5,
+      "s2_undocumented": 2.5,
+      "s3_elegance": 3.8,
+      "s4_blast_radius": 6.8,
+      "expected_techniques": [
+        "Check final codegen, spills and runtime limits; isolate microbenchmarks before testing end-to-end.",
+        "Interleave cold/warm ABBA runs to control drift; exercise batch and context regimes; record reproducible receipts and failed ideas.",
+        "Pair cosine with norms, tail KL and workload-specific quality; test repeat, concurrency, resume, TP and draft invariance."
+      ],
+      "surprising_techniques": [
+        "A teacher-forced cosine pass can conceal substantial multiplicative drift, and a passing state comparison can conceal an MoE expert tie flip; check norm and route/output boundaries.",
+        "A source/PTX wait can pass a static check while the final SASS load crosses it; final machine-code taint audit is a distinct check.",
+        "Cold rotating weights and retuning the draft controller catch “faster kernel, slower serving” acceptance traps that a kernel speed gate misses."
+      ],
+      "most_surprising_technique": "A teacher-forced cosine pass can conceal substantial multiplicative drift, and a passing state comparison can conceal an MoE expert tie flip; check norm and route/output boundaries.",
+      "flagship_evidence": "TensorRT-Edge-LLM 471d34d6 and TensorFold #3652/#3305 are the skill's references; the scale-blindness identity is analytical and not the same as independently verifying the reported incidents.",
+      "scoring_rationale": "Good experimental hygiene is foundational; use of final assembly and task-tail gates is consequential but largely imported from other skills.",
+      "flagship_callout": "Cosine misses scale drift",
+      "source_path": "skills/common/five-gate-verification-and-negative-results/SKILL.md",
+      "source_sha256": "93323a2d821c699395a0d634dd75d404ffff541d7bf349d5caa5f239794e7b9f",
+      "source_state": "tracked SKILL.md",
+      "rank": 25,
+      "audited_blob_sha256": "add48d7c46fc7b60b982fe19ffb84da1e4b83bc31ea576a867423b07a356c2ea"
+    },
+    {
+      "skill_id": "router",
+      "category": "Router",
+      "track": "routing",
+      "surprise_score": 1.0,
+      "surprise_tier": 1,
+      "s1_reversal": 1.5,
+      "s2_undocumented": 0.5,
+      "s3_elegance": 0.5,
+      "s4_blast_radius": 1.3,
+      "expected_techniques": [
+        "Measure interval-union device busy time, attribute idle time to launch/sync, and use roofline and Amdahl reasoning before optimizing.",
+        "Detect capabilities and symptoms, then dispatch to common and platform playbooks; calibrate matrix, attention, speculation, MoE, memory and transport crossovers.",
+        "Validate specialist selections with cold/warm serving, reproducible routing, peak RSS and dual numerical checks."
+      ],
+      "surprising_techniques": [
+        "A unified-memory marketing label hides opposite mmap policies; architecture and driver tuple matter more than brand.",
+        "Avoid multi-pass profiling of live capacity-constrained UMA systems; the measurement can change the memory regime being measured."
+      ],
+      "most_surprising_technique": "A unified-memory marketing label hides opposite mmap policies; architecture and driver tuple matter more than brand.",
+      "flagship_evidence": "Router sections “Six Universal Runtime Crossovers” and “Anti-Patterns”; upstream mmap auto-policy is visible in llama.cpp commit 153d324bc (PR #26081). The Apple/Jetson/mobile comparison is corpus synthesis.",
+      "scoring_rationale": "The router organizes already-earned discoveries; dispatch alone creates no new algorithm, ISA fact, or correctness invariant.",
+      "flagship_callout": "UMA label hides four paths",
+      "source_path": "skills/router/SKILL.md",
+      "source_sha256": "c8ef667e11d2ac27087a33c46b74c2a99084f252fdc4abedbeedab00f4bc3656",
+      "source_state": "tracked SKILL.md",
+      "rank": 26,
+      "audited_blob_sha256": "97bacc242aef97fb705c00411e435bf88fcdf5be6338500320d4b155dd9709a6"
+    }
+  ]
+}
