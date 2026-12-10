@@ -1,0 +1,22 @@
+flowchart TD
+    Model([Model + Active Concurrent Agents]) --> FitCheck{Weights + Active KV\nFit in Device VRAM?}
+
+    FitCheck -->|Yes: In-VRAM| InVram[Static Capacity-Keyed Graphs\nFlex Remaining VRAM into Prefix/KV Pool\nZero-D2H Speculative Loop]
+
+    FitCheck -->|No: Exceeds VRAM| ArchCheck{Dense vs Ultra-Sparse MoE?}
+
+    ArchCheck -->|Dense > VRAM| LayerPipe[Double-Buffered Pinned Layer Stream\nOr TP / Peer-GPU Sharding\nAvoid Per-Token NVMe Reads]
+
+    ArchCheck -->|Sparse MoE > VRAM| TierAlloc[Elastic Memory Arbitrator\nShared + Router + KV Pool in VRAM\nHot Experts: VRAM / Peer GPU\nWarm: Pinned RAM | Cold: NVMe SSD]
+
+    TierAlloc --> FlexKV{KV Demand Growing\nAcross Turns / Agents?}
+    FlexKV -->|Yes: Pressure High| DemoteExp[Flex Boundary: Demote Warmest-Tail\nVRAM Experts -> Pinned RAM\nPreserve Shared Prefix + SWA/MLA KV]
+    FlexKV -->|No: Idle KV Headroom| PromoteExp[Promote High-Frequency Experts\nRAM -> VRAM ClassLRU Slots]
+
+    DemoteExp --> Prefetch[Per-Token Hidden-State Router Forecast\nOverlap NVMe->RAM O_DIRECT + RAM->VRAM DMA\nGuard PCIe Bandwidth vs KV Offload]
+    PromoteExp --> Prefetch
+
+    InVram --> Drafter{Speculative Drafter Class}
+    Prefetch --> Drafter
+    Drafter -->|Code / Low Entropy| EagleMtp[EAGLE-4 / MTP / Assistant\nSurvival x Context Step Pricing]
+    Drafter -->|Chat / Hybrid / 1M Ctx| DiffDraft[1-Pass DFlash2 / DSpark / DFly2\nRead-Only Recurrent + DDTree Verify]

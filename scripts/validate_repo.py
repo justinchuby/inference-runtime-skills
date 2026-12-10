@@ -338,7 +338,7 @@ def validate_skill_file(skill_path: pathlib.Path) -> list[ValidationError]:
                 continue
         if in_fence:
             continue
-        scrubbed = INLINE_CODE_RE.sub("", raw_line)
+        scrubbed = INLINE_CODE_RE.sub("CODE", raw_line)
         for m in MARKDOWN_LINK_RE.finditer(scrubbed):
             target = m.group(2).strip()
             if "references/" in target or "docs/" in target:
@@ -400,7 +400,7 @@ def validate_markdown_links(
             if in_fence:
                 continue
 
-            scrubbed = INLINE_CODE_RE.sub("", raw_line)
+            scrubbed = INLINE_CODE_RE.sub("CODE", raw_line)
             for match in MARKDOWN_LINK_RE.finditer(scrubbed):
                 label, raw_target = match.group(1), match.group(2).strip()
                 # Strip optional Markdown link title: (path/to/file.md "Title")

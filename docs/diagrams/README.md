@@ -100,3 +100,55 @@ flowchart TD
     DistGate -->|TP / EP| SBO[Symmetric T_wire Pre-Rounding\nPrompt Row Reduce-Scatter -41%\nPer-Tile Atomic SBO Overlap]
     DistGate -->|VRAM < Model| Offload[In-Graph CLOCK / ClassLRU Slots\nNext-Layer Router Forecast\n8 MiB O_DIRECT / io_uring]
 ```
+
+## 5. Platform Hardware ISA & Driver Router ([`platform-hardware-isa-router.mmd`](platform-hardware-isa-router.mmd))
+
+```mermaid
+flowchart TD
+    HW([Target Hardware & Backend]) --> Vendor{Platform Family?}
+
+    Vendor -->|NVIDIA CUDA| CudaArch{Compute Capability?}
+    CudaArch -->|SM100 / SM110 B200 / Thor| SM100[tcgen05 UMMA + TMEM\n>=2KB Coalesced TMA Rows\nGDC_FOR_SM100=1 Required]
+    CudaArch -->|SM120 / SM121 RTX50 / Spark| SM120[No TMEM: Register mma.sync\nNVML GeForce FP32-Acc Gate\n512-Node Dummy-Root Graphs]
+    SM100 --> CudaSys[Strip __restrict__ on PDL Loads\ncuMemMap Virtual KV Arena\nPCIe 64B Tokens / NVLS multimem]
+    SM120 --> CudaSys
+
+    Vendor -->|Apple Silicon Metal| MetalGen{GPU Generation?}
+    MetalGen -->|M1 / M2 g13-g14| MetalOld[Fixed Regs: UNROLL=1 NR0=2\nqmv_mma M=3..16 Bridge]
+    MetalGen -->|M3 / M4 / M5 g15-g17| MetalNew[Dynamic Caching + M5 NAX\nMetal 4 512B LUT F8_E4M3]
+    MetalOld --> MetalSys[<=32 Sharded MTLResidencySets\nUntracked Encoders + WFE\nTB5 jaccl UC RDMA + QoS]
+    MetalNew --> MetalSys
+
+    Vendor -->|AMD ROCm / HIP| Rocm[0-Bit-Exact IU8 WMMA Prefill\ngfx1201 BF16 1-ULP Drift Guard\n8KB LDS Tile + 0-Spill CI Gate]
+
+    Vendor -->|Vulkan / Xe2 / WebGPU| VkXpu[32-Col Q4 Repack + 128-Dispatch\nNo SPIR-V SpecConst Array Bounds\nXe2 rows-heads-slices L2 Grid]
+
+    Vendor -->|Mobile NPU / ARM CPU| Mobile[Role-Keyed NPU Cache 30x\nsmidr_el1 Physical SME SMCU Cap\nSpinQuant 408/577 + Prime Pinning]
+```
+
+## 6. Elastic KV vs. Multi-Tier MoE Streaming Router ([`tiered-moe-and-elastic-kv-router.mmd`](tiered-moe-and-elastic-kv-router.mmd))
+
+```mermaid
+flowchart TD
+    Model([Model + Active Concurrent Agents]) --> FitCheck{Weights + Active KV\nFit in Device VRAM?}
+
+    FitCheck -->|Yes: In-VRAM| InVram[Static Capacity-Keyed Graphs\nFlex Remaining VRAM into Prefix/KV Pool\nZero-D2H Speculative Loop]
+
+    FitCheck -->|No: Exceeds VRAM| ArchCheck{Dense vs Ultra-Sparse MoE?}
+
+    ArchCheck -->|Dense > VRAM| LayerPipe[Double-Buffered Pinned Layer Stream\nOr TP / Peer-GPU Sharding\nAvoid Per-Token NVMe Reads]
+
+    ArchCheck -->|Sparse MoE > VRAM| TierAlloc[Elastic Memory Arbitrator\nShared + Router + KV Pool in VRAM\nHot Experts: VRAM / Peer GPU\nWarm: Pinned RAM | Cold: NVMe SSD]
+
+    TierAlloc --> FlexKV{KV Demand Growing\nAcross Turns / Agents?}
+    FlexKV -->|Yes: Pressure High| DemoteExp[Flex Boundary: Demote Warmest-Tail\nVRAM Experts -> Pinned RAM\nPreserve Shared Prefix + SWA/MLA KV]
+    FlexKV -->|No: Idle KV Headroom| PromoteExp[Promote High-Frequency Experts\nRAM -> VRAM ClassLRU Slots]
+
+    DemoteExp --> Prefetch[Per-Token Hidden-State Router Forecast\nOverlap NVMe->RAM O_DIRECT + RAM->VRAM DMA\nGuard PCIe Bandwidth vs KV Offload]
+    PromoteExp --> Prefetch
+
+    InVram --> Drafter{Speculative Drafter Class}
+    Prefetch --> Drafter
+    Drafter -->|Code / Low Entropy| EagleMtp[EAGLE-4 / MTP / Assistant\nSurvival x Context Step Pricing]
+    Drafter -->|Chat / Hybrid / 1M Ctx| DiffDraft[1-Pass DFlash2 / DSpark / DFly2\nRead-Only Recurrent + DDTree Verify]
+```
