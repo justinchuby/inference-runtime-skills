@@ -25,15 +25,15 @@ flowchart TD
     Forensics -.-> Platform
 ```
 
-1. **Decision Router ([`AGENTS.md`](AGENTS.md))**: Fast triage from observed profiler/serving symptoms to exact Common + Platform skill pairs and non-negotiable engineering laws.
+1. **Decision Router ([`AGENTS.md`](AGENTS.md) & [`skills/router/SKILL.md`](skills/router/SKILL.md))**: Fast triage (`detect_hardware_and_runtime.py`) from observed profiler/serving symptoms and 4-Quadrant UMA laws to exact Common + Platform skill pairs and [Beyond-SOTA Composite Architectures](skills/router/references/beyond-sota-composites.md).
 2. **Common Skills (`skills/common/`)**: 8 hardware-agnostic skills covering $M$-regime matmul & quantization ladders, adaptive speculative decoding, hybrid recurrent/sparse attention, radix/SWA KV caching, zero-bubble async pipelining & $O(V)$ sampling, MoE routing & out-of-core streaming, liveness-safe graph fusion & arenas, and the 5-gate verification contract.
 3. **Platform-Specific Skills (`skills/platforms/`)**: 10 deep hardware/ISA/driver skills across 5 backend families:
-   - `skills/platforms/cuda-nvidia/` — Blackwell `SM100/110` (`tcgen05`/TMEM) vs `SM120/121` (`mma.sync`), CUDA Graphs + PDL + `cuMemMap`, and sub-20 µs PCIe/RoCE/NVSwitch collectives.
-   - `skills/platforms/apple-silicon-metal/` — Metal `simdgroup_matrix` vs M5 `NAX` tensor ops, Metal 4 LUT `F8_E4M3`, sharded `MTLResidencySet`, persistent untracked encoders, and Thunderbolt 5 RDMA (`jaccl`).
-   - `skills/platforms/amd-rocm-hip/` — RDNA3/4 & CDNA3 0-bit-exact INT8 WMMA, BF16 WMMA 1-ULP recurrent drift guards, multi-row shared KV walk, and VGPR spill discipline.
-   - `skills/platforms/vulkan-intel-xpu-webgpu/` — Load-time 32-col Q4 repack, 128-dispatch `VkCommandBuffer` batching, SIMD8 `coopmat`, Intel Xe2 DPAS/L2 KV grids, and WebGPU offset-sorted streaming.
-   - `skills/platforms/mobile-npu-arm-cpu/` — Disaggregated NPU prefill + GPU/CPU decode, `AHardwareBuffer`/`DMA-BUF` zero-copy, `smidr_el1` physical SME SMCU thread capping, KleidiAI `8da4w`, and big.LITTLE pinning.
-4. **Forensic Provenance (`docs/forensics/`)**: Curated commit-history studies and benchmark catalogs extracted directly from the 10 reference runtimes.
+   - `skills/platforms/cuda-nvidia/` — Blackwell [`SM100/110` vs `SM120/121`](skills/platforms/cuda-nvidia/blackwell-sm100-vs-sm120-kernels/SKILL.md), [CUDA Graphs + PDL + `cuMemMap`](skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/SKILL.md), and [sub-20 µs PCIe/RoCE/NVSwitch collectives](skills/platforms/cuda-nvidia/sub-20us-pcie-roce-and-nvswitch-collectives/SKILL.md).
+   - `skills/platforms/apple-silicon-metal/` — [Metal `simdgroup_matrix` vs M5 `NAX` & LUT `F8_E4M3`](skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/SKILL.md) and [sharded `MTLResidencySet`, untracked encoders & TB5 `jaccl`](skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md).
+   - `skills/platforms/amd-rocm-hip/` — [RDNA3/4 & CDNA3 0-bit-exact INT8 WMMA, BF16 recurrent drift guards & VGPR discipline](skills/platforms/amd-rocm-hip/rdna-cdna-wmma-and-vgpr-discipline/SKILL.md).
+   - `skills/platforms/vulkan-intel-xpu-webgpu/` — [32-col Q4 repack, 128-dispatch `VkCommandBuffer` batching & `coopmat`](skills/platforms/vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp/SKILL.md) plus [Intel Xe2 DPAS/L2 KV grids & WebGPU streaming](skills/platforms/vulkan-intel-xpu-webgpu/intel-xe2-sycl-and-webgpu-streaming/SKILL.md).
+   - `skills/platforms/mobile-npu-arm-cpu/` — [Disaggregated NPU prefill + GPU/CPU decode & `AHardwareBuffer` zero-copy](skills/platforms/mobile-npu-arm-cpu/heterogeneous-npu-disaggregation-and-zero-copy/SKILL.md) plus [`smidr_el1` SME SMCU cap, KleidiAI `8da4w` & big.LITTLE pinning](skills/platforms/mobile-npu-arm-cpu/arm-kleidiai-sme-sve-and-big-little-scheduling/SKILL.md).
+4. **Forensic Provenance & Visual Routers ([`docs/forensics/`](docs/forensics/README.md), [`docs/cross-pollination/`](docs/cross-pollination/README.md), [`docs/diagrams/`](docs/diagrams/README.md))**: 7 engine commit-history forensics, 6 cross-runtime syntheses, and 6 Mermaid architectural decision trees.
 
 ---
 
@@ -56,7 +56,7 @@ flowchart TD
 
 ## Runtime Coverage (10 Production Engines Analyzed)
 
-Deep commit-history forensics live in [`docs/forensics/`](docs/forensics/README.md), paired with 6 cross-runtime syntheses & Beyond-SOTA architectures in [`docs/cross-pollination/`](docs/cross-pollination/README.md) and 4 visual decision diagrams in [`docs/diagrams/`](docs/diagrams/README.md):
+Deep commit-history forensics live in [`docs/forensics/`](docs/forensics/README.md), paired with 6 cross-runtime syntheses & Beyond-SOTA architectures in [`docs/cross-pollination/`](docs/cross-pollination/README.md) and 6 visual decision diagrams in [`docs/diagrams/`](docs/diagrams/README.md):
 
 | Runtime / Repository | Analyzed Scope & History | Primary Hardware Targets | Signature Optimization Contributions Distilled |
 |---|---|---|---|

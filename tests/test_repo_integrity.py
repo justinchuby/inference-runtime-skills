@@ -66,11 +66,31 @@ def _seed_minimal_repo(root: pathlib.Path) -> None:
 
 def test_live_repository_passes_all_validation_checks() -> None:
     """The live repository must pass all frontmatter, section, link, and script checks."""
-    errors, stats = validate_repo.validate_repository(REPO_ROOT, run_scripts=True)
+    errors, stats = validate_repo.validate_repository(REPO_ROOT, require_min_skills=19, run_scripts=True)
     formatted = "\n\n".join(err.format(REPO_ROOT) for err in errors)
     assert not errors, f"Live repository failed validation:\n{formatted}"
-    assert stats["markdown_files"] >= 2
-    assert stats["repo_scripts"] >= 1
+    assert stats["markdown_files"] >= 55
+    assert stats["skill_files"] >= 19
+    assert stats["repo_scripts"] >= 2
+    assert stats["skill_scripts"] >= 5
+
+
+def test_install_skills_discovers_all_suite_skills_with_unique_slugs() -> None:
+    """Every skill directory must have a unique slug discoverable by `scripts/install_skills.py`."""
+    installer_path = REPO_ROOT / "scripts" / "install_skills.py"
+    spec = importlib.util.spec_from_file_location("install_skills", installer_path)
+    assert spec is not None and spec.loader is not None
+    installer = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = installer
+    spec.loader.exec_module(installer)
+
+    found = installer.discover_skill_dirs(REPO_ROOT)
+    slugs = [p.name for p in found]
+    assert len(found) >= 19
+    assert len(slugs) == len(set(slugs)), f"Duplicate skill slugs detected: {slugs}"
+    assert "router" in slugs
+    assert "m-regime-matmul-and-quant-ladders" in slugs
+    assert "blackwell-sm100-vs-sm120-kernels" in slugs
 
 
 def test_valid_synthetic_skill_and_bundled_script_pass(tmp_path: pathlib.Path) -> None:
