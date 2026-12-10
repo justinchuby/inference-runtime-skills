@@ -1,0 +1,17 @@
+flowchart TD
+    Root["Tip-of-Main Hidden Invariants<br/>(Silent HEAD Architecture Patterns)"] --> Spec["Speculative Tree &<br/>Constraint Pruning"]
+    Root --> KV["Virtual KV Layout &<br/>Asymmetric Quant"]
+    Root --> Tier["Elastic VRAM Lending &<br/>Solver Arbitration"]
+    Root --> Det["Batch Invariance &<br/>Preemption Guarantees"]
+
+    Spec --> Weaver["uzu Weaver Multi-Round Tree:<br/>Split PreparedPrefixAttention (query_codes)<br/>+ SRAM AncestorAttentionKernel<br/>+ Gumbel-Noise T*G ConfidenceHead"]
+    Spec --> Trie["uzu GPU Trie DFS Bitmask:<br/>Incremental grammar.rollback() +<br/>O(1) dead_until = trie_end + 1<br/>subtree skip on invalid node"]
+
+    KV --> Pooled["Basalt PooledKv Side-by-Side Cells:<br/>1 VMM granule maps ALL layers per pos;<br/>add_fixed / set_unmapped => 0 idle VRAM"]
+    KV --> K8V4["Strata Asymmetric --kv k8v4:<br/>INT8 Keys + Hadamard-Rotated INT4 Values<br/>(-23% VRAM vs INT8, avoids q4_0 PPL cliff)<br/>+ --kv-streaming (32K VRAM + RAM tail)"]
+
+    Tier --> Lend["Strata --kv-grow & Stage Lend:<br/>Loan unused KV VMM to GPU MoE cache;<br/>reclaim as context grows + CPU AVX-512<br/>in-place miss compute + pair profiles"]
+    Tier --> Mag["Magnitude Seismic + Solver:<br/>Capability where-clauses (never PCI-ID)<br/>+ Combinatorial neighborhood solver<br/>arbitrating flexing KV vs 3-tier MoE"]
+
+    Det --> BInv["Basalt Row-Class Invariance:<br/>Canonical prompt grid => bitwise identical<br/>solo vs batch vs draft (until KV growth<br/>evicts GPU expert copy to CPU RAM)"]
+    Det --> BYield["Basalt Swap + BYIELD:<br/>Newest-slot RAM swap (0 recompute) +<br/>chunk-boundary BYIELD for short turns"]

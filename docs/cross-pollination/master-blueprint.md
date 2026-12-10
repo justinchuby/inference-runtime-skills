@@ -1,6 +1,8 @@
 # Master Cross-Runtime Synthesis & Beyond-SOTA Skill Blueprint
 
-**Scope:** Phase 2 Cross-Pollination & Architecture Synthesis across **10 Production Inference Runtimes & Kernel Libraries**:
+> **Wave 3 & Tip-of-`main` Update (14 Runtimes + Opus 5.5 Second Opinion)**: For the full 14-engine expansion adding **`trymirai/uzu`**, **`Basalt`** (`jesdga95/basalt` + `aesoteric-labs/basalt`), **`Strata`** (`Niko1221/Strata` + `RustingStudio/RustingStrata`), and **`magnitudedev/magnitude`**, plus the 5-part tip-of-`main` silent-baseline audit and `Claude Opus 5.5` adversarial critique (`B1..B15`, `N1..N5`, `G1..G8`, `D1..D5`), read [`wave3-14-runtime-synthesis.md`](wave3-14-runtime-synthesis.md) and [`opus-second-opinion-audit.md`](opus-second-opinion-audit.md) alongside this foundational 10-runtime blueprint.
+
+**Scope:** Phase 2 Cross-Pollination & Architecture Synthesis across **10 Core Production Inference Runtimes & Kernel Libraries** (expanded to 14 in [`wave3-14-runtime-synthesis.md`](wave3-14-runtime-synthesis.md)):
 1. **`NVIDIA/TensorRT-Edge-LLM`** (Jetson Thor `SM110`, DGX/RTX Spark `SM121` GB10, RTX 50 `SM120`, Orin `SM87`)
 2. **`ashhart/TensorFold`** (Native Zig + CUDA `SM80–121`, HIP `gfx1030–1201`, Metal `M1–M5 NAX`, Vulkan, Intel `Xe2`, Hexagon)
 3. **`ggml-org/llama.cpp`** (`ggml` across CPU x86/ARM/SME/AMX, CUDA/HIP, Metal 3/4, Vulkan `coopmat1/2`, SYCL, Hexagon, OpenVINO)
