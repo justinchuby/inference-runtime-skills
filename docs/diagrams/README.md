@@ -174,3 +174,43 @@ flowchart TD
     Det --> BInv["Basalt Row-Class Invariance:<br/>Canonical prompt grid => bitwise identical<br/>solo vs batch vs draft (until KV growth<br/>evicts GPU expert copy to CPU RAM)"]
     Det --> BYield["Basalt Swap + BYIELD:<br/>Newest-slot RAM swap (0 recompute) +<br/>chunk-boundary BYIELD for short turns"]
 ```
+
+## 8. Multi-Agent Workflow & Multi-Model Multiplexing Router ([`multi-agent-and-multi-model-router.mmd`](multi-agent-and-multi-model-router.mmd))
+
+```mermaid
+flowchart TD
+    Start["Multi-Agent / Multi-Model<br/>Serving Bottleneck"] --> Axis{"Primary Bottleneck<br/>Regime?"}
+
+    Axis -->|"Idle KV During Tool Wait"| Wait{"Hold vs Offload<br/>T_tool < T* and rho < 1?"}
+    Wait -->|"Short Wait (T < T*)"| Hold["Soft-Hold Unpinned LRU<br/>+ Async L2 Host Write-Through"]
+    Wait -->|"Long Wait (T >= T*)"| Offload["Tiered Host/NVMe Offload<br/>+ Delta* Hybrid Checkpoints"]
+
+    Axis -->|"Multi-Agent Queue / Fan-Out"| Sched{"Scheduling or<br/>Shared-Prefix Fan-Out?"}
+    Sched -->|"Queue Starvation / Thrash"| PLAS["Critical-Path MLFQ (PLAS)<br/>+ W=64 LPM + C* TPOT Chunking"]
+    Sched -->|"K Branches / Mid-Prompt RAG"| Fanout["Refcounted CoW + Cascade (P > P*)<br/>+ CacheBlend Top-15% Recompute"]
+
+    Axis -->|"Many Models / Adapters"| Model{"Shared Base Model<br/>or Distinct Weights?"}
+    Model -->|"Same Base + Adapters"| LoRA["Rank-Bucketed Batched Multi-LoRA<br/>+ LoRADrainer + Cake (a,e) MoE"]
+    Model -->|"Distinct Weights"| CoRes{"Complementarity<br/>G > 1.12 & Fits HBM?"}
+    CoRes -->|"Yes (Compute + BW Pair)"| Green["8-SM Green Context Partition<br/>+ Shared Encoder Cache + GDSF"]
+    CoRes -->|"No (BW + BW or > HBM)"| Sleep["VA-Preserving VMM Sleep/Wake<br/>+ Ski-Rental tau + Bridge-then-Heal"]
+
+    Hold & Offload & PLAS & Fanout & LoRA & Green & Sleep --> Gate["Enforce Gates G9-G11:<br/>Chained Salt/Version Keys,<br/>No Thrash & 0-Leak Sleep/Wake"]
+```
+
+## 9. Beyond-SOTA Chimera Composite Architectures (`D1–D7`, [`chimera-beyond-sota-architectures.mmd`](chimera-beyond-sota-architectures.mmd))
+
+```mermaid
+flowchart TD
+    Start["Beyond-SOTA Chimera<br/>Composite Blueprints (D1-D7)"] --> Cat{"Target System<br/>Bottleneck?"}
+
+    Cat -->|"Memory Pool Contention"| D1["D1: Value-Density s/B Arbiter<br/>PooledKv 16B Cells + 2MiB/64MiB VMM<br/>Observed-Turn KKT Shadow Price"]
+    Cat -->|"Out-of-Core MoE Speculation"| D2["D2: Union-Aware Speculative MoE<br/>Confidence Tree - lambda*U(m) Penalty<br/>+ Mixed(1+K+F) Non-Stalling Foresight"]
+    Cat -->|"Long-Context KV & Sparse Index"| D3["D3: Rotated 2-Tier KV + Indexer<br/>WHT b_lo Codes Double as Top-k Scorer<br/>+ log2(v_scale) Integer PV + SealKV"]
+    Cat -->|"Batch Variance & Cold Tuning"| D4["D4: Integer-Invariant Autotuner<br/>Exact int32 Split-K + RNE Epilogue<br/>+ ROTATION_LAYERS=4 & alpha=8 Gate"]
+    Cat -->|"NVMe / RAM / UMA Streaming"| D5["D5: Geometric Direct-IO Pipeline<br/>r = BW_io*t_c Ramp + io_uring/IOCP<br/>+ 100ms Residency Renewal & WDDM Clamp"]
+    Cat -->|"Multi-Model & LoRA Multiplex"| D6["D6: ShadowPriced-Residency-Ladder<br/>VA-Preserving VMM Sleep + Ski-Rental tau<br/>+ Cake (a,e) LoRA + G>1.12 GreenCtx"]
+    Cat -->|"Multi-Agent Tool DAG & Handoff"| D7["D7: CriticalPath-Agent-Fabric<br/>Offload-First Tool-Wait + PLAS MLFQ<br/>+ P* Cascade + A*S*B Bridge-then-Heal"]
+
+    D1 & D2 & D3 & D4 & D5 & D6 & D7 --> Verify["Gates G1-G11:<br/>SASS ACQBULK + Dual KL/Noise Tier<br/>+ Cold ABBA + Salted Multi-Tenant"]
+```

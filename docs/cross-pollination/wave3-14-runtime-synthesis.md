@@ -58,7 +58,7 @@
 - **Unified Synthesis (`uzu` × `Magnitude` × `Basalt` × `Strata` × `TensorFold`)**:
   1. **Subtree-Masked WY Single-Dispatch `TreeVerify` (`uzu tree_verify.metal`)**: Verify 8–16 node Euler-tour trees (`[trie_start, trie_end]`) **read-only (`0 B` `ssm_state` clone)** by dedicating **Warp 0 SIMD** to `16×16` $(I + A_{\text{tree}})^{-1}$ inversion (**avoiding `-41%` matrix-unit small-inverse penalty!**) while **Warps 1..16** concurrently prefetch `H_0` and contract $K^T H_0, Q^T H_0$ on Tensor/NAX units + 3-hop `simd_shuffle` causal `conv1d` ancestors! Alternatively, log compact F32 **`DeltaTape`/`SsmTape` forward innovations** (`Magnitude`) or stash `(dA/dt, u, B)` inputs (`TRT-Edge mamba2CommitPolicy`).
   2. **Deadly `GdnHeadPairing` Contract (`Strata GDN_CONTRACT.md`) & Short-Conv BF16 Tap Rounding (`TensorFold liquid_conv.cuh`)**: Explicitly distinguish GGUF **Tiled (`vh % HK`)** vs HF/`.strata` **Grouped (`vh / VPK`)** head pairing (mismatch yields zero NaNs yet decays cosine `0.41 -> 0.008` gibberish!), and round in-batch short-conv taps to `bf16` so `resumed == cold` holds bit-for-bit.
-  3. **Live Cross-Model `Cache Bridge` (`Strata 3b4c803c4`, `q4_cache_bridge.hpp`)**: Un-rotate partial RoPE in **IEEE FP64**, apply position-invariant ridge projections + token-embedding residual injection, map `[128, 128]` GDN state in **$O(1)$ of sequence length** via bilinear $A S B$, and replay only `12` tail tokens!
+  3. **Live Cross-Model `Cache Bridge` (`Strata 3b4c803c4`, `q4_cache_bridge.hpp`)**: Un-rotate partial RoPE in **IEEE FP64**, apply position-invariant ridge projections + token-embedding residual injection, map `[128, 128]` GDN state in **$O(1)$ of sequence length** via learned two-sided linear maps $A \cdot S \cdot B$, and replay only `12` tail tokens!
 
 ### Breakthrough 5 — Out-of-Core 3-Tier MoE: `Mixed(1+K+F)` Foresight, Zero-Sync Mailboxes, `MonoMoE SwapAB` & Vulkan Parity (`[Common]` + `[Platform-Specific]`)
 - **Unified Synthesis (`Magnitude` × `Strata`/`RustingStrata` × `Basalt` × `uzu`)**:
@@ -93,7 +93,7 @@
    - **`prmt.b32` / `v_perm_b32` 4-Byte Register Crossbar (`llama.cpp`)**, **AVX2 2-op `_mm256_sign_epi8` unsigned-signed `maddubs`**, and **ARM NEON 1-reg `vqtbl1q_s8` `IQ4_NL`**.
 
 ### Breakthrough 8 — Reasoning (`<think>`) First-Class Runtime Primitives (`[Common]`)
-- Combine **3-Probe `\u{E000}` Jinja Divergence Detection (`Magnitude`)** + **4-Boundary Semantic Checkpoints (`Basalt`)** + **Persistent `.magblk` NVMe Super-Blocks (`59.4×` TTFT, `>=3s & >=10 s/GiB`)** + **Dual-Phase `thinking_temperature -> temperature` Sampler Switch + `answer-room` Reserve + Live Zero-Recompute `POST /v1/answer_now` (`Basalt`)** + **$O(1)$ Save/Restore `OverlayTokenLogitMask` (`LiteRT-LM`)**!
+- Combine **3-Probe `\u{E000}` Jinja Divergence Detection + Laplace/`s/B` Prefix Ledger (`Magnitude`)** + **4-Boundary Semantic Checkpoints (`Basalt`)** + **Geometry-Verified Scoped NVMe Prefix Stores (`RustingStrata` `.stratapc`, `Basalt` `conversation_store.cpp`, `SGLang` L3)** + **Dual-Phase `thinking_temperature -> temperature` Sampler Switch + `answer-room` Reserve + Live Zero-Recompute Soft-Stop `</think>` Injection (`Basalt`/`TensorFold`)** + **$O(1)$ Save/Restore `OverlayTokenLogitMask` (`LiteRT-LM`)**!
 
 ### Breakthrough 9 — Platform Compiler & ISA Breakthroughs (`Metal llvm.agx3`, `Vulkan RDNA3 Without ROCm`) (`[Platform-Specific]`)
 - **`apple-silicon-metal` (`uzu` × `mlx` × `LiteRT-LM` × `llama.cpp`)**:

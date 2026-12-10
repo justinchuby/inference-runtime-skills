@@ -367,6 +367,11 @@ Required section order. The validator should enforce it.
 | G6 Spec MoE | Speculative vs plain at 3 miss rates (warm, 50%, cold) | Breaker trips before a −2% loss | The B1 union blowup |
 | G7 Vendor spill | Pipeline-executable stats (Vulkan), `-Xptxas -v` (CUDA), Metal compiler stats | 0 scratch bytes on each listed vendor | The D3 false claim |
 | G8 Cold start | Peak RSS ≤1.05× (weights + arena); TTFT p99 | — | Load-time regressions |
+| G9 Multi-tenant & version isolation | Identical prompt probes across distinct `cache_salt` tenants, reused `lora_id` slots, and post-wake `reload_weights()` | `0` cross-tenant/adapter/version hits across KV, `mm_hash` encoder cache, coalescer & drafter; salted hit/miss TTFT indistinguishable under timing pad | Unsalted side caches (`B22`), mutable `lora_id` KV poisoning (`B23`, `vLLM #59335`), post-wake stale KV |
+| G10 Agentic tool-loop goodput & fairness | 64-workflow multi-turn DAG trace (1–30s tool waits, 4-way fan-out, 10% cold prefixes, 12 Zipf LoRAs, 32 JSON schemas) at 92% HBM | `0` thrash collapse ($\rho_{\text{eff}} < 0.95$); cold-prefix & minority-LoRA p99 TTFT $\le 2.5\times$ median; decode p99 TPOT $\le 1.05\times$ SLO; grammar RSS $\le 1.1\times$ cap | `14×` recompute thrash (`B16`), greedy LPM `7×` starvation (`B17`), `max_loras` starvation (`B25`), grammar RSS leak (`B24`) |
+| G11 Multi-model sleep/wake & bridge | 20 cycles of VMM sleep(L1/L2)$\to$wake+reload+graph+TP+drafter; plus `>=32K` Scout$\to$Reasoner `Cache Bridge` handoff | Sleeping HBM residual $\le 64\text{ MiB}$; `0` NCCL/HIP/drafter errors; bridged top-20 KL p99 $\le 0.02$, RULER within `1 pt`, `0` unhealed 2-hop bridges | Graph scratch leak (`#59909`), NCCL unmap crash (`#54108`), stale FP8 scales (`#61240`), drafter NaNs (`#62405`), bridge drift (`B27–B31`) |
+
+> **Wave-4 Multi-Agent & Multi-Model Extension**: Full blind-spot derivations (`B16–B31`), Laws `1–9`, Gates `G9–G11`, and Chimera architectures `D6` (`ShadowPriced-Residency-Ladder`) & `D7` (`CriticalPath-Agent-Fabric`) are detailed in [`multi-agent-and-multi-model-serving.md`](multi-agent-and-multi-model-serving.md).
 
 ---
 

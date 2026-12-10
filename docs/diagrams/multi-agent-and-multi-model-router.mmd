@@ -1,0 +1,18 @@
+flowchart TD
+    Start["Multi-Agent / Multi-Model<br/>Serving Bottleneck"] --> Axis{"Primary Bottleneck<br/>Regime?"}
+
+    Axis -->|"Idle KV During Tool Wait"| Wait{"Hold vs Offload<br/>T_tool < T* and rho < 1?"}
+    Wait -->|"Short Wait (T < T*)"| Hold["Soft-Hold Unpinned LRU<br/>+ Async L2 Host Write-Through"]
+    Wait -->|"Long Wait (T >= T*)"| Offload["Tiered Host/NVMe Offload<br/>+ Delta* Hybrid Checkpoints"]
+
+    Axis -->|"Multi-Agent Queue / Fan-Out"| Sched{"Scheduling or<br/>Shared-Prefix Fan-Out?"}
+    Sched -->|"Queue Starvation / Thrash"| PLAS["Critical-Path MLFQ (PLAS)<br/>+ W=64 LPM + C* TPOT Chunking"]
+    Sched -->|"K Branches / Mid-Prompt RAG"| Fanout["Refcounted CoW + Cascade (P > P*)<br/>+ CacheBlend Top-15% Recompute"]
+
+    Axis -->|"Many Models / Adapters"| Model{"Shared Base Model<br/>or Distinct Weights?"}
+    Model -->|"Same Base + Adapters"| LoRA["Rank-Bucketed Batched Multi-LoRA<br/>+ LoRADrainer + Cake (a,e) MoE"]
+    Model -->|"Distinct Weights"| CoRes{"Complementarity<br/>G > 1.12 & Fits HBM?"}
+    CoRes -->|"Yes (Compute + BW Pair)"| Green["8-SM Green Context Partition<br/>+ Shared Encoder Cache + GDSF"]
+    CoRes -->|"No (BW + BW or > HBM)"| Sleep["VA-Preserving VMM Sleep/Wake<br/>+ Ski-Rental tau + Bridge-then-Heal"]
+
+    Hold & Offload & PLAS & Fanout & LoRA & Green & Sleep --> Gate["Enforce Gates G9-G11:<br/>Chained Salt/Version Keys,<br/>No Thrash & 0-Leak Sleep/Wake"]
