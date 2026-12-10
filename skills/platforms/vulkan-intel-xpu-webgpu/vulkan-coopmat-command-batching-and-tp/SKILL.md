@@ -1,94 +1,85 @@
 ---
 name: vulkan-coopmat-command-batching-and-tp
-description: Accelerate cross-vendor Vulkan LLM runtimes via load-time 32-column uvec4 Q4 repacking, 128-dispatch open VkCommandBuffer batching, KHR_cooperative_matrix (16x16 / SIMD8), SPIR-V SpecConstant de-scalarization bans, and 200 us spin-wait multi-GPU TP.
+description: Accelerate cross-vendor Vulkan 1.3/1.4 LLM runtimes via (vendor, driver, UMA, arch) register/occupancy rules, zero-ROCm RDNA3/Strix Halo coopmat + RADV/LLPC workarounds, WC MOVNTDQA + conditional-rendering TDR guards, Adreno QCOM coopmat, and 200 us spin TP.
 ---
 
-# Vulkan Cooperative Matrix, Command Batching & Multi-GPU TP
+# Vulkan Cooperative Matrix, Driver Register Diets & Multi-GPU TP
 
 ## When to Use
 
-Load this skill whenever optimizing cross-vendor `Vulkan` / `GLSL` / `SPIR-V` inference backends across AMD, Intel, NVIDIA, Qualcomm Adreno, or ARM Mali GPUs (`llama.cpp`, `ExecuTorch`, `LiteRT-LM`), paired with [m-regime-matmul-and-quant-ladders](../../../common/m-regime-matmul-and-quant-ladders/SKILL.md) and [liveness-safe-graph-fusion-and-arenas](../../../common/liveness-safe-graph-fusion-and-arenas/SKILL.md):
+Load this skill whenever optimizing cross-vendor `Vulkan` / `GLSL` / `SPIR-V` inference backends across AMD (`RADV`/`LLPC`), Intel (`ANV`), NVIDIA, Qualcomm Adreno, or ARM Mali GPUs (`llama.cpp`, `Magnitude`, `RustingStrata`, `uzu`, `ExecuTorch`), paired with [m-regime-matmul-and-quant-ladders](../../../common/m-regime-matmul-and-quant-ladders/SKILL.md) and [attention-kernel-scheduling-and-split-kv](../../../common/attention-kernel-scheduling-and-split-kv/SKILL.md):
 
-- **Vulkan decode is 30–60% slower than native CUDA/HIP/Metal** due to `vkQueueSubmit` CPU overhead or strided 18-byte `Q4_0`/`Q4_K` byte-loads.
-- **Changing a `#define` constant into a SPIR-V `constant_id` (`SpecConstant`) regresses shader speed by `2×–4×`** due to mysterious scratch-memory register spills!
-- **Multi-GPU Vulkan Tensor Parallelism (`TP=2..4`) stalls `0.5–2 ms` per layer** on `vkWaitForFences` / OS futex wakeups.
-- **Integrated Vulkan GPUs (`Radeon 890M/8060S`, `Intel Arc iGPU`) allocate `2×` model RAM** and OOM on `mmap`.
+- **Consumer AMD RDNA3 / Strix Halo (`gfx1151`) needs near-ROCm speed (`632 vs 500 tok/s`) without ROCm driver friction** via pure Vulkan 1.4 `KHR_cooperative_matrix`.
+- **Vulkan FlashAttention or `coopmat` regresses `2×–40×` on Intel Arc, Qualcomm Adreno, or RDNA** due to driver-specific register spills, occupancy over-subscription, or `RADV`/`AMDVLK` SPIR-V miscompiles.
+- **Long PCIe CPU$\to$GPU expert uploads or GPU spin-waits trigger Windows/Linux 2 s TDR (`VK_ERROR_DEVICE_LOST`)**.
+- **Integrated Vulkan GPUs (`Radeon 890M/8060S`, `Intel Arc iGPU`) allocate `2×` model RAM** on `mmap`.
 
-Deep-dive reference: [references/vulkan-spirv-and-batching-rules.md](references/vulkan-spirv-and-batching-rules.md), [docs/forensics/llama-cpp.md](../../../../docs/forensics/llama-cpp.md), and [docs/cross-pollination/attention-uma-and-register-diet.md](../../../../docs/cross-pollination/attention-uma-and-register-diet.md).
+Deep-dive reference: [references/vulkan-spirv-and-batching-rules.md](references/vulkan-spirv-and-batching-rules.md), [docs/forensics/magnitude.md](../../../../docs/forensics/magnitude.md), and [docs/forensics/tip-of-main-silent-baselines.md](../../../../docs/forensics/tip-of-main-silent-baselines.md).
 
 ## Quantitative Crossovers & Equations
 
-1. **Open `VkCommandBuffer` Dispatch Batching Sweet Spot (`llama.cpp`)**:
+1. **Open `VkCommandBuffer` Dispatch Batching + TDR Budget (`llama.cpp`, `RustingStrata`)**:
    $$\text{Submits per Token} = \left\lceil \frac{N_{\text{dispatches}}}{B_{\text{cmd}}} \right\rceil, \quad B_{\text{cmd}} \in [128, 256]$$
-   Submitting every op individually (`1,500+` `vkQueueSubmit`s/tok) burns `8–20 ms` of WDDM / Linux DRM ioctl overhead; keeping **one `VkCommandBuffer` open for `128–256` dispatches** with explicit `VkMemoryBarrier2` cuts submission overhead by **`> 90%`** without triggering Windows TDR timeouts on heavy prefill.
+   Keeping one `VkCommandBuffer` open for `128–256` dispatches cuts WDDM/DRM `vkQueueSubmit` overhead by **`> 90%`**. When spinning on host DMA in GPU shaders, cap each dispatch at **`2^19` (`524,288`) polls** (`< 2 s` TDR) and chain `4` dispatches gated by `VK_EXT_conditional_rendering` (`RustingStrata gpu.rs`).
 
-2. **Load-Time 32-Column `uvec4` Q4 Tile Repack (`llama.cpp`, `ExecuTorch`)**:
-   Repacking row-major 4-bit blocks at model load time into **32-column interleaved `uvec4` (`16-byte`) strips** + aligned FP16 scale lanes replaces `4×` unaligned `uint8_t` gather loads + bitfield shifts with **one coalesced 128-bit `uvec4` load per lane** (**+25–45%** `MMVQ` decode bandwidth).
+2. **Zero-ROCm RDNA3 / Strix Halo Vulkan 1.4 `coopmat` (`Magnitude #374–#385`)**:
+   `VK_KHR_cooperative_matrix` (`16×16×16` FP16/BF16 $\to$ FP32) + subgroup shuffle Q8 activation reuse + `VK_EXT_external_memory_host` reaches **`632 tok/s` vs `500 tok/s` ROCm** (`1.26×`) on Strix Halo Qwen3.5-35B-A3B Q4_0 with zero ROCm SDK dependency.
 
-3. **200 µs Host Spin-Poll Window for Multi-GPU Vulkan TP (`llama.cpp #34027`)**:
-   Spinning on timeline semaphore / mapped completion counters for **`T_spin = 200 µs`** in userspace before falling back to `vkWaitSemaphores` kernel sleep avoids Linux/Windows scheduler wakeup latency and delivers **+54% multi-GPU Vulkan decode tok/s**.
+3. **Vendor-Tuple `(vendor, driver, UMA, arch)` FlashAttention & `coopmat` Dispatch (`llama.cpp ggml-vulkan.cpp:1510`)**:
+   - **`coopmat1` doubled rows**: Enable **only on UMA** (`Strix Halo` / RDNA3/4 APU); discrete PCIe cards hit register ceilings.
+   - **Intel `Arc A770`**: Force **1 row/thread** (`128` 32B regs/thread ceiling); larger `D` spills immediately.
+   - **Qualcomm Adreno (`D > 128`)**: Cap `block_rows <= 8` (`277fc1220`) to avoid a **40× register-spill + TDR reset**, and pack vectors into `f16` `coopmat` via `OpCompositeConstructCoopMatQCOM` (`uzu`).
+   - **AMD RDNA (`gfx11`/`gfx12`)**: Reserve dummy **`26 KB` / `30 KB` shared memory** in FA shaders to cap occupancy at `2–3` workgroups/WGP and prevent L1/VGPR thrashing (`ggml-vulkan.cpp:1580`).
+   - **200 µs Host Spin-Poll Multi-GPU TP (`llama.cpp #34027`)**: Userspace timeline-semaphore spin for `200 µs` yields **+54% multi-GPU Vulkan decode tok/s**.
 
 ## Step-by-Step Optimization Recipe
 
-1. **Ban SPIR-V `SpecConstant` (`constant_id`) from Private-Array Sizes & Unrolled Loop Bounds!**:
-   - In `glslc` / `DXC` / driver JITs (`Mesa RADV`, `ANV`, `NVIDIA SPIR-V`), array declarations like `float acc[SPEC_CONST_N];` or `#pragma unroll` loops bounded by a `SpecConstant` cannot be scalarized at SPIR-V compile time — the driver **spills `acc[]` to VRAM scratch memory** (`-50% to -75%` throughput)!
-   - **Fix**: Compile a small static permutation table of **compile-time `#define` shader variants** (`DK=64, 128, 256`, `BN=32, 64`), reserving `SpecConstant` strictly for branchless scalar flags or grid bounds that never size register arrays!
-2. **Repack Quantized Weights at Load Time + Dispatch `VK_KHR_cooperative_matrix`**:
-   - Stream-repack `Q4_0`/`Q4_K`/`IQ4` weights during load (`1.02×` RSS window) into `32-col` `uvec4`-aligned tiles; disable `mmap` automatically whenever `VkPhysicalDeviceProperties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU` (`llama.cpp #26081`).
-   - Route $M=1..2$ to subgroup `subgroupAdd` `uvec4` GEMV, $M \in [3, 16]$ to narrow `8×8`/`16×8` subgroup/coopmat (`SIMD8` on Intel, `Wave32` on RDNA), and $M > 16$ to `VK_KHR_cooperative_matrix` (`16×16×16` `INT8`/`FP16` into `FP32`).
-3. **Batch `128` Dispatches per `VkCommandBuffer` with Fine-Grained `VK_KHR_synchronization2`**:
-   - Record dispatches continuously into an open command buffer, inserting `VkMemoryBarrier2` (`COMPUTE_SHADER_BIT`, `SHADER_WRITE_BIT -> SHADER_READ_BIT`) **only** when a tensor's producer dispatch occurred since the last barrier (identical to Metal's untracked read/write hazard set!).
-   - Flush every `128` dispatches on prefill (prevents Windows `2s` WDDM TDR resets) and once per full forward pass on decode.
-4. **Scale Multi-GPU Vulkan TP with Timeline Semaphores + `200 µs` Spin (`llama.cpp #34027`)**:
-   - Split KV heads and column/row shards across Vulkan devices, synchronize via `VK_KHR_timeline_semaphore` + host-coherent staging rings (when external P2P memory is absent), spin-polling `vkGetSemaphoreCounterValue` / mapped `std::atomic` for `200 µs` before sleeping, and enforce symmetric `T_wire` rounding (`#22299`).
+1. **Use SPIR-V `SpecConstant` Properly + Audit `VK_KHR_pipeline_executable_properties`!**:
+   - `llama.cpp` uses `SpecConstant` (`constant_id`) heavily across `100+` shaders (`Dk`, `Dv`, ` Br`, `Bc`) where `spirv-opt --freeze-spec-const` folds them cleanly at pipeline creation. **Only** replace `SpecConstant` with `#define` variants when `VK_KHR_pipeline_executable_properties` reports non-zero `ScratchSize` / `Spill` on a specific driver!
+2. **Apply the 3 Mandatory `RADV` / `AMDVLK (LLPC)` `coopmat` Compiler Workarounds (`Magnitude`)**:
+   - Emit explicit SPIR-V **`OpFmaKHR`** (`coopMatMulAdd`) rather than decomposed mul+add (`RADV NIR` misoptimizes decomposed accumulators).
+   - Strip `#if` compile-time dead branches around `coopmatLoad` rather than relying on runtime `if (false)` (`LLPC` hoist crash).
+   - Route zero-initialization through a single `coopmat<float, ...>(0.0)` helper so `AMDVLK` allocates uniform SGPRs instead of duplicating VGPR constants.
+3. **Stream Host$\to$GPU Miss Experts via Write-Combining `MOVNTDQA + mfence` (`RustingStrata`)**:
+   - Map `HOST_VISIBLE | HOST_COHERENT` (non-cached WC) staging BAR memory and copy with **`_mm256_stream_load_si256` (`MOVNTDQA`) + `_mm_mfence()`** so CPU reads never pollute LLC and GPU reads complete without TDR timeouts.
+   - Disable `mmap` whenever `deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU` (`llama.cpp #26081`).
+4. **Batch `128` Dispatches per `VkCommandBuffer` + `200 µs` Timeline-Semaphore TP**:
+   - Insert `VkMemoryBarrier2` (`COMPUTE_SHADER_BIT`) only on true producer-consumer hazards; flush every `128` dispatches on prefill.
 
-### Reference SPIR-V Scalar-Safe Shader vs `SpecConstant` Trap
+### Reference `(vendor, UMA, arch)` Dispatch & `VK_KHR_pipeline_executable_properties` Audit
 
-```glsl
-#version 450
-#extension GL_KHR_shader_subgroup_arithmetic : enable
-// GOOD: Compile-time #define guarantees SPIR-V scalarization into VGPRs (0 scratch spill!)
-#ifndef HEAD_DIM_VEC4
-#define HEAD_DIM_VEC4 32  // 128 dims / 4 -> compiled for {16, 32, 64} permutations
-#endif
-// SAFE SpecConstant usage: scalar scale/gate flag ONLY — NEVER array size `vec4 q_reg[SPEC_D]`!
-layout(constant_id = 0) const float LOG2_SCALE = 0.125;
-
-layout(local_size_x = 32, local_size_y = 1, local_size_z = 1) in;
-layout(binding = 0) readonly buffer QBuf { vec4 q[]; };
-void main() {
-  vec4 q_reg[HEAD_DIM_VEC4]; // 100% register-promoted across RADV, ANV, NV, Adreno!
-  #pragma unroll
-  for (int i = 0; i < HEAD_DIM_VEC4; ++i) q_reg[i] = q[i] * LOG2_SCALE;
+```cpp
+// Per-(vendor, UMA, arch) FlashAttention tile selector (llama.cpp + Magnitude + uzu)
+FaVkConfig select_fa_vk_tile(VkVendorId vendor, bool is_uma, uint32_t head_dim) {
+  if (vendor == VK_VENDOR_ID_INTEL)    return {/*rows_per_thread=*/1, /*shmem_pad=*/0};
+  if (vendor == VK_VENDOR_ID_QUALCOMM) return {/*block_rows=*/head_dim > 128 ? 8u : 16u, 0};
+  if (vendor == VK_VENDOR_ID_AMD)      return {/*double_rows=*/is_uma ? 2u : 1u, /*shmem_pad=*/26 * 1024};
+  return {1u, 0u};
 }
 ```
 
 ## Cross-Engine Evidence
 
-| Runtime | Commit / PR | Mechanism | Measured Result |
+| Runtime | Commit / File | Mechanism | Measured Result |
 | :--- | :--- | :--- | :--- |
-| `llama.cpp` | `#34027`, `#26081`, `ggml-vulkan` | `200 µs` TP spin, iGPU `mmap` disable, `128`-op batching, `coopmat` | **+54%** multi-GPU Vulkan TP; **2–3×** prefill; `0` iGPU `2×` OOM |
-| `ExecuTorch` | Vulkan `Q4gsw` / `8da4w` | Load-time `uvec4` 4-bit weight repack + texture/SSBO split | **2.1–2.8×** mobile Adreno/Mali GPU decode |
+| `Magnitude` | `#374–#385` | Zero-ROCm Vulkan 1.4 `coopmat` + 3 `RADV`/`LLPC` workarounds | **`632 tok/s` vs `500 tok/s` ROCm** (`1.26×`) on Strix Halo |
+| `llama.cpp` | `ggml-vulkan.cpp:1510`, `#34027`, `#26081`, `277fc1220` | `(vendor, UMA)` FA dispatch, Adreno `block_rows<=8`, `200 µs` TP spin, iGPU `mmap=0` | Eliminates **40×** Adreno spill, **+54%** multi-GPU TP, `0` iGPU OOM |
+| `RustingStrata` | `src/gpu.rs` | `MOVNTDQA + mfence` WC BAR upload + `VK_EXT_conditional_rendering` `2^19` poll | Zero 2 s Windows/Linux TDR resets under PCIe expert streaming |
+| `uzu` | `backends/vulkan/` | Qualcomm `OpCompositeConstructCoopMatQCOM` vector-to-matrix ALU path | Tensor-core throughput from vector Q4 unpack on Adreno |
 
 ## Anti-Patterns & Reverted Traps
 
-- **Sizing GLSL local arrays or `#pragma unroll` trip counts with `layout(constant_id = ...)`**: `spirv-opt` leaves `OpAccessChain` into `Function`-storage arrays dynamically indexed until driver JIT, frequently spilling to global memory.
-- **Unbounded single `VkCommandBuffer` for `8K`-token prefill on Windows**: Exceeds the `2.0 s` WDDM Timeout Detection & Recovery (`TDR`) watchdog and resets the display driver (`VK_ERROR_DEVICE_LOST`); chunk prefill submits to `<= 128` dispatches.
-- **Enabling `mmap` on `VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU` (`llama.cpp #26081`)**: Doubles physical RAM usage across OS page cache and Vulkan host-visible heap.
+- **Applying a single cross-vendor tile shape or blanket `coopmat1` doubled rows across discrete + UMA GPUs (`llama.cpp`)**: Spills `Arc A770` (`>128` GRFs) and `Adreno` (`40×` slowdown at `D > 128`).
+- **Skipping `VK_KHR_pipeline_executable_properties` scratch checks**: Silent driver JIT spills turn compute-bound `coopmat` shaders into VRAM-bound scratch thrash.
+- **Unbounded GPU spin-wait or >128-dispatch `8K` prefill on WDDM (`RustingStrata`)**: Trips the 2.0 s OS TDR watchdog; bound polls to `2^19` + conditional rendering.
+- **Enabling `mmap` on `VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU` (`llama.cpp #26081`)**: Doubles physical RAM usage.
 
 ## Verification Contract
 
-1. Inspect compiled SPIR-V (`spirv-dis`) on hot GEMV/FA shaders to verify private accumulators are SSA scalar/vector registers, **not** dynamically indexed `OpVariable ... Function` arrays:
+1. Query `VK_KHR_pipeline_executable_properties` on compiled pipelines (`RADV`, `ANV`, `NV`, `QCOM`) and assert `ScratchSize == 0` / `Spill == 0`.
+2. Run `VK_LAYER_KHRONOS_validation` (`syncval` enabled) across 32 batched decode steps and assert **0 synchronization hazards**:
    ```bash
-   glslc --target-env=vulkan1.3 -O -DHEAD_DIM_VEC4=32 flash_attn.comp -o flash_attn.spv
-   spirv-dis flash_attn.spv | grep -E "OpSpecConstant|OpAccessChain.*Function"
-   # Run Khronos synchronization validation across 128-dispatch command buffers
    VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT ./bench_vk
    ```
-2. Run `VK_LAYER_KHRONOS_validation` (`syncval` enabled) across 32 batched decode steps and assert **0 read-after-write / write-after-write synchronization hazards**.
-3. On integrated Vulkan GPUs, verify Peak Host + Device RAM during load stays `<= 1.05 * weight_bytes`:
-   ```bash
-   # Verify UMA detection disables mmap double-allocation on Strix Halo / Intel iGPU
-   GGML_VK_VISIBLE_DEVICES=0 ./llama-bench -m model-q4_k_m.gguf --mmap 0 -p 512 -n 128
-   ```
-4. Pass Gate 3 Dual Accuracy (`cosine >= 0.995`, `norm_ratio in [0.98, 1.02]`) in [five-gate-verification-and-negative-results](../../../common/five-gate-verification-and-negative-results/SKILL.md).
+3. On integrated Vulkan GPUs, verify Peak Host + Device RAM during load stays `<= 1.05 * weight_bytes`.
+4. Pass Gate 3 (`--tier quantized` or `--tier lossless`) in [five-gate-verification-and-negative-results](../../../common/five-gate-verification-and-negative-results/SKILL.md).

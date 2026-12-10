@@ -31,10 +31,11 @@ Deep-dive reference: [references/xe2-sycl-and-webgpu-matrix.md](references/xe2-s
 
 ## Step-by-Step Optimization Recipe
 
-1. **Intel `Xe2` (`SYCL` / `ESIMD`): Reorder Split-KV Grids & Vectorize Subgroup Softmax (`TensorFold #1496`, `llama.cpp`)**:
+1. **Intel `Xe2` (`SYCL` / `ESIMD`): Reorder Split-KV Grids, Plane-Disjoint SOA Weights & Dual-`dpas` `Q2_K` (`TensorFold #1496`, `llama.cpp ggml-sycl`)**:
    - Launch split-KV FlashDecode with `nd_range` ordered `(rows_in_verify_batch, kv_heads, kv_slices)` so concurrent workgroups on the GPU hit the same L2 KV slice!
-   - Annotate kernels with `[[sycl::reqd_sub_group_size(16)]]` on `Xe2` (matches native `SIMD16` EU width + `DPAS`), compute `exp2` across all `16` subgroup lanes in parallel (`16-subgroup` split-KV per tile), and preload Q/KV with 2D block loads (`lsc_load_2d` into L1/SLM).
-   - On integrated Intel `Lunar Lake` / `Arrow Lake` GPUs, disable `mmap` (`Quadrant 2 UMA`).
+   - Repack AoS `GGUF` super-blocks at load time into **3 plane-disjoint SOA arrays** (`[qs | scales | d_dm]`, `ggml-sycl/reorder.hpp`) so `SIMD16` subgroup loads fetch pure quantized payloads with zero header strides, and select `128` vs `256` large-GRF mode (`-ze-opt-large-register-file`) per kernel occupancy!
+   - Keep `Q2_K` 100% inside integer XMX `dpas` (never FP16-unpack!) using **dual `int8` `dpas`**: `scl(4b) * q(2b) <= 15 * 3 = 45 < 127` fits lossless signed `int8` (`dpas #1`), paired with `-min(4b) * 1` against pre-ones-filled `int8` (`dpas #2`), applying `d * d8` once in FP32 epilogue (`ggml-sycl/dpas.hpp`).
+   - Annotate kernels with `[[sycl::reqd_sub_group_size(16)]]` on `Xe2`, compute `exp2` across all `16` lanes in parallel, and disable `mmap` on integrated Intel `Lunar Lake` / `Arrow Lake` GPUs (`Quadrant 2 UMA`).
 2. **WebGPU / Wasm: Implement `4 MiB` Offset-Sorted Streaming Loader (`LiteRT-LM 60bcb0a9, 35b09b18`)**:
    - Parse model header metadata only (`< 2 MiB`), sort all tensor descriptors by `file_offset` ascending, and stream sequential `4 MiB` chunks directly into target `GPUBuffer`s (dropping temporary staging slices immediately so Wasm linear memory never holds full weights).
    - Respect `device.limits.maxStorageBufferBindingSize` (often `128 MiB – 1 GiB` in browsers): shard giant weight arenas or KV caches across multiple `GPUBuffer` bindings at layer-group boundaries.
@@ -87,5 +88,5 @@ EM_ASYNC_JS(int32_t, webgpu_await_sampled_token_i32, (int buf_handle), {
    icpx -fsycl -fsycl-targets=intel_gpu_bmg_g21 -O3 xe2_flash_decode.cpp -o bench_xe2
    ze_tracer -h ./bench_xe2 --ctx 131072 --verify-rows 8
    ```
-2. Verify `Xe2` `27-bit` `DPAS` matmuls pass Gate 3 Dual Accuracy (`cosine >= 0.995`, `norm_ratio in [0.98, 1.02]`) at `K = 8192` ([five-gate-verification-and-negative-results](../../../common/five-gate-verification-and-negative-results/SKILL.md)).
+2. Verify `Xe2` `27-bit` `DPAS` matmuls pass Gate 3 (`dual_accuracy_gate.py --tier quantized`) at `K = 8192` ([five-gate-verification-and-negative-results](../../../common/five-gate-verification-and-negative-results/SKILL.md)).
 3. In Chrome/Edge DevTools Performance trace over 64 WebGPU decode tokens, verify **zero `Timer Fired (>= 4 ms)` gaps** between `GPUQueue.submit` calls and Wasm heap delta `< 64 MiB` during model load.

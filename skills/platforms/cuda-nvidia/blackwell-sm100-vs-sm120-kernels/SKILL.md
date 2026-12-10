@@ -35,8 +35,10 @@ Deep-dive matrix: [references/nvidia-sm-isa-and-sku-matrix.md](references/nvidia
    - Compile architecture-accelerated PTX (`-gencode arch=compute_100a,code=sm_100a`, `sm_110a`, `sm_120a`, `sm_121a`) — base `compute_100` / `compute_120` hides `tcgen05` and `.block_scale` instructions!
    - On `SM100` (`B200/GB300`), overlap MMA + Softmax + Correction across **3 warp-specialized `TMEM` stages** (`FlashInfer #1566`) and enable `2CTA` (`cluster_2x1x1`) TMA multicast (**1.88×** decode MLA `#2586`). On `SM110` (`Thor`), clamp cluster shape to `1×1×1`.
    - On `SM120/121`, fuse `silu_and_mul + block_scale NVFP4 quant` before `mma.sync...kind::f8f6f4.block_scale` (`FlashInfer #2176`: **2.5×**), and use **warp-group specialized DMA warps** (`cp.async.bulk` + `mbarrier`) feeding compute warps (`TensorFold #2918`: **+9.8%** on 120B).
-2. **Enforce `>= 2 KB` TMA Tensor-Map Dim-0 & `SWIZZLE_128B` (`TRT-Edge e649dadc`)**:
+2. **Enforce `>= 2 KB` TMA Tensor-Map Dim-0, `%globaltimer`-Paced L2 Prefetch & `SwapAB` (`TRT-Edge`, `Basalt`, `Strata`)**:
    - Repack `NVFP4`/`INT4`/`W2A16` weight planes into `64`-row interleaved panels with `dim[0] = 4096 B` and `CU_TENSOR_MAP_SWIZZLE_128B`; store `E4M3` block scales in a separate `128B`-aligned plane.
+   - **Self-Throttling `%globaltimer` L2 Prefetch (`Basalt l2pace.cu`)**: Overlap next-projection weight warm-up via `cp.async.bulk.prefetch.L2` paced by `asm volatile("mov.u64 %0, %%globaltimer;" : "=l"(now))` against `target_MBps` so background L2 prefetch never starves foreground attention/norm DRAM reads!
+   - **8-CTA DSMEM Cluster Radix Select & `MonoMoE SwapAB` (`Basalt`, `Strata`)**: On `SM90+`, run `256K`-vocab/indexer top-$k$ across 8-CTA Distributed Shared Memory (`mapa.shared::cluster`), and transpose small-token MoE MMA operands (`SwapAB`: `mma(W_tile, X_tile)`) so `1..8` routed tokens fill narrow `N=8` MMA columns with zero row-padding waste.
 3. **Pack `W4A16` on `SM80–SM89` (`Ampere`/`Orin`/`Ada`) via `lop3` + `__dp4a`**:
    - Unpack 4-bit nibbles into `FP16x2` / `FP8_E4M3` in registers via 3-input `lop3.b32` + `fma` without lookup tables, or pair quantized weights with companion `q8_1` (`__dp4a` + hoisted `bsums`, `llama.cpp`: **1.6–4.3×** decode).
    - For online Softmax/Attention on Blackwell/Hopper, enable hardware `tanh.approx.f32` / `ex2.approx.ftz.f32` (`--use_fast_math` scoped only to safe kernels, `FlashInfer #2093`: **+50% Softmax throughput**).
@@ -90,4 +92,4 @@ static_assert(kInterleavedRows * kTileKBytes == 4096 && 4096 >= 2048,
    ```
 2. On `aarch64`, compile the same TU twice under `setarch -R` and assert **byte-identical SASS register counts**.
 3. Profile TMA read efficiency (`ncu --metrics lts__t_sectors_srcunit_tex_op_read.sum,dram__bytes_read.sum`) and verify `>= 85%` peak bandwidth on `>= 2 KB` TMA rows.
-4. Pass Gate 3 Dual Accuracy (`cosine > 0.995`, `norm_ratio in [0.98, 1.02]`) in [five-gate-verification-and-negative-results](../../../common/five-gate-verification-and-negative-results/SKILL.md).
+4. Pass Gate 3 (`dual_accuracy_gate.py --tier quantized`) in [five-gate-verification-and-negative-results](../../../common/five-gate-verification-and-negative-results/SKILL.md).

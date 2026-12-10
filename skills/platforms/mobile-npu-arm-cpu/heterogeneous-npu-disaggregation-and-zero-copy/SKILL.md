@@ -39,11 +39,11 @@ Deep-dive reference: [references/npu-backends-and-zero-copy-matrix.md](reference
      - Qualcomm QNN HTP: QNN multi-graph shared weight context (`ExecuTorch QNN`, `LiteRT-LM`).
      - Intel OpenVINO NPU: set `ov::intel_npu::NPUW_WEIGHTS_BANK` (`LiteRT-LM`) so base LLM + LoRA / MTP heads share weights (`-45%` RAM).
    - Deduplicate identical tensors across submodels by `(byte_length, sha256_digest)` (`LiteRT-LM c30ab949`).
-3. **Wire Zero-Copy `AHardwareBuffer` / `DMA-BUF` / `IOSurface` Across NPU $\leftrightarrow$ GPU $\leftrightarrow$ CPU (`LiteRT-LM`)**:
-   - Allocate shared KV cache, token embeddings, and ViT output tensors in hardware-backed `AHardwareBuffer` (`Android` -> `QNN` RPCMEM `dmabuf_fd` + `OpenCL` `clImportMemoryARM` / `Vulkan` external memory) or `IOSurface` (`iOS` `CoreML` $\leftrightarrow$ `Metal` `MTLBuffer`).
-   - Use explicit fence FDs (`EGLSync` / `VkSemaphore` `SYNC_FD`) across engines — **zero `memcpy`, zero CPU cache-flush roundtrips**.
-4. **Enforce Background GPU Priority (`CL_QUEUE_PRIORITY_LOW_KHR`) on Mobile UI Devices (`LiteRT-LM`)**:
-   - When running OpenCL/Vulkan prefill chunks alongside Android SurfaceFlinger `120 Hz` UI rendering, create background queues with `CL_QUEUE_PRIORITY_LOW_KHR` and slice prefill into `<= 128`-token dispatches so mobile UI frames never jank.
+3. **Wire Zero-Copy `AHardwareBuffer` / `DMA-BUF` + Storage-Domain NPU KV Init (`LiteRT-LM`)**:
+   - Allocate shared KV cache, token embeddings, and ViT output tensors in hardware-backed `AHardwareBuffer` (`QNN` RPCMEM `dmabuf_fd` + `OpenCL`/`Vulkan`) or `IOSurface` (`iOS`). When CPU-transposing into uncached DMA-BUF (`WC` memory), **read strided from cached source and write sequentially (`64B`-coalesced) to the DMA buffer** — strided writes to uncached DMA memory suffer a `10×` bus penalty!
+   - **Initialize Unused NPU KV Slots to `kv_cache_init_value = round(-zero_point)` (`LiteRT-LM`)**: Asymmetric `uint8`/`int8` NPU KV caches represent `0.0f` as non-zero `zero_point` (e.g. `128`), **NOT `memset(0)`**! `memset(0)` injects giant fake keys `-scale * zp` into padded slots; also clamp SWA mask indexing by `min(ring_size, step + num_valid_tokens)` during multi-token MTP verify.
+4. **Enforce Background GPU Priority (`CL_QUEUE_PRIORITY_LOW_KHR`) & Gate 3 Tier Check**:
+   - Create mobile UI-coexisting OpenCL/Vulkan prefill queues with `CL_QUEUE_PRIORITY_LOW_KHR` (`<= 128`-token slices) and verify accuracy with `dual_accuracy_gate.py --tier quantized`.
 
 ### Reference Safe COW Metadata vs Read-Only Weight `MADV_DONTNEED` Split
 
@@ -92,4 +92,4 @@ void release_repacked_weight_pages_safely(uint8_t* map_base, size_t metadata_end
        {"CACHE_DIR", cache_dir_path}
    };
    ```
-4. Pass Gate 3 Dual Accuracy (`cosine >= 0.995`, `norm_ratio in [0.98, 1.02]`) in [five-gate-verification-and-negative-results](../../../common/five-gate-verification-and-negative-results/SKILL.md).
+4. Pass Gate 3 (`dual_accuracy_gate.py --tier quantized`) in [five-gate-verification-and-negative-results](../../../common/five-gate-verification-and-negative-results/SKILL.md).

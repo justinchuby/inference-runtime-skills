@@ -25,6 +25,14 @@ def expected_accepted_tokens(width: int, alpha: float) -> float:
     return total
 
 
+def expected_unique_moe_experts(num_tokens: int, num_experts: int, top_k: int) -> float:
+    """Coupon-collector expected unique experts U(m) = E * (1 - (1 - k/E)^m) (Opus B1)."""
+    if num_experts <= 0 or top_k <= 0 or num_tokens <= 0:
+        return 0.0
+    k_clamped = min(top_k, num_experts)
+    return num_experts * (1.0 - ((1.0 - (k_clamped / float(num_experts))) ** num_tokens))
+
+
 def advise_spec_decode(
     batch_size: int,
     kv_len: int,
@@ -34,6 +42,11 @@ def advise_spec_decode(
     verify_base_ms: float,
     ema_spec_ms_per_tok: float | None = None,
     ema_plain_ms_per_tok: float | None = None,
+    num_experts: int = 0,
+    top_k: int = 0,
+    moe_layers: int = 1,
+    expert_miss_rate: float = 0.0,
+    expert_miss_ms: float = 0.0,
 ) -> dict[str, Any]:
     if batch_size <= 0 or kv_len <= 0 or verify_base_ms <= 0:
         raise ValueError(
@@ -46,6 +59,12 @@ def advise_spec_decode(
             f"[FAIL:invalid-accept-rate] mean_accept_rate={mean_accept_rate}\n"
             "  What went wrong: --mean-accept-rate must be a probability in [0.0, 1.0].\n"
             "  How to fix:      Pass empirical per-step acceptance rate alpha in [0.0, 1.0]."
+        )
+    if not (0.0 <= expert_miss_rate <= 1.0) or expert_miss_ms < 0.0:
+        raise ValueError(
+            f"[FAIL:invalid-moe-miss] expert_miss_rate={expert_miss_rate}, expert_miss_ms={expert_miss_ms}\n"
+            "  What went wrong: --expert-miss-rate must be in [0.0, 1.0] and --expert-miss-ms >= 0.\n"
+            "  How to fix:      Pass cold-expert miss rate (e.g. 0.35) and per-expert PCIe/NVMe fetch latency in ms."
         )
 
     # Closed-loop EMA circuit breaker check (LiteRT-LM MtpGatingPolicy 5% deadband)
@@ -61,9 +80,15 @@ def advise_spec_decode(
                 ),
             }
 
+    u_plain = expected_unique_moe_experts(batch_size, num_experts, top_k)
+    plain_moe_io_ms = moe_layers * expert_miss_ms * expert_miss_rate * u_plain
+    effective_plain_ms = verify_base_ms + plain_moe_io_ms
+
     best_mode = "plain_decode"
     best_width = 0
-    best_ms_per_tok = verify_base_ms
+    best_ms_per_tok = effective_plain_ms
+    best_u_verify = u_plain
+    best_moe_io_ms = plain_moe_io_ms
 
     for mode, base_draft_ms, alpha_boost in (
         ("onepass_dflash2_ddtree", draft_ms_onepass, 1.00),
@@ -79,30 +104,39 @@ def advise_spec_decode(
             linear_penalty = verify_base_ms * max(0.0, (total_verify_tokens - 16) / 128.0) * 0.35
             # Unshared long-context KV read penalty (TensorFold 121K cliff)
             kv_penalty = verify_base_ms * (kv_len / 32768.0) * (w / 16.0) * 0.22
+            # Out-of-core MoE coupon-collector expert-union I/O blowup U(m) = E*(1 - (1 - k/E)^m)
+            u_verify = expected_unique_moe_experts(total_verify_tokens, num_experts, top_k)
+            moe_verify_io_ms = moe_layers * expert_miss_ms * expert_miss_rate * u_verify
             # 1-pass DFlash2 pays constant 1-forward draft cost; serial EAGLE-4 scales linearly with tree depth (calibrated at depth=8)
             draft_cost = base_draft_ms if mode.startswith("onepass") else base_draft_ms * (eff_depth / 8.0)
-            round_ms = draft_cost + verify_base_ms + linear_penalty + kv_penalty
+            round_ms = draft_cost + verify_base_ms + linear_penalty + kv_penalty + moe_verify_io_ms
             emitted = expected_accepted_tokens(w, eff_alpha)
             ms_per_tok = round_ms / emitted
             if ms_per_tok < best_ms_per_tok:
                 best_ms_per_tok = ms_per_tok
                 best_mode = mode
                 best_width = w
+                best_u_verify = u_verify
+                best_moe_io_ms = moe_verify_io_ms
 
     # Require at least a 5% projected speedup over plain decode before enabling speculation
-    if best_ms_per_tok > verify_base_ms / 1.05:
+    if best_ms_per_tok > effective_plain_ms / 1.05:
         best_mode = "plain_decode"
         best_width = 0
-        best_ms_per_tok = verify_base_ms
+        best_ms_per_tok = effective_plain_ms
+        best_u_verify = u_plain
+        best_moe_io_ms = plain_moe_io_ms
 
     return {
         "recommended_drafter": best_mode,
         "optimal_tree_width": best_width,
         "circuit_breaker_tripped": False,
-        "plain_ms_per_tok": round(verify_base_ms, 3),
+        "plain_ms_per_tok": round(effective_plain_ms, 3),
         "projected_ms_per_tok": round(best_ms_per_tok, 3),
-        "projected_speedup": round(verify_base_ms / best_ms_per_tok, 2),
-        "draft_head_recipe": "affine4 group-32 lm_head + 64K d2t vocab floor + FP16 fc/final-layer escape",
+        "projected_speedup": round(effective_plain_ms / best_ms_per_tok, 2),
+        "expected_unique_experts": round(best_u_verify, 2),
+        "moe_io_penalty_ms": round(best_moe_io_ms, 3),
+        "draft_head_recipe": "affine4/q2g64/vhead_bitplane 2-stage readout + 64K d2t vocab floor + FP16 fc/final-layer escape",
     }
 
 
@@ -124,6 +158,14 @@ def run_self_test() -> int:
     tripped = advise_spec_decode(1, 4096, 0.8, 10.0, 6.0, 14.0, ema_spec_ms_per_tok=16.0, ema_plain_ms_per_tok=14.0)
     assert tripped["circuit_breaker_tripped"] is True and tripped["optimal_tree_width"] == 0
 
+    # Opus B1: Out-of-core MoE expert-union U(m) shrinks or disables wide speculation when cold misses are expensive!
+    in_vram_moe = advise_spec_decode(1, 4096, 0.78, 16.0, 8.0, 40.0, num_experts=128, top_k=8, expert_miss_rate=0.0, expert_miss_ms=0.0)
+    nvme_moe = advise_spec_decode(
+        1, 4096, 0.78, 16.0, 8.0, 40.0, num_experts=128, top_k=8, moe_layers=48, expert_miss_rate=0.45, expert_miss_ms=0.35
+    )
+    assert expected_unique_moe_experts(16, 128, 8) > 80.0
+    assert nvme_moe["optimal_tree_width"] < in_vram_moe["optimal_tree_width"]
+
     print("OK: spec_decode_advisor.py --self-test passed.")
     return 0
 
@@ -131,7 +173,7 @@ def run_self_test() -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="spec_decode_advisor.py",
-        description="Recommend speculative drafter family, context/batch-priced tree width, and EMA circuit-breaker action.",
+        description="Recommend speculative drafter family, context/batch/MoE-priced tree width, and EMA circuit-breaker action.",
     )
     parser.add_argument("--batch-size", type=int, default=1, help="Active concurrent sequences B.")
     parser.add_argument("--kv-len", type=int, default=16384, help="Live KV cache length per sequence.")
@@ -141,6 +183,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--verify-base-ms", type=float, default=15.0, help="Plain BS=B 1-token target forward latency (ms).")
     parser.add_argument("--ema-spec-ms-per-tok", type=float, default=None, help="Optional live EMA ms/emitted_token.")
     parser.add_argument("--ema-plain-ms-per-tok", type=float, default=None, help="Optional baseline plain EMA ms/tok.")
+    parser.add_argument("--num-experts", type=int, default=0, help="Total MoE experts E per layer (0 for dense).")
+    parser.add_argument("--top-k", type=int, default=0, help="Active routed experts k per token.")
+    parser.add_argument("--moe-layers", type=int, default=1, help="Number of MoE layers streaming cold experts.")
+    parser.add_argument("--expert-miss-rate", type=float, default=0.0, help="Cold expert VRAM cache miss probability in [0,1].")
+    parser.add_argument("--expert-miss-ms", type=float, default=0.0, help="Latency per cold expert fetch from RAM/NVMe (ms).")
     parser.add_argument("--self-test", action="store_true", help="Run built-in unit assertions and exit.")
     args = parser.parse_args(argv)
 
@@ -157,6 +204,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             verify_base_ms=args.verify_base_ms,
             ema_spec_ms_per_tok=args.ema_spec_ms_per_tok,
             ema_plain_ms_per_tok=args.ema_plain_ms_per_tok,
+            num_experts=args.num_experts,
+            top_k=args.top_k,
+            moe_layers=args.moe_layers,
+            expert_miss_rate=args.expert_miss_rate,
+            expert_miss_ms=args.expert_miss_ms,
         )
     except ValueError as exc:
         print(str(exc), file=sys.stderr)

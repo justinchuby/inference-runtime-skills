@@ -44,8 +44,10 @@ Deep-dive reference: [`references/async-overlap-and-sampling-matrix.md`](referen
 3. **Peel unread prompt tokens *before* last-layer `o_proj`, FFN, and `lm_head`**:
    - When `prompt_logprobs` is disabled: on non-final prefill chunks, stop the final transformer block right after writing `K, V` (or recurrent state); on the final chunk, slice hidden states to `[-1:]` before `attn_o_proj` + MLP + `RMSNorm` + `lm_head` (`llama.cpp #33734`, `TensorFold #2941`).
    - On `TP >= 2` greedy/top-k decode, compute shard-local `(max_val, local_id)` over $V / R$ columns on each GPU and exchange `8–512 bytes` instead of gathering `[B, V]` logits (`TensorFold b00f466b`, **+5.22% decode**).
-4. **Move sampling & grammar masking on-device, pre-Softmax**:
-   - Apply `min_p` ($\ell_{\max} + \ln p_{\min}$), zero-copy host-mapped UVA grammar bitmasks read once via `__ctz` (`vLLM #71717`, saves `80–300 µs/step`), and `top_k_first` radix/min-heap filtering **before** computing `exp` over $k$ survivors. Never transfer `[B, V]` logits to CPU (`llama.cpp #25532`).
+4. **Move sampling, bitplane seed screening & grammar masking on-device, pre-Softmax**:
+   - **Single-Kernel Sorting-Free Gumbel-Rejection (`uzu UnifiedSampling`)**: Fuse `GrammarBitmask -> Temperature -> MinP -> TopK -> TopP -> GumbelMax` in **1 GPU kernel with `0` scratch buffers** (`~1.1` passes over logits via ternary-pivot binary search + Gumbel-max rejection)!
+   - **Bitplane Vocab Seed Pass (`Strata vhead_bitplane`)**: On `256K` vocabs, read only the **MSB bitplane (`1.5 µs`)** to upper-bound logits and evaluate full `lm_head` rows on `~0.6%` (`~1,500`) survivors!
+   - **Zero-Copy Grammar Masks (`vLLM #71717`, `LiteRT-LM`)**: Read host-mapped UVA bitmasks once via `__ctz` (`-80..300 µs/step`), or apply $O(1)$ `OverlayTokenLogitMask` sparse exemptions over dense `[-inf]` ranges on CPU/NPU without touching `256K` floats (`llama.cpp #25532`).
 
 ### Reference 1-Step-Ahead Pipeline & Pre-Softmax `min_p`
 

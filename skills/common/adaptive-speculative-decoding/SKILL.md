@@ -18,21 +18,24 @@ Deep-dive matrices: [`references/drafter-and-controller-matrix.md`](references/d
 
 ## Quantitative Crossovers & Equations
 
-1. **Serial (`EAGLE-4`) vs 1-Pass Block-Diffusion (`DFlash2` / `Domino` + `DDTree`) Crossover**:
-   $$\text{Choose DFlash2 + DDTree iff } \frac{\text{AL}_{\text{DFlash2}}}{T_{\text{draft,1-pass}} + T_{\text{verify}}(M_{\text{tree}})} > \frac{\text{AL}_{\text{EAGLE}}}{k \cdot T_{\text{draft,step}} + T_{\text{verify}}(M_{\text{tree}})}$$
-   - **Code / Low-Entropy (`AL_EAGLE >= 6.5`)**: Serial feature-fused `EAGLE-4` wins (**6.04×**, `99.05 tok/s` on Qwen3.8-27B Thor, `AL=9.13`).
-   - **Chat / Reasoning (`AL_EAGLE < 5.5`)**: 1-pass `DFlash2` (`9.75 ms` vs `23.81 ms` draft) + GPU `DDTree` wins by **+33%** (`62.95 vs 47.41 tok/s`, **3.86×**). Zero-VRAM fallback: 48-row boot-calibrated N-gram (`+15.6%`).
+> *Note (`Opus B11`)*: Specific `ms` and `AL` examples below are SKU-tagged (`calibrate:` on your target GPU/UMA via startup sweep or `spec_decode_advisor.py`).
 
-2. **Joint Batch-Compute & Context-KV Tree Budget (`vLLM #47808` × `TensorFold`)**:
-   Size per-sequence verify budget $m_b^* \in [0, M_{\max}]$ using startup-profiled step latency and survival probabilities $c_{b,j}$ (double-buffered EMA $\alpha = 0.8$):
-   $$m_b^* = \arg\max_{m \in [0, M_{\max}]} \frac{1 + \sum_{i=1}^m \prod_{j=1}^i c_{b,j}}{T_{\text{draft}}(m) + T_{\text{verify\_linear}}\!\left(B + \sum_{s=1}^B m_s\right) + T_{\text{verify\_kv}}(m, L_{\text{kv}, b})}$$
-   - Shrinks `15 -> 3` nodes at $L_{\text{kv}} \ge 64\text{K}$ (turning `-51%` collapse at `121K` into **+6.17%**) and drops to $m_b^* = 0$ at $c \ge 128$ (eliminating `-33%` collapse on B300).
+1. **Serial (`EAGLE-4`/`DFly2`) vs 1-Pass Block-Diffusion (`DFlash2`/`DSpark`/`DMTP` + `DDTree`) Crossover**:
+   $$\text{Choose 1-pass iff } \frac{\text{AL}_{\text{1-pass}}}{T_{\text{draft,1-pass}} + T_{\text{verify}}(M_{\text{tree}})} > \frac{\text{AL}_{\text{serial}}}{k \cdot T_{\text{draft,step}} + T_{\text{verify}}(M_{\text{tree}})}$$
+   - **Code / Low-Entropy (`calibrate: AL >= 6.5` on Thor/Blackwell)**: Serial `EAGLE-4` or `Strata DFly2` (`0.8B` self-recurrent anchor-conditioned head) wins (**6.04×** on Qwen3.8-27B Thor).
+   - **Chat / Reasoning (`calibrate: AL < 5.5`)**: 1-pass `DFlash2` (`9.75 ms` vs `23.81 ms` on Thor, **+33%**), `Strata DSpark` (cross-attention tap of `[3,12,21,30,39]` + adaptive `ConfidenceHead`), or `Basalt DMTP` (reusing native MTP layer in parallel on `[A, T1, MASK*6]` with zero extra weights, `AL=2.87`, **1.92×**!).
+   - **Zero-Weight Fallbacks**: `Strata LiLiCorr` rank-16 bonus projector (`< 1 MB`) or 48-row N-gram (`+15.6%`).
 
-3. **Closed-Loop Wall-Clock Ratio-of-EMAs Circuit Breaker (`LiteRT-LM 952bf286`)**:
-   $$\hat{C}_{\text{spec}} = \frac{\text{EMA}_{32}(\Delta t_{\text{round}})}{\text{EMA}_{32}(\Delta n_{\text{emitted}})} > 1.05 \cdot \hat{C}_{\text{plain}} \implies \text{Disable speculation; probe 4 steps every } \min(512, 64 \cdot 2^{n_{\text{fail}}}) \text{ steps.}$$
+2. **Out-of-Core MoE Speculative Expert-Union Equation (`Opus B1, D11`)**:
+   Evaluating $m$ tree candidates on an $E$-expert top-$k$ MoE activates a coupon-collector union of unique experts:
+   $$U(m) = E \left(1 - \left(1 - \frac{k}{E}\right)^m\right), \qquad \text{Speedup}(m) = \frac{\text{AL}(m) \cdot T_1}{T_{\text{draft}}(m) + T_c(m) + L_{\text{MoE}} \cdot \tau_{\text{miss}} \cdot \mu_m \cdot U(m)} > 1$$
+   On `Qwen3.5-397B` ($E=512, k=10$): $U(1)=10$ vs $U(16) \approx 140$ (`14×` NVMe/PCIe miss amplification!). Cap $m \le 2..4$ or disable speculation whenever $\mu_m > 0.05$ (`spec_decode_advisor.py --num-experts 512 --top-k 10 --expert-miss-rate 0.15 --expert-miss-ms 0.08`).
 
-4. **Asymmetric KV Rewind Law (`mlx-lm dfd2d3e`)**:
-   When $A$ of $D$ linear draft tokens are accepted: rewind **target KV** by $D - A$, and rewind **autoregressive draft KV** by $\max(D - A - 1, 0)$ (feeding `[draft[-1], bonus]` when $A = D$).
+3. **Joint Batch-Compute, Context-KV & Closed-Loop EMA Circuit Breaker (`vLLM #47808` × `TensorFold` × `LiteRT-LM 952bf286`)**:
+   Shrinks `15 -> 3` nodes at $L_{\text{kv}} \ge 64\text{K}$ (`-51% -> +6.17%`) and $m=0$ at $c \ge 128$; trips when $\text{EMA}_{32}(\Delta t)/\text{EMA}_{32}(\Delta n) > 1.05 \cdot \hat{C}_{\text{plain}}$.
+
+4. **Asymmetric KV Rewind (`mlx-lm dfd2d3e`) & Coupled Gumbel-Max (`Strata`)**:
+   Rewind target KV by $D - A$ and autoregressive draft KV by $\max(D - A - 1, 0)$. At $T > 0$, share deterministic token-keyed Gumbel noise `hash(seed, step, token_id)` (`CoupledDraft`) across draft and target to lift $T>0$ acceptance above independent Neumann rejection!
 
 ## Step-by-Step Optimization Recipe
 
@@ -41,14 +44,11 @@ Deep-dive matrices: [`references/drafter-and-controller-matrix.md`](references/d
    python skills/common/adaptive-speculative-decoding/scripts/spec_decode_advisor.py \
      --batch-size 1 --kv-len 32768 --mean-accept-rate 0.72 --draft-ms-serial 23.8 --draft-ms-onepass 9.75 --verify-base-ms 14.0
    ```
-2. **Compress the drafter without losing acceptance (`affine4` + `64K` `d2t` map)**:
-   - Quantize draft/MTP `lm_head` to **4-bit group-32 `affine4`** (`-65%` head bytes, **+16.4% decode**, `TensorFold`) and map draft output to the top **`64K` target tokens** (`1.04×` lossless speedup; **never `< 48K`**, `TRT-Edge f98267ff`).
-   - Keep EAGLE-4 feature-fusion `fc` and DFlash's final decoder layer in **FP16/BF16** (`471d34d6`).
-   - On chunked prefill where the drafter taps layers $\le L_{\text{tap}} < L_{\text{total}}$, exit non-final prompt chunks right after $L_{\text{tap}}$ (**-9.2% to -11.7% TTFT**, `TensorFold #2941`).
-3. **Prune trees on-device (`DDTree`) & keep `T > 0` lanes batched**:
-   - Run 2-stage GPU log-prob prefix pruning (`DDTree`) emitting a packed `[T_exec, ceil(S/32)]` ancestor bitmask directly into verify attention (`+3.5% to +36.8%` E2E for `+4–9%` verify cost).
-   - Keep temperature-sampled (`T > 0`) lanes batched inside shared draft matmuls using per-lane `(seed, pos)` PRNG (**+15–24%**, `TensorFold`).
-   - Mask unused padded verify slots `[M_valid .. T_exec)` to a self-attending valid dummy state so garbage positions never inject `NaN` into Softmax/RMSNorm (`TRT-Edge 23aa9e4d`).
+2. **Compress `lm_head` via Exact 2-Stage Readout (`q2g64` / `vhead_bitplane`) or `64K` `d2t` Map**:
+   - On `248K–256K` vocabs (`Qwen3.5`), run a **2-stage coarse-to-fine readout**: `Basalt q2g64` (`Q2` scan $\to$ exact `BF16` top-`256`, **`0.51 ms -> 0.08 ms`, `6.4×`**, `100%` argmax match) or `Strata vhead_bitplane` (`1.5 µs` MSB seed pass $\to$ full weights on `~0.6%` survivors), or map draft `lm_head` to top **`64K` target tokens** (`affine4`, **never `< 48K`**, `TRT-Edge f98267ff`).
+   - Keep EAGLE-4 `fc` and DFlash's final decoder layer in **FP16/BF16**, and early-exit non-final prompt chunks at $L_{\text{tap}}$ (**-11.7% TTFT**, `TensorFold #2941`).
+3. **Prune trees on-device (`DDTree` + Euler-tour `dead_until` grammar skip)**:
+   - Run 2-stage GPU log-prob pruning (`DDTree`) emitting packed `[T_exec, ceil(S/32)]` ancestor masks; when grammar rejects node $i$, set `i = dead_until[i]` via precomputed Euler-tour subtree bounds (`uzu`, $O(1)$ dead-branch skip) and mask unused verify slots to a self-attending dummy state (`TRT-Edge 23aa9e4d`).
 4. **Stitch `[Draft -> Verify -> Extend]` with zero D2H sync & grammar jump-forward**:
    - Update `seq_lens`, paged KV block tables, and recurrent state indices via **in-graph GPU fixup kernels** (`SGLang #32219`, `#56601`) + `FutureMap` / `HandlesInput()` token relay.
    - Snapshot CFG/JSON parser stacks before speculation (`SGLang #49655`) and graft deterministic forced grammar substrings straight into the verify tree without running the drafter (`TRT-Edge 471d34d6`).

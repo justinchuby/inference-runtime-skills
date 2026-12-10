@@ -39,8 +39,9 @@ Deep-dive matrix: [references/arm-isa-kleidiai-and-core-pinning.md](references/a
 2. **Pair `SpinQuant` Rational `408/577` `int32` FHT with `KleidiAI` `qai8dxp_qsi4cxp`**:
    - Repack 4-bit weights once into `KleidiAI` RHS layout (`1.02×` RSS streaming repack).
    - At runtime, fuse `RMSNorm -> int16 -> int32 FHT (408/577 rational scale) -> dynamic per-token qai8dxp pack` (`ExecuTorch dd34e8da`), falling back to groupwise `qsi4c32p` only for unrotated models.
-3. **Eliminate Unaligned Scalar Bit-Shifts on `SVE` / `NEON` / `AVX-512` (`llama.cpp`)**:
-   - Repack `Q5_K` / `Q6_K` high-bit planes into **SVE/NEON bit-split byte lanes** (`tbl` / `sdot` / `udot` without scalar bit-unpacking) and gate L2-tiled `256×256` panel GEMM strictly at $M \ge 32$.
+3. **Eliminate Scalar Bit-Shifts: 1-Reg `vqtbl1q_s8` `IQ4_NL`, `SME2` `base + 2*nr` Packer & SVE Bit-Split (`llama.cpp`, `ExecuTorch`)**:
+   - Decode non-linear `4-bit` codebooks (`IQ4_NL` / `FP4` LUTs) in **1 ARM NEON cycle** by holding all 16 `int8` centroids in one `int8x16_t` register and indexing nibbles directly via **`vqtbl1q_s8(lut, nibbles)`** (`llama.cpp arch/arm/quants.c`) before `vdotq_s32`!
+   - On `SME2` (`KleidiAI`), reuse `x8`-interleaved RHS packers inside `x16` kernels via strided pointer arithmetic **`rhs_ptr = base + 2 * nr`** (`ExecuTorch`) instead of duplicating weight layouts, repack `Q5_K`/`Q6_K` high bits into SVE byte lanes, and gate L2-tiled `256×256` panel GEMM strictly at $M \ge 32$.
 4. **Vectorize `256K`-Vocab Sampling with Google Highway `4-Lane` Threshold Top-K (`LiteRT-LM 4dcc05f8`)**:
    - Broadcast the scalar min-heap root threshold `tau = Set(d, heap[0])` across NEON / SVE / AVX2 lanes; execute `if (AllFalse(d, Gt(Load(d, logits + i), tau))) continue;` so `> 99.9%` of `256K` vocabulary floats skip heap insertion in a single branch-predicted SIMD compare (**4.8× faster CPU Top-K**).
 
@@ -87,4 +88,4 @@ void scan_topk_neon_f32(const float* logits, int vocab_size, MinHeap& heap) {
 ## Verification Contract
 
 1. Sweep `threads = {1, 2, 4, 6, 8, all}` on target ARM/x86 SoC and verify the runtime auto-selects the monotonic peak (`N_SMCU` for SME ops, `N_big_prime` for NEON/AVX ops) without oversubscription regression.
-2. Verify `normalize_odd_fht_int32` + `KleidiAI` `8da4w` passes Gate 3 Dual Accuracy (`cosine >= 0.995`, `norm_ratio in [0.98, 1.02]`) on 4-layer teacher-forced states.
+2. Verify `normalize_odd_fht_int32` + `KleidiAI` `8da4w` passes Gate 3 (`dual_accuracy_gate.py --tier quantized`) on 4-layer teacher-forced states ([five-gate-verification-and-negative-results](../../../common/five-gate-verification-and-negative-results/SKILL.md)).

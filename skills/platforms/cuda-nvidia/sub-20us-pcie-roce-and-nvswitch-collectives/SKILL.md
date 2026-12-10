@@ -33,9 +33,9 @@ Deep-dive matrix: [references/collective-transport-matrix.md](references/collect
 
 ## Step-by-Step Optimization Recipe
 
-1. **NVLink / NVSwitch (`SM90/SM100`): 1-Shot `multimem` + Lamport Buffer Clear (`FlashInfer #1749`, `vLLM`)**:
-   - Map symmetric multicast VA (`cuMemMap` multicast object) and issue `multimem.ld_reduce.relaxed.sys.global.add.v4.bf16x2` + `multimem.st` directly inside a CUDA-Graph-captured micro-kernel.
-   - Eliminate the trailing barrier by **Lamport triple-buffering** (`-0x0` / NaN sentinel cleared as each element is consumed, saving `2–4 µs` per layer).
+1. **NVLink / NVSwitch (`SM90/SM100`): 1-Stage vs 2-Stage `512/256 KiB` Crossover + FTZ-Safe Lamport Clear (`FlashInfer #1749`, `vLLM`, `SGLang`)**:
+   - Dispatch **1-stage All-to-All / `multimem` broadcast** for small decode payloads (`<= 256 KiB` on TP4, `<= 512 KiB` on TP8) to halve barrier count, switching to **2-stage `multimem.ld_reduce` + `multimem.st` Reduce-Scatter + AllGather** above `256/512 KiB` (`vLLM trtllm_allreduce_fusion`).
+   - **Lamport `-0.0` FTZ Guard (`vLLM`, `SGLang`)**: When using `-0.0` (`0x8000` BF16 / `0x80000000` FP32) as the Lamport empty-slot sentinel to eliminate trailing barriers, **compare raw integer bits (`__float_as_uint(val) == 0x80000000u`) and map incoming `-0.0` payload outputs to `+0.0` before writing** — standard float `val == -0.0f` or FTZ (`Flush-to-Zero`) silently treats valid `0.0` activations as "not arrived" and deadlocks!
 2. **PCIe Workstations (`2×–8× RTX / L40S`): 64-Byte Cache-Line Sequence Tokens (`TensorFold #2279, #3125`)**:
    - Bypass NCCL for decode payloads `<= 512 KB`: split payload into **64-byte PCIe cache-line packets** where the final 4 bytes carry a monotonically increasing `uint32_t step_epoch` tag (or pack `FP14` data + `2-bit` rolling flag per `uint16_t`).
    - Spin-poll peer BAR1/pinned slots with `ld.volatile.global.u32` / `ld.acquire.sys.global` — zero separate flag barrier, zero buffer-clear pass!
@@ -93,4 +93,4 @@ __device__ __nv_bfloat16 reduce_symmetric_wire(const __nv_bfloat16* rank_vals, i
    # Profile graph-captured collective duration in Nsight Systems
    nsys profile --trace=cuda,nvtx --cuda-graph-trace=node ./bench_tp_allreduce --bytes 32768
    ```
-3. Verify MoE prefill Row Reduce-Scatter reduces cross-GPU bytes by `>= 38%` relative to pre-router `AllReduce` with exact Gate 3 Dual Accuracy parity ([five-gate-verification-and-negative-results](../../../common/five-gate-verification-and-negative-results/SKILL.md)).
+3. **Verify MoE prefill Row Reduce-Scatter** reduces cross-GPU bytes by `>= 38%` relative to pre-router `AllReduce` and passes `dual_accuracy_gate.py --tier lossless` ([five-gate-verification-and-negative-results](../../../common/five-gate-verification-and-negative-results/SKILL.md)).

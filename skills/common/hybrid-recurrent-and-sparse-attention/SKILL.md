@@ -40,14 +40,15 @@ Deep-dive reference: [`references/hybrid-state-and-attention-matrix.md`](referen
 1. **Transpose persistent recurrent state to `K`-contiguous `[Pool, HV, V, K]` (`SGLang #20283`)**:
    - Making reduction axis `K` (`128`/`256`) unit-stride enables coalesced `float4` / 128-bit vector loads during `S @ k` and `S += outer(v, k)` (**+25–40%** recurrent kernel bandwidth).
    - Store only **one live state bank** (never copy dead ping-pong halves into prefix checkpoints: `-50%` snapshot RAM, `TensorFold d3e06e76`).
-2. **Implement Zero-Clone Read-Only Speculative Tree Verify + `rs_replay` Prologue**:
-   - **Never clone `S_0` across $M_{\text{tree}}$ branches**. Pass `S_0` read-only into `gdnTreeChunkVerify` alongside the packed `[T_exec, ceil(S/32)]` `DDTree` ancestor bitmask (`TRT-Edge bb8a1d18`).
-   - Stash per-node `(k_norm, log_decay, beta, v)` tuples in a compact scratch ring and advance `S_0` along the accepted path `[0..A_prev)` **inside the next round's kernel prologue (`rs_replay`, `llama.cpp #31669`)** so graph topology stays 100% static.
-3. **Enforce the Mandatory `fill(0)` / Pool-Recycle Reset Law (`llama.cpp #31913`, `vLLM #35219`)**:
-   - **Never decay-reset recurrent state via `state = 0.0f * state`** (`IEEE-754: 0.0 * NaN == NaN`!).
-   - In unified byte pools (`ChainAllocator` / `CanonicalKVCaches`) where evicted attention KV blocks contain uninitialized padding `NaN`s, **explicitly `memset(..., 0)` blocks when recycling into GDN/Mamba slots**.
-4. **Upgrade hybrid chunked prefill to 22-bit `bf16_hi + bf16_lo` Tensor Core / NAX chunks (`llama.cpp #33868`)**:
-   - Decompose FP32 recurrent state as `s_hi = bf16(S)`, `s_lo = bf16(S - float(s_hi))` and run 3-MMA Tensor Core updates (`s_hi @ k_hi + s_hi @ k_lo + s_lo @ k_hi`) to keep FP32 recurrence stability at BF16 MMA speed.
+2. **Implement Zero-Clone Subtree-Masked WY `TreeVerify` + `DeltaTape`/`rs_replay` (`TRT-Edge bb8a1d18`, `uzu`, `Magnitude`)**:
+   - **Never clone `S_0` across $M_{\text{tree}}$ branches**. Run subtree-masked WY `TreeVerify`: Warp 0 computes the masked triangular inverse $(I + A \odot M_{\text{tree}})^{-1}$ via registers while Warps `1..16` concurrently stream `H_0` tiles (`uzu` Metal/CUDA `tree_verify`), or record a lightweight `DeltaTape`/`SsmTape` of `(k_norm, log_decay, beta, v)` (`Magnitude`) and replay `[0..A_prev)` inside the next round's prologue (`rs_replay`, `llama.cpp #31669`).
+   - **Enforce `GdnHeadPairing` Contract (`Strata`)**: Verify model config explicitly before fusing QKV$\to$GDN heads — `Qwen3.5` uses **`Grouped` (`repeat_interleave`, `k_h = v_h * K / V`)**, whereas `Gemma-4` / `Nemotron-H` use **`Tiled` (`v_h % K`)**; mixing them silently scrambles heads with zero shape errors!
+3. **Enforce the Single-Predicate Consumer-Mask `fill(0)` Law (`llama.cpp #31913`, `vLLM #35219`, `Opus B7`)**:
+   - **Never decay-reset recurrent state via `state *= 0.0f`** (`0.0 * NaN == NaN`!).
+   - Derive recurrent/conv state zeroing **from the exact same boolean predicate** that skips the upstream RMSNorm/QKV producer (`if (!slot_active) memset(slot, 0)`): if producer and consumer predicates diverge on padded speculative/mixed batches, uninitialized scratch `NaN`s poison persistent state!
+   - Always `memset(..., 0)` recycled unified-pool blocks (`ChainAllocator` / `CanonicalKVCaches`) before binding GDN/Mamba slots.
+4. **Upgrade hybrid chunked prefill (`bf16_hi + bf16_lo`) & Cross-Model `Cache Bridge` (`llama.cpp #33868`, `Strata`)**:
+   - Decompose FP32 state as `s_hi = bf16(S)`, `s_lo = bf16(S - float(s_hi))` for 3-MMA Tensor Core updates. For instant `27B <-> 35B-A3B` handoff on shared tokenizers, `Strata Cache Bridge` un-rotates RoPE in **FP64** (`0.89 vs 0.65` cosine in FP32 at pos `2,000+`!) and maps GDN states in $O(1)$ via calibrated ridge projectors.
 5. **Deduplicate Sparse Indexers across shared prefixes & SRAM-share latent gathers**:
    - Score `DSA` / `QSA` lightning indexers **once per shared Radix prefix node** across concurrent streams (`-22.2%` latency at `1M` ctx, `TensorFold 1ed0204b`), compact active blocks via warp `__ballot_sync` + `__popc`, and load each selected `[BK=32, 576]` latent tile **once into SMEM/TMEM** across all folded `GQA * T_verify` query heads (`mlx-lm #2027`).
 
@@ -89,4 +90,4 @@ void recycle_pool_block_for_recurrent_slot(void* block_ptr, size_t byte_len, cud
 
 1. Test pool slot recycling by poisoning freed KV blocks with `0x7FC00000` (`qNaN`), allocating a GDN/Mamba request, and asserting zero `NaN`s in output logits.
 2. Assert bit-identical recurrent state after `[Draft 16-node tree -> Accept k -> rs_replay]` vs `k` sequential 1-token steps (`max_abs_diff < 1e-5`).
-3. Validate teacher-forced 4-layer dual accuracy (`cosine > 0.995` AND `norm_ratio in [0.98, 1.02]`) plus LongBench / RULER parity before enabling Skip-Softmax on any layer.
+3. Validate teacher-forced 4-layer Gate 3 (`dual_accuracy_gate.py --tier quantized`) plus LongBench / RULER parity before enabling Skip-Softmax on any layer.

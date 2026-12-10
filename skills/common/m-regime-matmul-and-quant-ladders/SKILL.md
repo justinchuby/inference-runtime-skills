@@ -28,9 +28,9 @@ Let $M$ be token rows, $K$ reduction dim, $N$ output cols, $N_{\text{CU}}$ physi
      Never launch `128×128` tiles below $0.5 \cdot N_{\text{CU}}$ blocks (`TensorFold #4951`: stepping down to `16×128` yields **4.11×**). Otherwise apply deterministic Split-$K$ up to $S_K \le 4$ with $K / S_K \ge 256$ (`mlx-core #4781`: **1.3–2.6×**).
    - **Regime IV ($M > 256$, $G_{2\text{D}} > \eta \cdot N_{\text{CU}}$)**: Multi-stage async `W4A4` / `W8A8` / `FP8` MMA (`tcgen05` / `wgmma` / `NAX` / `coopmat1` / L2-panel `256×256` CPU GEMM).
 
-2. **Dual-Path Shared-Weight Crossover (`W4A16` $\leftrightarrow$ `W4A4` / `W4A8`)**:
-   $$\text{Use W4A4/W4A8 iff } M > M_{\text{act}}^* \approx \begin{cases} 4\text{--}6 & \text{if activation quant is a separate kernel,} \\ 1 & \text{if fused into preceding RMSNorm or broadcast pre-scatter.} \end{cases}$$
-   Both paths read the **exact same physical quantized weight buffer** (`NVFP4` / `MXFP4` / `INT4`).
+2. **Dual-Path Shared-Weight Crossover & Strict `W4A4` Decode Ban (`Opus B13`, `Basalt`, `mlx-core`)**:
+   - **Never run `W4A4` on decode or small-$M$ verify!**: `W4A4` (`NVFP4`/`MXFP4` dynamic activation quant) causes **`+50%` KLD degradation on decode** (`Basalt`) and only beats `W4A16`/`W4A8` on pure compute-bound prefill at **`M >= 1,024` tokens** (`calibrate: M_w4a4 >= 1024`). Keep $M < 1024$ on `W4A16` ($M \le M_{\text{act}}^*$) or `W4A8` (`FP8`/`Q8_1` activations) sharing the **exact same physical 4-bit weight buffer**!
+   - **Per-Chip + Per-Dtype `M` Table (`Opus B13`)**: Never hardcode a universal `M` crossover — `mlx-core` varies `qmv -> qmm` from **`M=6` to `M=33`** by Apple chip generation (`matmul.cpp:587`), and `llama.cpp` Metal varies GEMV$\to$GEMM from **`M=2` to `M=6`** by quantization format (`ggml-metal-ops.cpp:1760`)! Calibrate a `(chip, quant_dtype) -> M_crossover` table using cold-rotation sweeps ([determinism-batch-invariance-and-autotuning](../determinism-batch-invariance-and-autotuning/SKILL.md)).
 
 3. **Asymmetric Zero-Point Hoisting (`bsums`)**:
    $$\sum_{i \in b} (s_b q_i + z_b) x_i = s_b \sum_{i \in b} q_i x_i + z_b B_b, \quad B_b = \sum_{i \in b} x_i$$
@@ -97,4 +97,4 @@ float finish_group32(int32_t mma_q_dot_x, int16_t act_bsum, uint16_t pal_idx, co
 
 1. Run `python skills/common/m-regime-matmul-and-quant-ladders/scripts/matmul_regime_advisor.py --self-test`.
 2. Verify cold-L2 multi-layer latency across $M \in \{1, 2, 4, 8, 16, 32, 64, 128, 512\}$ (no single $M$ bucket may regress $>2\%$).
-3. Pass the 4-layer teacher-forced **dual accuracy gate** (`cosine > 0.995` AND `norm_ratio in [0.98, 1.02]`) in [`../five-gate-verification-and-negative-results/SKILL.md`](../five-gate-verification-and-negative-results/SKILL.md).
+3. Pass the 4-layer teacher-forced Gate 3 check (`dual_accuracy_gate.py --tier quantized`, or `--tier aggressive_lowbit` for `W2A16`) in [`../five-gate-verification-and-negative-results/SKILL.md`](../five-gate-verification-and-negative-results/SKILL.md).

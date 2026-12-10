@@ -7,11 +7,11 @@ description: Classify LLM/VLM/audio inference bottlenecks, auto-detect hardware 
 
 ## When to Use
 
-Load this skill **first** whenever optimizing, profiling, porting, or auditing an inference runtime (`TensorRT-Edge-LLM`, `llama.cpp`, `MLX`, `vLLM`, `SGLang`, `LiteRT-LM`, `ExecuTorch`, `TensorFold`, or custom CUDA/HIP/Metal/Vulkan/SYCL/NPU/CPU engines) when the bottleneck class or hardware-specific trap is not yet isolated.
+Load this skill **first** whenever optimizing, profiling, porting, or auditing an inference runtime across the **14-engine synthesis** (`TensorRT-Edge-LLM`, `TensorFold`, `llama.cpp`, `mlx-lm`, `mlx`, `LiteRT-LM`, `SGLang`, `vLLM`, `FlashInfer`, `ExecuTorch`, `trymirai/uzu`, `Basalt`, `Strata`/`RustingStrata`, and `magnitudedev/magnitude`) when the bottleneck class or `(vendor, driver, UMA, arch)` trap is not yet isolated.
 
-- Run `python skills/router/scripts/detect_hardware_and_runtime.py --symptom <class>` to probe host CPU/GPU/NPU capabilities, classify the **4-Quadrant UMA Memory Law**, and emit the exact `skills/common/*` + `skills/platforms/*` load order.
-- Consult [references/beyond-sota-composites.md](references/beyond-sota-composites.md) when combining techniques across server and edge engines to surpass single-runtime SOTA.
-- Visual decision trees live in [docs/diagrams/README.md](../../docs/diagrams/README.md) and the 10-engine synthesis in [docs/cross-pollination/master-blueprint.md](../../docs/cross-pollination/master-blueprint.md).
+- Run `python scripts/route.py --vendor <v> --driver <d> --uma <u...> --arch <a> --model-features <f> --os <os> --symptom <s>` (or live host probe `python skills/router/scripts/detect_hardware_and_runtime.py --symptom <class>`) to emit the exact `skills/common/*` + `skills/platforms/*` load order across all **24 skills**.
+- Consult [references/beyond-sota-composites.md](references/beyond-sota-composites.md) and [docs/cross-pollination/opus-second-opinion-audit.md](../../docs/cross-pollination/opus-second-opinion-audit.md) for cross-runtime composites and Chimera designs `D1..D5`.
+- Visual decision trees live in [docs/diagrams/README.md](../../docs/diagrams/README.md) and the 14-engine synthesis in [docs/cross-pollination/wave3-14-runtime-synthesis.md](../../docs/cross-pollination/wave3-14-runtime-synthesis.md).
 
 ## Quantitative Crossovers & Equations
 
@@ -35,38 +35,39 @@ $$\text{GPU Busy} = \left|\bigcup_{s} [t_{\text{start}, s}, t_{\text{end}, s}]\r
 
 ## Step-by-Step Optimization Recipe
 
-1. **Auto-Detect Hardware & Classify Bottleneck**:
+1. **Route via Multi-Dimensional `(vendor, driver, UMA, arch, features, os, symptom)` CLI**:
    ```bash
-   # Probe live host hardware, UMA quadrant, and prioritized skill pair
-   python skills/router/scripts/detect_hardware_and_runtime.py --symptom bw
+   # Multi-dimensional programmatic router across all 24 skills
+   python scripts/route.py --vendor amd --driver vulkan --uma --arch gfx1151 \
+     --model-features moe,kv-quant --os linux --symptom capacity
 
-   # Or emit machine-readable JSON / simulate target deployment hardware
+   # Or probe live host hardware / simulate presets
+   python skills/router/scripts/detect_hardware_and_runtime.py --symptom bw
    python skills/router/scripts/detect_hardware_and_runtime.py --simulate jetson-thor --symptom speculative --json
-   python skills/router/scripts/detect_hardware_and_runtime.py --simulate strix-halo --symptom moe
    ```
-   Choose `--symptom` from observed profiler signals:
-   - `bw`: DRAM/HBM read `> 65%` peak, math pipe `< 25%` SOL (`BS=1..4` decode, long-KV GQA/MLA).
-   - `launch`: Timeline gaps `> 5–10 µs`, `.item()`/`cudaStreamSynchronize`/`mapAsync` stalls, high CPU driver overhead.
-   - `compute`: Math pipe saturated or CTA grid `< 0.5 * N_SM` on prefill / speculative verify (`M=4..64`).
-   - `capacity`: OS page faults, `MTLResidencySet` eviction cliff, `2×` `mmap` RSS spike, MoE > VRAM, or KV OOM.
-   - `cold-start`: `> 10 s` NPU compilation, PTX driver JIT hang, or startup weight repack spike.
-   - Domain shortcuts: `speculative`, `moe`, `hybrid`, `tp`, `accuracy`.
-2. **Load Exactly One Common Skill (`skills/common/*`)**:
-   - Kernel math / quantization: [m-regime-matmul-and-quant-ladders](../common/m-regime-matmul-and-quant-ladders/SKILL.md)
-   - Speculative decoding: [adaptive-speculative-decoding](../common/adaptive-speculative-decoding/SKILL.md)
-   - Hybrid GDN/Mamba2 / MLA / sparse attention: [hybrid-recurrent-and-sparse-attention](../common/hybrid-recurrent-and-sparse-attention/SKILL.md)
-   - Prefix / `<think>` / SWA / rotated KV cache: [radix-kv-prefix-and-swa-caching](../common/radix-kv-prefix-and-swa-caching/SKILL.md)
-   - Async step $t+1$ overlap / logit peel / $O(V)$ sampling: [zero-bubble-async-pipeline-and-sampling](../common/zero-bubble-async-pipeline-and-sampling/SKILL.md)
-   - MoE routing / expert & PLE out-of-core streaming: [moe-routing-and-out-of-core-streaming](../common/moe-routing-and-out-of-core-streaming/SKILL.md)
+   Choose `--symptom` from observed profiler signals (`bw`, `launch`, `compute`, `capacity`, `cold-start`, or domain shortcuts `speculative`, `moe`, `hybrid`, `kv-quant`, `attention`, `memory-arbiter`, `determinism`, `io-streaming`, `tp`, `accuracy`).
+2. **Load the Matching Common Skill (`skills/common/*` — 12 Skills)**:
+   - Kernel math / `calibrate:` $M$-dispatch / `W4A4` decode ban: [m-regime-matmul-and-quant-ladders](../common/m-regime-matmul-and-quant-ladders/SKILL.md)
+   - Speculative decoding + MoE $U(m)$ coupon-collector penalty: [adaptive-speculative-decoding](../common/adaptive-speculative-decoding/SKILL.md)
+   - Hybrid GDN/Mamba2 (`TreeVerify`, `GdnHeadPairing`, `Cache Bridge`): [hybrid-recurrent-and-sparse-attention](../common/hybrid-recurrent-and-sparse-attention/SKILL.md)
+   - Prefix radix / 3-probe `<think>` compaction / cost-aware `SLRU`: [radix-kv-prefix-and-swa-caching](../common/radix-kv-prefix-and-swa-caching/SKILL.md)
+   - KKT `s/B` memory arbitration (`ExpertBank <-> KV <-> Prefix`): [memory-arbitration-elastic-kv-and-expert-tiering](../common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md)
+   - Rotated KV quant (`SealKV`, `RHT`+`log2(v_scale)`, `--kv auto`, Gate `G3`): [kv-quantization-and-tail-accuracy](../common/kv-quantization-and-tail-accuracy/SKILL.md)
+   - `VEC` vs Tensor Core GQA crossover, Split-KV, `LSA` zero-mat indexer: [attention-kernel-scheduling-and-split-kv](../common/attention-kernel-scheduling-and-split-kv/SKILL.md)
+   - Async step $t+1$ overlap / Gumbel-rejection `UnifiedSampling`: [zero-bubble-async-pipeline-and-sampling](../common/zero-bubble-async-pipeline-and-sampling/SKILL.md)
+   - MoE routing (`Mixed(1+K+F)`, `MonoMoE SwapAB`, `BW_shared`): [moe-routing-and-out-of-core-streaming](../common/moe-routing-and-out-of-core-streaming/SKILL.md)
    - Two-phase graph fusion / `alloc_dep` / startup arenas: [liveness-safe-graph-fusion-and-arenas](../common/liveness-safe-graph-fusion-and-arenas/SKILL.md)
-3. **Compose the Target Platform Skill (`skills/platforms/<track>/*`)**:
+   - Associative `int32` Split-K determinism, `alpha=8` autotuning & bit-unpack ALU: [determinism-batch-invariance-and-autotuning](../common/determinism-batch-invariance-and-autotuning/SKILL.md)
+   - 5-Gate contract + canonical `dual_accuracy_gate.py` tiers: [five-gate-verification-and-negative-results](../common/five-gate-verification-and-negative-results/SKILL.md)
+3. **Compose the Target Platform Skill (`skills/platforms/<track>/*` — 11 Skills across 6 Tracks)**:
    - **NVIDIA CUDA**: [blackwell-sm100-vs-sm120-kernels](../platforms/cuda-nvidia/blackwell-sm100-vs-sm120-kernels/SKILL.md), [cuda-graphs-pdl-and-virtual-kv](../platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/SKILL.md), [sub-20us-pcie-roce-and-nvswitch-collectives](../platforms/cuda-nvidia/sub-20us-pcie-roce-and-nvswitch-collectives/SKILL.md)
    - **Apple Silicon Metal**: [metal-simdgroup-nax-and-quant-kernels](../platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/SKILL.md), [unified-memory-residency-and-command-encoders](../platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md)
    - **AMD ROCm / HIP**: [rdna-cdna-wmma-and-vgpr-discipline](../platforms/amd-rocm-hip/rdna-cdna-wmma-and-vgpr-discipline/SKILL.md)
    - **Vulkan / Intel Xe2 / WebGPU**: [vulkan-coopmat-command-batching-and-tp](../platforms/vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp/SKILL.md), [intel-xe2-sycl-and-webgpu-streaming](../platforms/vulkan-intel-xpu-webgpu/intel-xe2-sycl-and-webgpu-streaming/SKILL.md)
    - **Mobile NPU & ARM CPU**: [heterogeneous-npu-disaggregation-and-zero-copy](../platforms/mobile-npu-arm-cpu/heterogeneous-npu-disaggregation-and-zero-copy/SKILL.md), [arm-kleidiai-sme-sve-and-big-little-scheduling](../platforms/mobile-npu-arm-cpu/arm-kleidiai-sme-sve-and-big-little-scheduling/SKILL.md)
+   - **Host OS & Storage I/O**: [tiered-nvme-uma-and-os-vm-streaming](../platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md)
 4. **Apply Cross-Runtime Composites & Verify**:
-   - Check [references/beyond-sota-composites.md](references/beyond-sota-composites.md) for synergistic server $\leftrightarrow$ edge combinations (`CAPE-Spec`, `PC-PMML`, `SVH-VCA`, `Elastic-Quadrant-VMM`).
+   - Check [references/beyond-sota-composites.md](references/beyond-sota-composites.md) for synergistic server $\leftrightarrow$ edge combinations and Chimera `D1..D5`.
    - Enforce all 5 gates in [five-gate-verification-and-negative-results](../common/five-gate-verification-and-negative-results/SKILL.md).
 
 ## Cross-Engine Evidence
@@ -82,10 +83,11 @@ $$\text{GPU Busy} = \left|\bigcup_{s} [t_{\text{start}, s}, t_{\text{end}, s}]\r
 
 ## Verification Contract
 
-1. Run `python skills/router/scripts/detect_hardware_and_runtime.py --self-test` and inspect hardware/quadrant classification before selecting kernels or allocator strategies:
+1. Run `python scripts/route.py --self-test` and `python skills/router/scripts/detect_hardware_and_runtime.py --self-test` before selecting kernels or allocator strategies:
    ```bash
+   python scripts/route.py --self-test
    python skills/router/scripts/detect_hardware_and_runtime.py --self-test
    python scripts/validate_repo.py
    ```
 2. Record pre-change interval-union GPU/CPU/NPU busy time and peak RSS baseline (never attach multi-pass `ncu` to a live full-model unified-memory server on Q3 Tegra/Thor or Q2 Spark).
-3. Require every downstream code change to pass all 5 gates in [five-gate-verification-and-negative-results](../common/five-gate-verification-and-negative-results/SKILL.md) (`ISA/Spill Audit -> Microbench -> Dual Cosine + Norm-Ratio Gate -> Cold/Warm ABBA Serve -> Receipt`) before merge.
+3. Require every downstream code change to pass all 5 gates in [five-gate-verification-and-negative-results](../common/five-gate-verification-and-negative-results/SKILL.md) using canonical `dual_accuracy_gate.py --tier {lossless,quantized,aggressive_lowbit}` before merge.

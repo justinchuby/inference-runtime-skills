@@ -50,3 +50,20 @@ Unifies `MLX` (sharded `<= 32` `MTLResidencySet`), `llama.cpp` (UMA `mmap` disab
 
 Unifies `ExecuTorch` (`TurboQuant` `TQ4` Walsh-Hadamard codebook KV), `llama.cpp` (deferred periodic KV rotation), `MLX` (`qmul` threadgroup Q-sharing + 2-pass FlashDecode), and `Intel Xe2` (`(rows, heads, slices)` L2-hot KV grid):
 - Compresses KV cache by `3.8x` with `< 0.02` PPL delta while fusing codebook LUT dequantization directly into register-resident `DP4A` / `simdgroup` / `SIMD16` 2-pass GQA decode.
+
+---
+
+## Wave 3 + `Claude Opus 5.5` Chimera Designs (`D1..D5` across 14 Engines)
+
+Synthesized from [wave3-14-runtime-synthesis.md](../../../docs/cross-pollination/wave3-14-runtime-synthesis.md) and [opus-second-opinion-audit.md](../../../docs/cross-pollination/opus-second-opinion-audit.md):
+
+1. **`D1: ShadowHeap-MoE-Spec` (`Magnitude` + `Strata` + `Basalt` + `TRT-Edge`)**:
+   - Couples `Magnitude` KKT `s/B` shadow-price VRAM arbitration (`ExpertBank <-> KV <-> PrefixCache <-> Draft`), `Strata` `KvElastic` 2 MiB VMM donation + `RouterLookahead v2`, and the MoE coupon-collector speculative tree width clamp $U(m) = E(1 - (1 - k/E)^m)$ so speculative trees shrink automatically when expert PCIe/NVMe miss cost rises.
+2. **`D2: RotAbsorb-LazyFA4` (`uzu` + `Strata` + `Magnitude` + `Basalt`)**:
+   - Pairs `Strata` `SealKV` `lag=32 > W_verify` FP16 recent-token ring with `uzu` RHT-INT8 `QK^T` + `log2(v_scale)` logit absorption (`UINT8×UINT8` integer `PV` on AGX3 `igemm16x16x16.fp` / `dp4a`), `Magnitude` zero-decode `absorb_affine` `K8V4`, and FA-4 `8.0`-unit lazy online-softmax rescaling (`-90%` accumulator rescales), verified by Opus Gate `G3` (`--kl-p99` + RULER + JSON/code).
+3. **`D3: SubtreeWY-SemanticRadix` (`uzu` + `Basalt` + `Strata` + `SGLang`)**:
+   - Combines `uzu` warp-specialized subtree-masked WY `TreeVerify` (Warp 0 SIMD inverse, Warps 1..16 `H_0` MMA), `Basalt` 4-boundary semantic `<think>` checkpoints + live zero-recompute `POST /v1/answer_now`, `SGLang` cost-aware quadratic `StateCost` `SLRU` eviction, and `Strata` `FP64` RoPE + $O(1)$ bilinear GDN cross-model `Cache Bridge`.
+4. **`D4: AssociativeSplitK-Trellis` (`TensorFold` + `Magnitude` + `uzu` + `Basalt`)**:
+   - Pairs `TensorFold` batch-invariant associative `int32` Split-K (`atom.add.acq_rel.gpu` last-arriver RNE no-FMA epilogue) with `uzu` reversed-tape pure-ALU `QtipGaussian` / LUT-free `E2M1` register bit-unpacking and `Magnitude` `ROTATION_LAYERS = 4` cold-LLC autotuning gated by the $\alpha \le 8.0$ storage-resolution noise yardstick.
+5. **`D5: ZeroROCm-CoopMat-UMA` (`Magnitude` + `RustingStrata` + `llama.cpp` + `uzu`)**:
+   - Delivers zero-ROCm `632+ tok/s` inference on consumer RDNA3/4, `Strix Halo`, Intel `Xe2`, and Qualcomm Adreno via Vulkan 1.4 `KHR_cooperative_matrix` (`OpFmaKHR` + single `coopmat(0.0)` helper), `MOVNTDQA + mfence` WC bypass, `VK_EXT_conditional_rendering` `2^19`-poll TDR-safe GPU loops, and OS-aware geometric NVMe/`WorkingSetLedger` streaming.

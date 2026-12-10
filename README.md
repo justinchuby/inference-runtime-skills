@@ -1,6 +1,6 @@
 # inference-runtime-skills
 
-State-of-the-art LLM, VLM, and multimodal inference runtime optimization skills distilled from forensic commit-history and kernel analysis across **10 production engines**.
+State-of-the-art LLM, VLM, and multimodal inference runtime optimization skills distilled from forensic commit-history, tip-of-`main` source audits, and `Claude Opus 5.5` adversarial review across **14 production engines** (`24` skills: `1` Router + `12` Common + `11` Platform).
 
 Every skill in this repository is an executable engineering playbook backed by concrete commit SHAs, roof-line crossover equations, hardware micro-architectural invariants, runnable stdlib Python diagnostic scripts, and documented reverted traps ("what failed in production and why").
 
@@ -10,30 +10,31 @@ Every skill in this repository is an executable engineering playbook backed by c
 
 Inference optimization fails in two predictable ways: applying generic high-level advice that violates target ISA/driver physics, or writing hyper-specialized kernels whose gains are erased by host bubbles, cache eviction, or broken speculative acceptance.
 
-This suite separates **algorithmic & runtime laws** from **hardware/ISA/driver physics** using **progressive disclosure**: every `SKILL.md` is strictly bounded (`90–320` lines) around practical **"What & How-To"** execution, while exhaustive commit tables, mathematical derivations, and full 10-engine forensics live in `references/` and `docs/` so coding agents never suffer context bloat:
+This suite separates **algorithmic & runtime laws** from **hardware/ISA/driver physics** using **progressive disclosure**: every `SKILL.md` is strictly bounded (`50–320` lines, `<= 3,500` est tokens) around practical **"What & How-To"** execution, while exhaustive commit tables, mathematical derivations, and full 14-engine forensics live in `references/` and `docs/` so coding agents never suffer context bloat:
 
 ```mermaid
 flowchart TD
-    Profile["1. Classify Bottleneck in AGENTS.md<br/>(BW vs Launch/Sync vs Compute vs Capacity vs Cold-Start)"]
-    Common["2. Load Common Skill (skills/common/*)<br/>Cross-engine crossover equations, invariants & advisor scripts"]
-    Platform["3. Compose Platform Skill (skills/platforms/&lt;target&gt;/*)<br/>ISA tile shapes, residency APIs, driver & compiler traps"]
-    Gate["4. Execute 5-Gate Verification Contract<br/>(ISA/Spill Audit -> Microbench -> Dual Accuracy -> Cold/Warm ABBA -> Receipt)"]
-    Forensics["docs/forensics/*<br/>Commit-level provenance across 10 engines"]
+    Profile["1. Classify Bottleneck via AGENTS.md / scripts/route.py<br/>(BW vs Launch/Sync vs Compute vs Capacity vs Cold-Start)"]
+    Common["2. Load Common Skill (skills/common/* — 12 skills)<br/>Cross-engine crossover equations, invariants & advisor scripts"]
+    Platform["3. Compose Platform Skill (skills/platforms/&lt;target&gt;/* — 11 skills)<br/>ISA tile shapes, residency APIs, OS I/O, driver & compiler traps"]
+    Gate["4. Execute 5-Gate Verification Contract<br/>(ISA/SASS PDL Audit -> Cold-LLC Microbench -> Dual/Tail-KL Accuracy -> ABBA Serve -> Receipt)"]
+    Forensics["docs/forensics/* & docs/cross-pollination/*<br/>Commit + Tip-of-main provenance across 14 engines"]
 
     Profile --> Common --> Platform --> Gate
     Forensics -.-> Common
     Forensics -.-> Platform
 ```
 
-1. **Decision Router ([`AGENTS.md`](AGENTS.md) & [`skills/router/SKILL.md`](skills/router/SKILL.md))**: Fast triage (`detect_hardware_and_runtime.py`) from observed profiler/serving symptoms and 4-Quadrant UMA laws to exact Common + Platform skill pairs and [Beyond-SOTA Composite Architectures](skills/router/references/beyond-sota-composites.md).
-2. **Common Skills (`skills/common/`)**: 8 hardware-agnostic skills covering $M$-regime matmul & quantization ladders, adaptive speculative decoding, hybrid recurrent/sparse attention, radix/SWA KV caching, zero-bubble async pipelining & $O(V)$ sampling, MoE routing & out-of-core streaming, liveness-safe graph fusion & arenas, and the 5-gate verification contract.
-3. **Platform-Specific Skills (`skills/platforms/`)**: 10 deep hardware/ISA/driver skills across 5 backend families:
-   - `skills/platforms/cuda-nvidia/` — Blackwell [`SM100/110` vs `SM120/121`](skills/platforms/cuda-nvidia/blackwell-sm100-vs-sm120-kernels/SKILL.md), [CUDA Graphs + PDL + `cuMemMap`](skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/SKILL.md), and [sub-20 µs PCIe/RoCE/NVSwitch collectives](skills/platforms/cuda-nvidia/sub-20us-pcie-roce-and-nvswitch-collectives/SKILL.md).
-   - `skills/platforms/apple-silicon-metal/` — [Metal `simdgroup_matrix` vs M5 `NAX` & LUT `F8_E4M3`](skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/SKILL.md) and [sharded `MTLResidencySet`, untracked encoders & TB5 `jaccl`](skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md).
-   - `skills/platforms/amd-rocm-hip/` — [RDNA3/4 & CDNA3 0-bit-exact INT8 WMMA, BF16 recurrent drift guards & VGPR discipline](skills/platforms/amd-rocm-hip/rdna-cdna-wmma-and-vgpr-discipline/SKILL.md).
-   - `skills/platforms/vulkan-intel-xpu-webgpu/` — [32-col Q4 repack, 128-dispatch `VkCommandBuffer` batching & `coopmat`](skills/platforms/vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp/SKILL.md) plus [Intel Xe2 DPAS/L2 KV grids & WebGPU streaming](skills/platforms/vulkan-intel-xpu-webgpu/intel-xe2-sycl-and-webgpu-streaming/SKILL.md).
-   - `skills/platforms/mobile-npu-arm-cpu/` — [Disaggregated NPU prefill + GPU/CPU decode & `AHardwareBuffer` zero-copy](skills/platforms/mobile-npu-arm-cpu/heterogeneous-npu-disaggregation-and-zero-copy/SKILL.md) plus [`smidr_el1` SME SMCU cap, KleidiAI `8da4w` & big.LITTLE pinning](skills/platforms/mobile-npu-arm-cpu/arm-kleidiai-sme-sve-and-big-little-scheduling/SKILL.md).
-4. **Forensic Provenance & Visual Routers ([`docs/forensics/`](docs/forensics/README.md), [`docs/cross-pollination/`](docs/cross-pollination/README.md), [`docs/diagrams/`](docs/diagrams/README.md))**: 7 engine commit-history forensics, 6 cross-runtime syntheses, and 6 Mermaid architectural decision trees.
+1. **Decision Router ([`AGENTS.md`](AGENTS.md), [`skills/router/SKILL.md`](skills/router/SKILL.md) & [`scripts/route.py`](scripts/route.py))**: Programmatic multi-dimensional routing (`(vendor, driver, uma, arch, model_features, os, symptom)`) across all **24 skills** and [Beyond-SOTA Composites + Chimera `D1..D5`](skills/router/references/beyond-sota-composites.md).
+2. **Common Skills (`skills/common/` — 12 Skills)**: Hardware-agnostic playbooks covering $M$-regime matmul & quantization ladders, MoE-aware adaptive speculative decoding, hybrid recurrent/sparse attention (`TreeVerify`, `Cache Bridge`), radix/`<think>` KV lifecycle, KKT `s/B` memory arbitration (`ExpertBank <-> KV <-> Prefix`), rotated KV quantization & Gate `G3` tail accuracy, attention Split-KV & `VEC`-vs-MMA scheduling, zero-bubble async pipelining & sorting-free sampling, MoE routing & out-of-core streaming, liveness-safe graph fusion, associative `int32` determinism + bit-unpack ALU cookbook, and the 5-gate verification contract.
+3. **Platform-Specific Skills (`skills/platforms/` — 11 Skills across 6 Tracks)**:
+   - `skills/platforms/cuda-nvidia/` — Blackwell [`SM100/110` vs `SM120/121` + `%globaltimer` L2 pace](skills/platforms/cuda-nvidia/blackwell-sm100-vs-sm120-kernels/SKILL.md), [CUDA Graphs + SASS `ACQBULK` PDL audit + `cuMemMap`](skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/SKILL.md), and [sub-20 µs PCIe/RoCE/NVSwitch collectives + FTZ-safe Lamport](skills/platforms/cuda-nvidia/sub-20us-pcie-roce-and-nvswitch-collectives/SKILL.md).
+   - `skills/platforms/apple-silicon-metal/` — [Metal `simdgroup` vs M5/M6 `.ll` AIR `llvm.agx3.*` `igemm` & `BypassL1L2`](skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/SKILL.md) and [`100 ms` `MTLResidencySet` renewal, Metal 4 `RangeSet<u64>` encoder & `LDAXR/WFE`](skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md).
+   - `skills/platforms/amd-rocm-hip/` — [RDNA3/4 & CDNA3 INT8 WMMA, RDNA4 FP16 KV default, `64 MiB` `WeightArena` & VMM map-before-zero](skills/platforms/amd-rocm-hip/rdna-cdna-wmma-and-vgpr-discipline/SKILL.md).
+   - `skills/platforms/vulkan-intel-xpu-webgpu/` — [Zero-ROCm RDNA3/Strix Halo Vulkan 1.4 `coopmat`, `(vendor, UMA, arch)` register rules & TDR-safe GPU loops](skills/platforms/vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp/SKILL.md) plus [Intel Xe2 DPAS/SOA `Q2_K` & WebGPU streaming](skills/platforms/vulkan-intel-xpu-webgpu/intel-xe2-sycl-and-webgpu-streaming/SKILL.md).
+   - `skills/platforms/mobile-npu-arm-cpu/` — [Disaggregated NPU prefill + storage-domain KV zero-point init + `AHardwareBuffer` zero-copy](skills/platforms/mobile-npu-arm-cpu/heterogeneous-npu-disaggregation-and-zero-copy/SKILL.md) plus [`smidr_el1` SME SMCU cap, `SME2` `base+2*nr` packer & 1-reg `vqtbl1q_s8`](skills/platforms/mobile-npu-arm-cpu/arm-kleidiai-sme-sve-and-big-little-scheduling/SKILL.md).
+   - `skills/platforms/host-os-storage-io/` — [Geometric NVMe ramp, Linux `io_uring`, Windows WDDM/`WorkingSetLedger`, macOS `100 ms` wire renewal & APST keepalive](skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md).
+4. **Forensic Provenance & Visual Routers ([`docs/forensics/`](docs/forensics/README.md), [`docs/cross-pollination/`](docs/cross-pollination/README.md), [`docs/diagrams/`](docs/diagrams/README.md))**: 12 forensic & tip-of-`main` blind-spot reports across 14 engines, 9 cross-runtime & `Opus 5.5` syntheses, and 7 Mermaid architectural decision trees.
 
 ---
 
@@ -50,13 +51,17 @@ flowchart TD
 | **2–3× startup RAM spike**, silent view corruption after fusion, or warm microbench wins losing in live multi-stream serving | `liveness-safe-graph-fusion-and-arenas` | `apple-silicon-metal/unified-memory-residency-and-command-encoders`<br>`mobile-npu-arm-cpu/heterogeneous-npu-disaggregation-and-zero-copy` | Two-phase structural + runtime fusion; `alloc_dep` liveness edges; in-place startup weight arena repack + `MADV_DONTNEED` |
 | **Multi-GPU Tensor/Expert Parallelism** bottlenecked by 100–300 µs collective latency on decode | `liveness-safe-graph-fusion-and-arenas` | `cuda-nvidia/sub-20us-pcie-roce-and-nvswitch-collectives`<br>`apple-silicon-metal/unified-memory-residency-and-command-encoders`<br>`vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp` | 64B cache-line arrival tokens + symmetric `T_wire` rounding; NVSwitch `multimem.red`; ConnectX-7 fused NVFP4+AR; TB5 `jaccl` RDMA |
 | **30–70s NPU cold start**, Android LMKd kills, or ARM CPU multi-threading scaling negatively | `five-gate-verification-and-negative-results` | `mobile-npu-arm-cpu/heterogeneous-npu-disaggregation-and-zero-copy`<br>`mobile-npu-arm-cpu/arm-kleidiai-sme-sve-and-big-little-scheduling` | On-device NPU compile cache (`30x`); single-delegate arena drop (`-3 GB`); `smidr_el1` physical SME SMCU cap; prime/big core pinning |
-| **Silent accuracy drift, PDL race, register spill, or benchmark noise** masquerading as a speedup | `five-gate-verification-and-negative-results` | `cuda-nvidia/cuda-graphs-pdl-and-virtual-kv`<br>`amd-rocm-hip/rdna-cdna-wmma-and-vgpr-discipline` | 5-Gate contract: ISA/PDL/spill audit, isolated microbench, dual cosine + norm-ratio gate, cold/warm ABBA serve, signed receipt |
+| **KV vs Cached-Expert VRAM Thrash** or `context/2` prefix cache wipe on MoE serving | `memory-arbitration-elastic-kv-and-expert-tiering` | `host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming`<br>`apple-silicon-metal/unified-memory-residency-and-command-encoders` | KKT shadow-price `s/B` arbiter (`memory_arbiter_advisor.py`); `PooledKv` 16B VMM cells; `KvElastic` 2 MiB cold-expert donation |
+| **Quantized KV PPL / tool-JSON collapse** or `--kv fp8` slower than FP16 on RDNA4 / Apple Metal | `kv-quantization-and-tail-accuracy` | `amd-rocm-hip/rdna-cdna-wmma-and-vgpr-discipline`<br>`apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels` | Rotated `SealKV` (`lag=32 > W_verify`); RHT-INT8 + `log2(v_scale)` logit absorption; vendor-aware `--kv auto`; Opus Gate `G3` |
+| **Decode GQA Tensor Cores slower than scalar** or `O(N^2)` sparse-attention indexer OOM | `attention-kernel-scheduling-and-split-kv` | `cuda-nvidia/blackwell-sm100-vs-sm120-kernels`<br>`vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp` | `VEC` vs MMA GQA crossover (`GQA > 4`); occupancy Split-KV; zero-materialization `LSA` indexer (`160x` lower VRAM) |
+| **Non-deterministic outputs across batch sizes** or warm-L2 autotuner picks losing tiles | `determinism-batch-invariance-and-autotuning` | `cuda-nvidia/blackwell-sm100-vs-sm120-kernels`<br>`vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp` | Associative `int32` Split-K + RNE no-FMA epilogue; `ROTATION_LAYERS = 4` cold-LLC autotuner + $\alpha=8$ noise yardstick |
+| **Silent accuracy drift, PDL race, register spill, or benchmark noise** masquerading as a speedup | `five-gate-verification-and-negative-results` | `cuda-nvidia/cuda-graphs-pdl-and-virtual-kv`<br>`amd-rocm-hip/rdna-cdna-wmma-and-vgpr-discipline` | 5-Gate contract: SASS `ACQBULK` PDL audit, cold-LLC microbench, canonical `dual_accuracy_gate.py` tiers, ABBA serve |
 
 ---
 
-## Runtime Coverage (10 Production Engines Analyzed)
+## Runtime Coverage (14 Production Engines Analyzed)
 
-Deep commit-history forensics live in [`docs/forensics/`](docs/forensics/README.md), paired with 6 cross-runtime syntheses & Beyond-SOTA architectures in [`docs/cross-pollination/`](docs/cross-pollination/README.md) and 6 visual decision diagrams in [`docs/diagrams/`](docs/diagrams/README.md):
+Deep commit-history and tip-of-`main` forensics live in [`docs/forensics/`](docs/forensics/README.md), paired with 9 cross-runtime syntheses, `Claude Opus 5.5` adversarial audit, and Chimera `D1..D5` architectures in [`docs/cross-pollination/`](docs/cross-pollination/README.md) and 7 visual decision diagrams in [`docs/diagrams/`](docs/diagrams/README.md):
 
 | Runtime / Repository | Analyzed Scope & History | Primary Hardware Targets | Signature Optimization Contributions Distilled |
 |---|---|---|---|
@@ -70,6 +75,10 @@ Deep commit-history forensics live in [`docs/forensics/`](docs/forensics/README.
 | **[`vllm-project/vllm`](docs/forensics/sota-ecosystem.md)** | GitHub commit/PR history through late 2026 | NVIDIA Hopper/Blackwell (`B200`/`B300`), ROCm, TPU, CPU | GPU Model Runner V2 (block-table delta diffs + Triton sampler), confidence-scheduled adaptive speculation (avoids `-33%` high-$c$ collapse), DFlash2 bilinear candidate selector, zero-copy UVA grammar bitmasks |
 | **[`flashinfer-ai/flashinfer`](docs/forensics/sota-ecosystem.md)** | GitHub commit/PR history through late 2026 | NVIDIA SM80–SM100/SM120 | Cascade Attention online-LSE `merge_states`, POD-Attention SM co-scheduling, absorbed MLA 2-CTA cluster (**2.82 TB/s** H100), Blackwell 3D-TMA `nvfp4_quantize` (**6.7 TB/s**), persistent MegaMoE (`multimem.red` + GIN RDMA) |
 | **[`pytorch/executorch`](docs/forensics/sota-ecosystem.md)** | GitHub commit/PR history through `v0.7.8` / late 2026 | Android/iOS ARM KleidiAI, Apple Metal/CoreML, Vulkan `coopmat`, Qualcomm Hexagon | Greedy-by-size AOT liveness arena packing (**-50% RSS**, zero-malloc execute), SpinQuant `8da4w` KleidiAI (**2.6×** decode, **4.3×** prefill), integer Walsh-Hadamard (`408/577`), TurboQuant 4-bit codebook KV |
+| **[`trymirai/uzu`](docs/forensics/uzu.md)** | Full Rust/Metal/Vulkan/CPU repository & commit forensics | Apple Silicon (`M1–M6` `.ll` AIR `agx3`), Qualcomm Adreno Vulkan, x86/ARM CPU | Direct `.ll` AIR `igemm16x16x16.fp` + `BypassL1L2=3`, Metal 4 `MTLHeapType::Placement` + `RangeSet<u64>`, RHT-INT8 + `log2(v_scale)` integer `PV` + FA-4 lazy rescale, subtree-masked WY `TreeVerify`, Gumbel-rejection `UnifiedSampling` |
+| **[`Basalt` (`jesdga95` + `aesoteric-labs`)](docs/forensics/basalt.md)** | Dual-fork CUDA/UMA/MoE commit & kernel forensics | NVIDIA `SM80–SM121`, Windows WDDM, Linux `io_uring`, NVMe | `PooledKv::add_cells` (`0 B` idle VMM slots), `920 B/tok` 3-format KV, SASS `ACQBULK` PDL taint audit, `%globaltimer`-paced L2 prefetch, 4-boundary semantic `<think>` checkpoints + `POST /v1/answer_now`, `WorkingSetLedger` + APST keepalive |
+| **[`Strata` & `RustingStrata`](docs/forensics/strata-and-rustingstrata.md)** | Full CUDA/HIP/Metal/Vulkan commit & tip-of-`main` forensics | CUDA, AMD RDNA4 (`gfx1201`), Apple M-series, Vulkan `coopmat2` | `KvElastic` 2 MiB cold-expert VMM donation (**5.27×–6.78×** @ 128K–262K), `SealKV` `lag=32 > W_verify`, vendor-opposite `--kv auto` (`RDNA4 -17%` FP8 trap), `MonoMoE SwapAB`, `FP64` RoPE + bilinear GDN `Cache Bridge`, `MOVNTDQA` + `2^19` TDR guard |
+| **[`magnitudedev/magnitude` & `Seismic`](docs/forensics/magnitude.md)** | Full Rust/Vulkan/Metal/CUDA commit & tip-of-`main` forensics | RDNA3/`Strix Halo` Vulkan 1.4, Apple Metal, CUDA, Windows/Linux NVMe | KKT `s/B` shadow-price `serving_heap.rs` (`#389` observed-turn pricing), zero-ROCm RDNA3/Strix Halo Vulkan `coopmat` (**632 vs 500 tok/s**), `100 ms` `MTLResidencySet` renewal, `.magblk` NVMe prefix super-blocks (**59.4×** TTFT), `ROTATION_LAYERS = 4` + $\alpha=8$ autotuner |
 
 ---
 
@@ -81,8 +90,9 @@ Skills follow the open `SKILL.md` directory convention (`<skill-name>/SKILL.md` 
 git clone https://github.com/justinchuby/inference-runtime-skills.git
 cd inference-runtime-skills
 
-# List all available Router, Common, and Platform skills
+# List all 24 Router, Common, and Platform skills (or route programmatically via scripts/route.py)
 python scripts/install_skills.py --list
+python scripts/route.py --vendor nvidia --driver cuda --arch sm120 --model-features moe,spec --symptom bw
 
 # Option A: Install into a target runtime repository (.github/skills, .claude/skills, .agents/skills)
 python scripts/install_skills.py --target-repo /path/to/your-runtime --agent all

@@ -32,12 +32,12 @@ Deep-dive reference: [references/pdl-graphs-and-vmm-patterns.md](references/pdl-
 
 ## Step-by-Step Optimization Recipe
 
-1. **Audit every PDL-enabled kernel with the bundled PTX/SASS scanner**:
+1. **Audit every PDL-enabled kernel at BOTH PTX and final `cuobjdump` SASS (`Basalt check_pdl_order.py` / `Opus G4`)**:
    ```bash
    python skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/scripts/audit_ptx_pdl_and_spills.py \
-     --input build/fused_norm_gemv.ptx --require-pdl-wait
+     --input build/fused_norm_gemv.sass --require-pdl-wait
    ```
-   - Strip `__restrict__` (and `__ldg()`) from **every** global buffer written by an upstream PDL producer; pass `-DCUTLASS_ENABLE_GDC_FOR_SM100=1` on all Blackwell builds.
+   - PTX-only inspection is **insufficient**: `ptxas` instruction scheduling can still hoist parameter-bank pointer loads (`c[0x0][0x160]`) and dependent `LDG.E` / `LDG.E.CONSTANT` reads **above** `ACQBULK` (`griddepcontrol.wait`)! Strip `__restrict__` / `__ldg()` from PDL-waited buffers, pass `-DCUTLASS_ENABLE_GDC_FOR_SM100=1` on Blackwell, and run `audit_ptx_pdl_and_spills.py` on `cuobjdump --dump-sass` output (`--allow-param-offset` for static weight pointers only).
 2. **Capture Leak-Free, Pointer-Stable, 512-Node Chunked CUDA Graphs**:
    - **Always run 1 eager warmup pass before `cudaStreamBeginCapture`** (`TRT-Edge 471d34d6`, `vLLM`) so cuBLAS/TRT/JIT lazy workspace allocations never get trapped inside the graph.
    - Key the graph cache on `(bucket_M, tensor_base_ptrs_hash, tp_rank)` and update scalar/pointer launch tables via mapped device buffers (`SGLang #32219`).

@@ -23,11 +23,13 @@ from typing import Sequence
 SYMPTOM_TO_COMMON_SKILLS: dict[str, list[str]] = {
     "auto": [
         "skills/common/m-regime-matmul-and-quant-ladders/SKILL.md",
+        "skills/common/attention-kernel-scheduling-and-split-kv/SKILL.md",
         "skills/common/zero-bubble-async-pipeline-and-sampling/SKILL.md",
         "skills/common/five-gate-verification-and-negative-results/SKILL.md",
     ],
     "bw": [
         "skills/common/m-regime-matmul-and-quant-ladders/SKILL.md",
+        "skills/common/kv-quantization-and-tail-accuracy/SKILL.md",
         "skills/common/radix-kv-prefix-and-swa-caching/SKILL.md",
         "skills/common/adaptive-speculative-decoding/SKILL.md",
     ],
@@ -37,27 +39,46 @@ SYMPTOM_TO_COMMON_SKILLS: dict[str, list[str]] = {
     ],
     "compute": [
         "skills/common/m-regime-matmul-and-quant-ladders/SKILL.md",
+        "skills/common/attention-kernel-scheduling-and-split-kv/SKILL.md",
         "skills/common/hybrid-recurrent-and-sparse-attention/SKILL.md",
     ],
     "capacity": [
+        "skills/common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md",
+        "skills/common/kv-quantization-and-tail-accuracy/SKILL.md",
         "skills/common/moe-routing-and-out-of-core-streaming/SKILL.md",
         "skills/common/radix-kv-prefix-and-swa-caching/SKILL.md",
-        "skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md",
     ],
     "cold-start": [
         "skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md",
+        "skills/common/determinism-batch-invariance-and-autotuning/SKILL.md",
     ],
     "speculative": [
         "skills/common/adaptive-speculative-decoding/SKILL.md",
         "skills/common/hybrid-recurrent-and-sparse-attention/SKILL.md",
+        "skills/common/determinism-batch-invariance-and-autotuning/SKILL.md",
     ],
     "moe": [
         "skills/common/moe-routing-and-out-of-core-streaming/SKILL.md",
+        "skills/common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md",
         "skills/common/m-regime-matmul-and-quant-ladders/SKILL.md",
     ],
     "hybrid": [
         "skills/common/hybrid-recurrent-and-sparse-attention/SKILL.md",
-        "skills/common/radix-kv-prefix-and-swa-caching/SKILL.md",
+        "skills/common/radix-kv-prefix-and-split-kv/SKILL.md"
+        if False
+        else "skills/common/radix-kv-prefix-and-swa-caching/SKILL.md",
+    ],
+    "kv-quant": [
+        "skills/common/kv-quantization-and-tail-accuracy/SKILL.md",
+        "skills/common/attention-kernel-scheduling-and-split-kv/SKILL.md",
+    ],
+    "attention": [
+        "skills/common/attention-kernel-scheduling-and-split-kv/SKILL.md",
+        "skills/common/kv-quantization-and-tail-accuracy/SKILL.md",
+    ],
+    "determinism": [
+        "skills/common/determinism-batch-invariance-and-autotuning/SKILL.md",
+        "skills/common/five-gate-verification-and-negative-results/SKILL.md",
     ],
     "tp": [
         "skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md",
@@ -65,6 +86,8 @@ SYMPTOM_TO_COMMON_SKILLS: dict[str, list[str]] = {
     ],
     "accuracy": [
         "skills/common/five-gate-verification-and-negative-results/SKILL.md",
+        "skills/common/kv-quantization-and-tail-accuracy/SKILL.md",
+        "skills/common/determinism-batch-invariance-and-autotuning/SKILL.md",
     ],
 }
 
@@ -227,6 +250,10 @@ def build_recommendations(
         composites = ["PC-PMML", "Elastic-Quadrant-VMM"]
 
     common = list(SYMPTOM_TO_COMMON_SKILLS[symptom])
+    if symptom in ("capacity", "cold-start", "moe") or uma != "Discrete" or os_low == "windows":
+        io_skill = "skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md"
+        if io_skill not in plat_skills:
+            plat_skills.append(io_skill)
     gate_skill = "skills/common/five-gate-verification-and-negative-results/SKILL.md"
     if gate_skill not in common:
         common.append(gate_skill)

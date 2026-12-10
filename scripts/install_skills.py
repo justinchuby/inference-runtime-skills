@@ -11,10 +11,56 @@ from __future__ import annotations
 import argparse
 import os
 import pathlib
+import re
 import shutil
 import sys
 import tempfile
+import urllib.parse
 from typing import Sequence
+
+MARKDOWN_LINK_RE = re.compile(r"(?<!!)\[([^\]]+)\]\(([^)\r\n]+)\)")
+
+
+def _rewrite_copied_markdown_links(src_root: pathlib.Path, dest_root: pathlib.Path) -> None:
+    """Adjust relative links that escape `src_root` so copied skills keep valid repo links."""
+    src_root = src_root.resolve()
+    dest_root = dest_root.resolve()
+    for dest_md in dest_root.rglob("*.md"):
+        rel_sub = dest_md.relative_to(dest_root)
+        src_md = (src_root / rel_sub).resolve()
+        if not src_md.is_file():
+            continue
+        text = dest_md.read_text(encoding="utf-8")
+
+        def _replace(match: re.Match[str]) -> str:
+            label, raw_target = match.group(1), match.group(2).strip()
+            if not raw_target or raw_target.startswith(("http://", "https://", "mailto:", "data:", "tel:", "#", "/")):
+                return match.group(0)
+            title_suffix = ""
+            target_core = raw_target
+            if " " in raw_target and not raw_target.startswith("<"):
+                target_core, title_rest = raw_target.split(" ", 1)
+                title_suffix = " " + title_rest
+            path_part, sep, fragment = target_core.partition("#")
+            unquoted = urllib.parse.unquote(path_part)
+            if not unquoted:
+                return match.group(0)
+            orig_target = (src_md.parent / unquoted).resolve()
+            try:
+                orig_target.relative_to(src_root)
+                return match.group(0)  # Intra-skill link (e.g. references/foo.md): unchanged
+            except ValueError:
+                pass
+            if not orig_target.exists():
+                return match.group(0)
+            # If target is another skill under skills/**/<slug>/..., point to sibling installed skill if same parent convention
+            new_rel = os.path.relpath(orig_target, dest_md.parent).replace("\\", "/")
+            rebuilt = f"{new_rel}{sep}{fragment}{title_suffix}"
+            return f"[{label}]({rebuilt})"
+
+        updated = MARKDOWN_LINK_RE.sub(_replace, text)
+        if updated != text:
+            dest_md.write_text(updated, encoding="utf-8")
 
 PROJECT_AGENT_DIRS: dict[str, str] = {
     "copilot": ".github/skills",
@@ -62,6 +108,7 @@ def install_one_skill(
                 ) from exc
 
     shutil.copytree(src_dir.resolve(), dest_dir)
+    _rewrite_copied_markdown_links(src_dir.resolve(), dest_dir.resolve())
     return "copy"
 
 

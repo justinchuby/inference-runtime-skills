@@ -34,14 +34,14 @@ Deep-dive reference: [`references/kv-lifecycle-and-tq4-matrix.md`](references/kv
 
 ## Step-by-Step Optimization Recipe
 
-1. **Upgrade prefix lookup to a Bidirectional Radix Trie with Superset Trimming (`mlx-lm`, `SGLang HiRadixCache`)**:
-   - Key nodes by `(token_block_hash, media_sha256, mRoPE_3d_pos, lora_id)` (`TRT-Edge bb8a1d18`).
-   - Support **both** prefix extension (cached `<` query $\to$ prefill delta) **and** backward superset trimming (cached `>` query on trimmable KV/MLA layers $\to$ $O(1)$ slice/offset trim to exact query length; subsume shorter prefixes when inserting longer sequences).
-   - Co-snapshot and atomically co-restore speculative drafter sidecar KV (`EAGLE`/`DFlash`) alongside target KV (`SGLang #30393`).
-2. **Implement the 3-Phase `<think>` / `<thought>` Lifecycle**:
-   - **Phase 1 (Pre-`<think>` at pos $P$)**: Record lightweight checkpoint `C_pre` (`O(1)` KV page cursor + SWA `W`-slot slice + live-half GDN/Mamba state).
-   - **Phase 2 (During `<think>` decode)**: Tag newly allocated KV pages `ephemeral_reasoning = NO_OFFLOAD` so L2 host DRAM / L3 NVMe tiers never copy doomed reasoning KV (`vLLM #43797`).
-   - **Phase 3 (At `</s>`)**: Emit final response to caller immediately (`0 ms` stall), free `ephemeral_reasoning` pages, and run a low-priority background refill of `[Answer]` starting from `C_pre` (or defer lazily until turn $T+1$ when on mobile battery, `LiteRT-LM c3724b0d` / `mlx-lm 2105aaf`).
+1. **Upgrade prefix lookup to a Cost-Aware, Tenant-Salted Bidirectional Radix Trie (`mlx-lm`, `SGLang`, `Magnitude`)**:
+   - Key nodes by `(cache_salt, token_block_hash, media_sha256, mRoPE_3d_pos, lora_id)` (`TRT-Edge bb8a1d18`). **Multi-tenant security (`Opus B14`)**: always populate `cache_salt` per tenant/API-key so TTFT differences cannot leak private prompt prefixes across tenants!
+   - Support **both** forward prefix extension **and** $O(1)$ backward superset trimming on trimmable KV/MLA layers; co-restore speculative sidecar KV (`SGLang #30393`).
+   - **Cost-Aware Eviction (`SGLang`, `Opus B10`)**: Replace naive LRU with **quadratic `StateCost` (`position_in_seq * block_len`)** or `SLRU` (probationary 1-hit vs protected $\ge 2$-hit) + `TLRU` TTL so expensive deep prefixes survive one-shot scans! Persist evicted cold blocks to NVMe in contiguous `.magblk` super-blocks (`Magnitude`: **`11.54 s -> 0.194 s` = `59.4×` TTFT**).
+2. **Implement Template-Diff `<think>` Span Detection & Semantic Checkpoints (`Magnitude`, `Basalt`, `Opus B9`)**:
+   - **Never match raw `"<think>"` strings blindly**: interleaved-thinking templates (`Qwen3.5`, `GLM-4.5`, `MiniMax-M2.5`) preserve reasoning on tool-only turns and strip it only after final user turns! Probe the active Jinja chat template at load time with 3 sentinel `"\u{E000}"` renders (`Magnitude thinking_preservation.rs`) to derive the exact template retention policy before compacting.
+   - **4-Boundary Checkpoints + Live `/v1/answer_now` (`Basalt`)**: Checkpoint at `[prompt_end, reasoning_open, reasoning_close, turn_end]`, split `thinking_temperature` (`0.6`) vs answer `temperature` (`0.2`), reserve `answer-room` tokens (`min_answer = 256`), and support live zero-recompute `POST /v1/answer_now` by injecting `</think>\n` directly into the active decode stream!
+   - **Phase 1–3 Compaction**: Snapshot `C_pre` at $P$, tag `<think>` pages `ephemeral = NO_OFFLOAD` (`vLLM #43797`), emit answer with `0 ms` stall, and background-refill retained `[Answer]` tokens from `C_pre` (`mlx-lm 2105aaf`, `LiteRT-LM c3724b0d`).
 3. **Snap mixed chunked prefill to KV page boundaries & reclaim SWA pages**:
    - Pack prefill chunks to exact multiples of `KV_PAGE_SIZE` (e.g., `128` tokens, `TRT-Edge 471d34d6`) so intermediate chunks never leave fragmented partial pages.
    - Reclaim physical SWA pages as soon as `page_end < pos - W - M_spec_slack`, and exploit model-native **cross-layer KV sharing** and **`K = V` value aliasing** (`Gemma-3n/4`, `mlx-lm`).

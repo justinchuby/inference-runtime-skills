@@ -33,15 +33,15 @@ Deep-dive reference: [references/metal-residency-encoder-and-tb5-matrix.md](refe
 
 ## Step-by-Step Optimization Recipe
 
-1. **Shard Dynamic Metal Allocations Across `<= 32` `MTLResidencySet`s + Synchronize Before Teardown**:
-   - Hash/round-robin `MTLHeap` / dynamic KV & scratch buffers across `N_sets = min(32, max(1, total_bytes / shard_target))` where `shard_target = 0.04 * device.recommendedMaxWorkingSetSize` (`mlx-core #4211`).
-   - Keep 16 KB-aligned `mmap` (`bytesNoCopy`) weights outside residency sets (`#4883`); if repacking weights into private buffers, immediately call `madvise(src, len, MADV_DONTNEED)` on the source `mmap` pages.
-   - Call `mx.synchronize()` / wait on all in-flight `MTLCommandBuffer`s **before** lowering `set_wired_limit(0)` or destroying residency sets on exit to prevent IOKit kernel panics/hangs (`mlx-lm a72e31d`).
-2. **Use Untracked (`MTLHazardTrackingModeUntracked`) Persistent Concurrent Encoders (`mlx-core #3381`, `llama.cpp`)**:
-   - Allocate tensors with `MTLHazardTrackingModeUntracked` so the Metal driver skips per-dispatch CPU dependency graph locks.
-   - Maintain a small `read_set` / `write_set` in C++: emit `memoryBarrierWithScope:MTLBarrierScopeBuffers` **only** when a new dispatch writes a buffer in `read_set|write_set` or reads a buffer in `write_set`, then clear the tracking sets!
-3. **Wake Host Decode Threads via ARM64 `LDAXR` / `WFE` (`LiteRT-LM 39889f6f`)**:
-   - Inside `[cmdBuf addCompletedHandler:...]`, store `1` (`memory_order_release`) into an atomic flag and issue ARM64 `__sev()`. On the waiting host thread, spin briefly with `LDAXR` + `WFE` + `CLREX` (capped at `2 ms` fallback to `dispatch_semaphore_wait`), saving `150–400 µs/tok` (**+15–25%** iOS/macOS decode).
+1. **Shard Dynamic Metal Allocations (`<= 32` Sets) + 100 ms Renewal Thread + Metal 4 Sparse Heaps**:
+   - Hash/round-robin dynamic KV & scratch buffers across `N_sets <= 32` (`<= 4–5%` working set each, `mlx-core #4211`), **exclude `mmap` (`bytesNoCopy`) weights** (`#4883`), and synchronize all queues before `set_wired_limit(0)` (`mlx-lm a72e31d`).
+   - **100 ms Idle-Unwire Renewal (`Magnitude`)**: Spawn a lightweight background thread calling `requestResidency()` every **`100 ms`** — macOS silently unwires idle residency sets after `~1 s` between chat turns, causing a catastrophic multi-second page-in stall on the next prompt!
+   - **Metal 4 Sparse KV & `COMPRESSION_LZMESH` (`uzu`)**: Sub-allocate KV from `MTLHeapType::Placement` sparse pages (`updateMappings`), and serialize compiled `.metallib` archives with Apple's native **`COMPRESSION_LZMESH` (`0x804`)** (`~40%` smaller than LZ4 + hardware-accelerated decode).
+2. **Untracked Single-Encoder Forward Pass (`RangeSet<u64>`) + 64-Node Barrier Reorder (`uzu`, `llama.cpp`)**:
+   - Allocate tensors with `MTLHazardTrackingModeUntracked`; on Metal 4 (`MTL4ComputeCommandEncoder`), track exact byte intervals via **`RangeSet<u64>`** (`intraPassBarrier(Stages::DISPATCH, Stages::DISPATCH)`) to record the **entire forward pass in 1 encoder** (`uzu`).
+   - Perform a **64-node bounded greedy topological lookahead** (`llama.cpp ggml-metal-ops.cpp:5879`) pulling barrier-free independent ops forward before emitting a `memoryBarrier` (**cuts barriers per token by `30–50%`**!).
+3. **Avoid `waitUntilCompleted` P$\to$E Core Demotion via ARM64 `LDAXR` / `WFE` (`LiteRT-LM 39889f6f`)**:
+   - Blocking in `[cmdBuf waitUntilCompleted]` puts the thread to sleep in XNU, causing iOS/macOS **CLPC scheduler to demote the decode thread from P-cores to E-cores** on wakeup (`150–400 µs` penalty)! Instead, signal an atomic flag + `__sev()` inside `addCompletedHandler:` and wait via userspace `LDAXR` + `WFE` + `CLREX` (**+15–25%** decode tok/s).
 4. **Configure Multi-Mac Thunderbolt 5 `jaccl` RDMA (`mlx-core #3927, #4824`)**:
    - Pin communication and coordinator threads to **`QOS_CLASS_USER_INTERACTIVE`** (`pthread_set_qos_class_self_np`) so macOS never demotes RDMA pollers to E-cores (`#4824`).
    - Pre-register pinned symmetric ring buffers (`ibv_reg_mr`), stripe across dual TB5 cables where cabled, and enforce symmetric `T_wire` rounding before MoE routers.

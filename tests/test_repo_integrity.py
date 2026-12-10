@@ -65,14 +65,16 @@ def _seed_minimal_repo(root: pathlib.Path) -> None:
 
 
 def test_live_repository_passes_all_validation_checks() -> None:
-    """The live repository must pass all frontmatter, section, link, and script checks."""
-    errors, stats = validate_repo.validate_repository(REPO_ROOT, require_min_skills=19, run_scripts=True)
+    """The live repository must pass all frontmatter, section, link, token-budget, and script checks."""
+    errors, stats = validate_repo.validate_repository(REPO_ROOT, require_min_skills=24, run_scripts=True)
     formatted = "\n\n".join(err.format(REPO_ROOT) for err in errors)
     assert not errors, f"Live repository failed validation:\n{formatted}"
-    assert stats["markdown_files"] >= 55
-    assert stats["skill_files"] >= 19
-    assert stats["repo_scripts"] >= 2
-    assert stats["skill_scripts"] >= 5
+    assert stats["markdown_files"] >= 70
+    assert stats["skill_files"] == 24
+    assert stats["repo_scripts"] >= 3
+    assert stats["skill_scripts"] >= 6
+    agents_bytes = len((REPO_ROOT / "AGENTS.md").read_bytes())
+    assert agents_bytes <= 8192, f"AGENTS.md exceeds 8 KB router budget ({agents_bytes} bytes > 8192)"
 
 
 def test_install_skills_discovers_all_suite_skills_with_unique_slugs() -> None:
@@ -86,11 +88,120 @@ def test_install_skills_discovers_all_suite_skills_with_unique_slugs() -> None:
 
     found = installer.discover_skill_dirs(REPO_ROOT)
     slugs = [p.name for p in found]
-    assert len(found) >= 19
+    assert len(found) == 24
     assert len(slugs) == len(set(slugs)), f"Duplicate skill slugs detected: {slugs}"
-    assert "router" in slugs
-    assert "m-regime-matmul-and-quant-ladders" in slugs
-    assert "blackwell-sm100-vs-sm120-kernels" in slugs
+    for required_slug in (
+        "router",
+        "m-regime-matmul-and-quant-ladders",
+        "memory-arbitration-elastic-kv-and-expert-tiering",
+        "kv-quantization-and-tail-accuracy",
+        "attention-kernel-scheduling-and-split-kv",
+        "determinism-batch-invariance-and-autotuning",
+        "tiered-nvme-uma-and-os-vm-streaming",
+        "blackwell-sm100-vs-sm120-kernels",
+    ):
+        assert required_slug in slugs
+
+
+def test_programmatic_router_and_advisors_cover_opus_upgrades() -> None:
+    """Verify `scripts/route.py`, `memory_arbiter_advisor.py`, SASS `ACQBULK` check, and MoE `U(m)` CLI."""
+    import json
+    import subprocess
+
+    # 1. Multi-dimensional `scripts/route.py` routes zero-ROCm RDNA3/Strix Halo + MoE + KV quant accurately
+    res = subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / "scripts" / "route.py"),
+            "--vendor",
+            "amd",
+            "--driver",
+            "vulkan",
+            "--uma",
+            "--arch",
+            "gfx1151",
+            "--model-features",
+            "moe,kv-quant",
+            "--os",
+            "linux",
+            "--symptom",
+            "capacity",
+            "--json",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    payload = json.loads(res.stdout)
+    assert "skills/common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md" in payload["common_skills"]
+    assert "skills/common/kv-quantization-and-tail-accuracy/SKILL.md" in payload["common_skills"]
+    assert (
+        "skills/platforms/vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp/SKILL.md"
+        in payload["platform_skills"]
+    )
+    assert (
+        "skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md"
+        in payload["platform_skills"]
+    )
+
+    # 2. Speculative advisor enforces MoE coupon-collector miss penalty U(m)
+    spec_res = subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / "skills" / "common" / "adaptive-speculative-decoding" / "scripts" / "spec_decode_advisor.py"),
+            "--batch-size",
+            "1",
+            "--mean-accept-rate",
+            "0.78",
+            "--verify-base-ms",
+            "40.0",
+            "--num-experts",
+            "128",
+            "--top-k",
+            "8",
+            "--moe-layers",
+            "48",
+            "--expert-miss-rate",
+            "0.45",
+            "--expert-miss-ms",
+            "0.35",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    spec_payload = json.loads(spec_res.stdout)
+    assert spec_payload["expected_unique_experts"] >= 8.0
+    assert spec_payload["moe_io_penalty_ms"] >= 0.0
+
+    # 3. Memory arbiter advisor computes KKT s/B allocation
+    mem_res = subprocess.run(
+        [
+            sys.executable,
+            str(
+                REPO_ROOT
+                / "skills"
+                / "common"
+                / "memory-arbitration-elastic-kv-and-expert-tiering"
+                / "scripts"
+                / "memory_arbiter_advisor.py"
+            ),
+            "--vram-mib",
+            "24576",
+            "--active-kv-mib",
+            "4096",
+            "--expert-max-mib",
+            "16384",
+            "--json",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    mem_payload = json.loads(mem_res.stdout)
+    assert sum(mem_payload["allocation_mib"].values()) == 24576
+    assert mem_payload["allocation_mib"]["active_kv"] == 4096
+    assert mem_payload["equilibrium_shadow_price_s_per_byte"] >= 0.0
 
 
 def test_valid_synthetic_skill_and_bundled_script_pass(tmp_path: pathlib.Path) -> None:
@@ -225,11 +336,16 @@ def test_progressive_disclosure_and_line_budget_enforced(tmp_path: pathlib.Path)
     _seed_minimal_repo(tmp_path)
     skill_dir = tmp_path / "skills" / "common" / "bloated-skill"
     skill_dir.mkdir(parents=True)
-    # Exceed MAX_SKILL_LINES and omit references/ or docs/ link
-    bloated = _valid_skill_markdown("bloated-skill", extra_body="\nNo external ref link.\n", pad_lines=360)
+    # Exceed MAX_SKILL_LINES and MAX_SKILL_EST_TOKENS and omit references/ or docs/ link
+    bloated = _valid_skill_markdown(
+        "bloated-skill",
+        extra_body="\nNo external ref link. " + ("x" * 15000) + "\n",
+        pad_lines=360,
+    )
     (skill_dir / "SKILL.md").write_text(bloated, encoding="utf-8")
 
     errors, _ = validate_repo.validate_repository(tmp_path, run_scripts=False)
     checks = {e.check for e in errors}
     assert "skill-line-budget" in checks
+    assert "skill-token-budget" in checks
     assert "skill-progressive-disclosure" in checks

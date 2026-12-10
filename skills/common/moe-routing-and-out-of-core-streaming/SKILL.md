@@ -33,24 +33,26 @@ Let $R = B \cdot L \cdot k_{\text{top}}$ be actual routed `(token, expert)` pair
 3. **Zipf-Safe Single-Weight-Wave Tile Set (`FlashInfer #7961` × `mlx-core #4554, #4853` × `TRT-Edge e649dadc`)**:
    Never size MoE tiles from uniform mean load $R / E$ (`llama.cpp` revert `#28551` — hot experts get `8×–12×` mean load!). Select per-expert token tile $B_M \in \{8, 16, 24, 32, 48, 64, 72, 80, 128\}$ so $65\text{--}80$ tokens execute in **1 weight wave (`N72`/`N80`)** instead of 2 `N64` waves, and use **`BN = 64` column tiles** whenever $N_{\text{expert}} \equiv 64 \pmod{128}$ (**2.3×–3.8× speedup**).
 
-4. **Out-of-Core `O_DIRECT` + Hybrid CPU/GPU Miss Split (`llama.cpp #33698, #30966` × `TensorFold #3667`)**:
-   When `model_bytes > 1.2 * free_ram` (or on macOS `F_NOCACHE`), bypass OS page cache via `>= 1–8 MiB` coalesced `O_DIRECT` / `io_uring` reads (**7.4×** faster than strided `8 KiB` reads, **+84.8% SSD decode**) while routing calibrated fraction $F^*$ of cache-miss experts concurrently onto CPU matrix engines (`KleidiAI`/`SME2`/`AVX-512`).
+4. **Out-of-Core `O_DIRECT`, Shared-UMA Bus Law & Exact STQ Permanent Homes (`Opus B12`, `Magnitude`, `aesoteric-labs/basalt`)**:
+   - **Discrete PCIe vs Shared UMA (`Opus B12`)**: On discrete PCIe GPUs, splitting fraction $F^*$ of cache-miss experts onto CPU (`KleidiAI`/`AVX-512`) overlaps independent buses (`TensorFold #3667`, **+84.8% SSD decode**). On **UMA (`Apple`, `Strix Halo`, `DGX Spark`, `Tegra`)**, CPU + GPU + NVMe DMA share **one physical `BW_shared`**:
+     $$T_{\text{UMA\_MoE}} \ge \frac{\text{Bytes}_{\text{GPU}} + \text{Bytes}_{\text{CPU\_miss}} + 2 \cdot \text{Bytes}_{\text{NVMe\_DMA}}}{\text{BW}_{\text{shared}}}$$
+     Never run miss-experts on CPU threads while the UMA GPU is already DRAM-saturated!
+   - **Exact Per-Expert Variable-Length Homes (`aesoteric-labs/basalt`)**: Allocate permanent HBM/VRAM slots using **exact per-expert byte lengths** (`variable-rate STQ`) rather than `max(expert_bytes) * E` worst-case padding (**saves `40–50 GiB` HBM3e** on `1T` Kimi-K2.5!).
 
 ## Step-by-Step Optimization Recipe
 
 1. **Fuse router + active-expert dedup & quantize activations *once* pre-scatter**:
    - Piggyback parallel multi-row router GEMV + per-slot active-expert deduplication onto the tail of the preceding norm/rotation dispatch (`TensorFold #5471`: **+8.0% tok/s**).
    - Quantize each token's input `x` (`FP4`/`Q8_K` + `bsums`) **once** `[T, H]` before indexing/scattering across `top_k` experts (`llama.cpp #25441`), and read `x` once for fused `gate + up` projections.
-2. **Dispatch per-expert adaptive tiles (`tn8..tn128` + non-PoT `N72/N80` + `64-col`)**:
-   - Keep $R < 64$ on unsorted `gather_qmv` (`mlx-lm d506005`) or `SM120/121` single-launch resident-grid fused MoE (`TRT-Edge 5136119f`: grid barrier for $R \le 640$, atomic task queue for $R > 640$).
-   - Add `N24/N48/N72/N80` wave-saving tiles (`FlashInfer #7961`) and `BN = 64` narrow-column tiles (`mlx-core #4853`) inside a fixed-grid graph-capturable grouped GEMM (**8.25×–11.09×** NVFP4 prefill).
+2. **Dispatch per-expert adaptive tiles (`MonoMoE SwapAB`, `MoeMega`, `N72/N80` + Vendor Gate)**:
+   - Keep $R \le 32$ on persistent `MoeMega` (`uzu`: fuses `RouterTopK -> Gather -> GateUp -> SiLU -> Down -> ScatterAdd` in 1 kernel with threadgroup barriers, saving `4–5` dispatches/layer), `Strata MonoMoE` **Weight-Major `SwapAB`** (`mma(W_tile, X_tile)` so tiny token counts `1..16` pack along the `8`-wide MMA operand rather than wasting `75–93%` of `16/64`-row tiles!), or `SM120/121` resident-grid MoE (`TRT-Edge 5136119f`).
+   - Add `N24/N48/N72/N80` wave-saving tiles (`FlashInfer #7961`) and `BN = 64` narrow-column tiles (`mlx-core #4853`). **Vendor divergence (`Strata #6791`)**: enable mid-regime adaptive expert dispatch (`--adapt-mid`) on **CUDA** (`+12%`), but keep it **OFF on AMD ROCm/HIP** (`hipModuleLaunchKernel` dispatch cost exceeds small-expert savings!).
 3. **Enforce Deterministic FP32 `top_k` Reduction & Algebraic Collective Cuts**:
    - Write `down_proj` partials to `[T, top_k, H]` and sum in **fixed `0 .. top_k - 1` order in FP32** — never unordered FP16/BF16 `atomicAdd` (`TRT-Edge 23aa9e4d`).
-   - Sum `y_routed_local + y_shared_local` **before** TP `AllReduce` (cuts MoE collectives from `3 -> 2` per block, `llama.cpp #26490`), use **Row Reduce-Scatter** on MoE prefill (**-41% fabric bytes, +26.5–33.9% PP**, `TensorFold #2977`), and overlap communication at small decode batches via **Single-Batch Overlap (`SBO`, `SGLang #9660`)**: overlap Shared Expert with `Dispatch`, and signal a per-`block_m` atomic counter in `Down` GEMM epilogue so `Combine`/RDMA streams completed tiles immediately!
-4. **Build Out-of-Core MoE & PLE Streaming on In-Graph Slot Caches + Layer-$l+1$ Forecasting**:
-   - Maintain a GPU-resident `expert_id -> slot_id` table managed by **in-graph `ClassLRU` (`CRF` half-life $H=128$, `llama.cpp #31233/#33963`)** or **multi-row union CLOCK leases** (`TensorFold`) — zero host router sync!
-   - Run a lightweight hidden-state probe after layer $l$'s attention residual to **forecast layer $l+1$'s cold experts** (`TensorFold e396771f`) and issue `>= 1–8 MiB` coalesced `io_uring` + `O_DIRECT` (`F_NOCACHE` on macOS, `FILE_FLAG_NO_BUFFERING` on Windows) prefetches one full layer early.
-   - For Gemma-3n/4 **PLE**, keep full `256K`-vocab tables off-VRAM in `INT4`/`INT8` pages with a `4096`-slot CLOCK GPU cache (`<= 64 MiB` staging cap, `TRT-Edge 471d34d6`) and pre-stage all prompt token rows before layer 0.
+   - Sum `y_routed_local + y_shared_local` **before** TP `AllReduce` (`3 -> 2` collectives/block, `llama.cpp #26490`), use **Row Reduce-Scatter** on MoE prefill (**-41% fabric bytes, +33.9% PP**, `TensorFold #2977`), and overlap communication at small batches via **Single-Batch Overlap (`SBO`, `SGLang #9660`)**.
+4. **Build Out-of-Core Streaming on Non-Stalling `Mixed(1+K+F)` Foresight & `RouterLookahead v2`**:
+   - Maintain a GPU-resident `expert_id -> slot_id` table (`ClassLRU` `CRF` $H=128$, `llama.cpp #33963`) paired with [memory-arbitration-elastic-kv-and-expert-tiering](../memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md).
+   - **Probe $x_{\text{post\_attn}} + x_{\text{shared}}$ (`Strata RouterLookahead v2`)** to predict layer $l+1$'s experts (`~85–92%` recall) and embed **`F` non-stalling foresight prefetch rows (`Mixed(1+K+F)`, `Magnitude`)** directly inside layer $l$'s copy descriptor — if NVMe/RAM DMA misses layer $l+1$'s deadline, drop or CPU-assist without stalling the GPU queue!
 
 ### Reference Skew-Safe MoE Dispatch & Deterministic FP32 Combine
 

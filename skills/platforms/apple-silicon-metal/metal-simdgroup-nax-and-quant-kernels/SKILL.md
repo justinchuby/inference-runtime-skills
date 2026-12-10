@@ -35,11 +35,12 @@ Deep-dive reference: [references/apple-gpu-generations-and-msl-rules.md](referen
 
 ## Step-by-Step Optimization Recipe
 
-1. **Specialize MSL Function Constants by `arch_gen` (`13/14` vs `15/16` vs `17` NAX)**:
-   - Pass `[[function_constant(0)]] const int arch_gen` at `MTLComputePipelineState` compilation time. Gate `UNROLL` factors, `qmv_nax` (`arch_gen >= 17`), native `bfloat` (`arch_gen >= 14`), and `NR0` register blocking so M1/M2 never spill!
-2. **Add `qmv_mma` / `qmv_nax` (`M=3..16`) + `BN=64` Narrow-Expert MoE Tiles (`mlx-core #4787, #4853`)**:
-   - Stream quantized weights directly into registers (like `qmv`), dequantize once, and multiply against $M \in [3, 16]$ cached activation rows via `simdgroup_multiply_accumulate` / `NAX`.
-   - For narrow MoE experts (`N_expert % 128 == 64`), dispatch `BN = 64` tiles instead of zero-padded `BN = 128` (**2.3×–3.8×** speedup).
+1. **Specialize MSL Function Constants & Direct `.ll` AIR `llvm.agx3.*` Intrinsics (`mlx-core`, `uzu`)**:
+   - Pass `[[function_constant(0)]] const int arch_gen` (`13/14` M1/M2 fixed reg file vs `15/16` M3/M4 Dynamic Caching vs `17+` M5/M6 NAX).
+   - **Undocumented AGX3/M5/M6 AIR Intrinsics (`uzu` build-time `.ll` $\to$ `.air`)**: Public MSL `tensor_ops` omits native `INT8` tensor cores and fine-grained cache hints! Assembling LLVM `.ll` directly unlocks **`@llvm.agx3.simdgroup.igemm16x16x16`** (`INT8xINT8->INT32`), **`igemm16x16x16.fp`** (`INT8xINT8 * scale -> FP32` in hardware!), **M6 `applegpu_g18s` dual `2× igemm8x16x16`**, **`BypassL1L2=3` streaming loads** (must coalesce `>= 64 B` per simdgroup or suffer a **4× LSU sector penalty**!), and **M6 `yield_simdgroup(1)`** between dependent MMA chains.
+2. **Add `qmv_mma` / `qmv_nax` (`M=3..16`, `calibrate:` per chip/dtype) + `BN=64` Narrow-Expert MoE Tiles**:
+   - Stream quantized weights directly into registers (like `qmv`), dequantize once (`| 0x43004300u` magic bias or `512 B` `F8_E4M3` LUT), and multiply against $M$ cached activation rows; calibrate `(chip, quant_dtype) -> M_crossover` (`2..33`).
+   - For narrow MoE experts (`N_expert % 128 == 64`), dispatch `BN = 64` tiles (**2.3×–3.8×** speedup).
 3. **Accelerate Long-Context GQA Attention with 2-Pass FlashDecode + `qmul` SRAM Sharing (`mlx-core #4973`, `llama.cpp`)**:
    - Fold all `qmul = H_q / H_kv` query heads (and speculative verify tree rows sharing a KV head) into the **same threadgroup** so each K/V cache line is read from Unified Memory **once** (`+4–8%` short, `+25%+` long GQA).
    - Switch from 1-pass to **2-pass partitioned FlashDecode** (`32` KV blocks/partition + log-sum-exp combine) as soon as `(B * H_kv) < 2 * N_gpu_cores` and `L_kv >= 1024`.
@@ -91,4 +92,4 @@ kernel void dequant_f8_e4m3_qmm_tile(
    MTL_SHADER_VALIDATION=1 MTL_DEBUG_LAYER=1 ./bench_metal_qmv_mma --m-list 1,4,8,16,64
    ```
 2. Run 100-iteration race stress on multi-simdgroup kernels with `MTL_SHADER_VALIDATION=1` to confirm zero `threadgroup` barrier hazards.
-3. Pass Gate 3 Dual Accuracy (`cosine > 0.995`, `norm_ratio in [0.98, 1.02]`) in [five-gate-verification-and-negative-results](../../../common/five-gate-verification-and-negative-results/SKILL.md).
+3. Pass Gate 3 (`dual_accuracy_gate.py --tier quantized`) in [five-gate-verification-and-negative-results](../../../common/five-gate-verification-and-negative-results/SKILL.md).

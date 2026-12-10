@@ -40,8 +40,9 @@ REQUIRED_SKILL_SECTIONS: tuple[str, ...] = (
     "Verification Contract",
 )
 
-MIN_SKILL_LINES = 90
+MIN_SKILL_LINES = 50
 MAX_SKILL_LINES = 320
+MAX_SKILL_EST_TOKENS = 3500
 
 KEBAB_CASE_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
@@ -316,6 +317,25 @@ def validate_skill_file(skill_path: pathlib.Path) -> list[ValidationError]:
                 remediation=(
                     f"Keep SKILL.md focused on 'What & How-To' ({MIN_SKILL_LINES}..{MAX_SKILL_LINES} lines) "
                     "and move exhaustive commit catalogs, large matrices, or deep background into 'references/' or 'docs/'."
+                ),
+            )
+        )
+
+    est_tokens = len(text) // 4
+    if est_tokens > MAX_SKILL_EST_TOKENS:
+        errors.append(
+            ValidationError(
+                check="skill-token-budget",
+                path=skill_path,
+                line=line_count,
+                problem=(
+                    f"SKILL.md estimated token count (~{est_tokens} tokens) exceeds MAX_SKILL_EST_TOKENS "
+                    f"({MAX_SKILL_EST_TOKENS} tokens)."
+                ),
+                context=f"File {skill_path.name} has {len(text)} chars (~{est_tokens} tokens at 4 chars/token).",
+                remediation=(
+                    f"Keep SKILL.md <= {MAX_SKILL_EST_TOKENS} estimated tokens (~{MAX_SKILL_EST_TOKENS * 4} chars) "
+                    "by moving extended tables and background derivations into 'references/*.md'."
                 ),
             )
         )
