@@ -1,0 +1,19 @@
+flowchart TD
+    In([Linear / MoE Layer Call]) --> LayerKind{Dense or MoE?}
+
+    LayerKind -->|Dense Linear| MCheck{Batch Tokens M?}
+    MCheck -->|M = 1| R1[Regime I: Streamed Vector QMV\nW4A16 + bsums Zero-Point Hoist\n16-bit Scale-Bias Palette]
+    MCheck -->|M in 2..24| R2[Regime II: Speculative / MTP Valley\nqmv_mma / qmv_nax / MMQ-few\nFuse Act-Quant into RMSNorm]
+    MCheck -->|M in 17..256| R3{Grid CTAs <= 2x CUs?}
+    R3 -->|Yes: SM-Starved| R3A[Step Down Tile: 16x128 or 32x32\nOr Deterministic Split-K\nCold Multi-Layer Calibrated]
+    R3 -->|No: Saturated| R4[Regime IV: Compute-Bound GEMM\nShared-Weight W4A4 / FP8 / IU8\nTMA / NAX / CoopMat1]
+    MCheck -->|M > 256| R4
+
+    LayerKind -->|MoE Layer| SkewGate{Actual Routed N_r = B*L*k?}
+    SkewGate -->|N_r <= 16| MoEUnsorted[Skip Sort & Skip Act-Quant\nDirect W4A16 / W2A16 Gather\nParallel Router + Dedup]
+    SkewGate -->|N_r > 16| MoESorted[Quantize x Once -> Top-k Scatter\nNon-PoT N24/48/72/80 Wave Tiles\n0..topK-1 Deterministic FP32 Sum]
+
+    MoEUnsorted --> DistGate{Multi-Device / Offload?}
+    MoESorted --> DistGate
+    DistGate -->|TP / EP| SBO[Symmetric T_wire Pre-Rounding\nPrompt Row Reduce-Scatter -41%\nPer-Tile Atomic SBO Overlap]
+    DistGate -->|VRAM < Model| Offload[In-Graph CLOCK / ClassLRU Slots\nNext-Layer Router Forecast\n8 MiB O_DIRECT / io_uring]

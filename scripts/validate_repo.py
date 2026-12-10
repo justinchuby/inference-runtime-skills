@@ -531,12 +531,17 @@ def run_script_probe(
     return None
 
 
+SKIP_DIRS: frozenset[str] = frozenset(
+    {".git", "__pycache__", ".pytest_cache", ".venv", "venv", "node_modules", ".mypy_cache", ".ruff_cache"}
+)
+
+
 def discover_markdown_files(repo_root: pathlib.Path) -> list[pathlib.Path]:
-    """Collect tracked/scaffold Markdown files while skipping hidden dirs and caches."""
+    """Collect tracked/scaffold Markdown files while skipping VCS/virtualenv/cache dirs."""
     md_files: list[pathlib.Path] = []
     for candidate in sorted(repo_root.rglob("*.md")):
         rel_parts = candidate.relative_to(repo_root).parts
-        if any(part.startswith(".") or part == "__pycache__" for part in rel_parts):
+        if any(part in SKIP_DIRS for part in rel_parts):
             continue
         md_files.append(candidate)
     return md_files

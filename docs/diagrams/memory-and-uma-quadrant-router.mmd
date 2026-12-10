@@ -1,0 +1,20 @@
+flowchart TD
+    Start([Model Weights & State Arena]) --> MemArch{Memory Topology?}
+
+    MemArch -->|Apple Silicon UMA| Q1[Q1: 16KB mmap + MADV_DONTNEED\n<=32 Sharded MTLResidencySets\nExclude mmap from residency]
+    MemArch -->|Linux/Win iGPU / Strix Halo / Spark| Q2[Q2: Disable mmap Weights\nPrevent 2x PageCache + GTT OOM\nStream-Repack-Evict 1.02x RSS]
+    MemArch -->|Non-Coherent Orin / Thor| Q3[Q3: L2-Cached cudaMalloc\nChunked fread < free_ram\ncuMemMap Elastic Virtual KV]
+    MemArch -->|Mobile NPU / ARM CPU| Q4[Q4: AOT 3-Arena View Erasure\nAHardwareBuffer Zero-Copy\nNever MADV_DONTNEED COW Pages]
+
+    Q1 --> Hybrid{State Algebra?}
+    Q2 --> Hybrid
+    Q3 --> Hybrid
+    Q4 --> Hybrid
+
+    Hybrid -->|Global / MLA KV| GlobalKV[Bidirectional Radix Superset Trim\nHadamard + TQ4 4-bit Codebook\nUnwrap Capacity Views]
+    Hybrid -->|Sliding Window SWA| SWARing[W + DraftSlack Ring Buffer\nSave/Restore Overwritten Slots\nReclaim Shared Prefix Pages]
+    Hybrid -->|GDN / Mamba Recurrent| Recurrent[Transposed Pool x HV x V x K\nRead-Only Tree + rs_replay\nMandatory memset 0 on Recycle]
+
+    GlobalKV --> ThinkGate[3-Phase <think> Compaction:\nPre-Think Snapshot + No-Offload\nAsync Visible-Reply Refill]
+    SWARing --> ThinkGate
+    Recurrent --> ThinkGate

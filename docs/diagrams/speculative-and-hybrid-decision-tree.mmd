@@ -1,0 +1,18 @@
+flowchart TD
+    In["Autoregressive Decode<br/>Target"] --> Gate{"EMA Cost/Token Gate<br/>C_spec <= 1.05 * C_plain?"}
+
+    Gate -->|"No (Low Acceptance)"| Plain["Fallback: Zero-Bubble<br/>Async Plain Decode + Probe/64"]
+    Gate -->|"Yes"| Ctx{"Context > 32K?"}
+
+    Ctx -->|"Yes"| Shrink["Shrink Tree Width by Context<br/>+ (rows, heads, slices) L2 KV Grid"]
+    Ctx -->|"No"| Ent{"Output Predictability?"}
+    Shrink --> Ent
+
+    Ent -->|"Code / Structured / Tool"| Eagle["Sequential EAGLE-4<br/>(FP16 fc+head, 64K Draft Vocab)"]
+    Ent -->|"Chat / Open Reasoning"| DFlash["1-Pass Block Diffusion<br/>(DFlash2 / Domino, 1x Weight Read)"]
+
+    Eagle & DFlash --> DDTree["GPU DDTree Online-LSE<br/>Cumulative Log-Prob Pruning"]
+    DDTree --> Arch{"Hybrid Recurrent / SWA?"}
+
+    Arch -->|"Pure Attention"| Rewind["O(1) KV Offset Rewind<br/>(Target - Draft - 1 Asymmetric)"]
+    Arch -->|"GDN / Mamba2 / SWA Ring"| Replay["Read-Only Ancestor Verify<br/>+ Accepted-Path / Ring Snapshot"]

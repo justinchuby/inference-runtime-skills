@@ -1,0 +1,22 @@
+flowchart TD
+    Start["Profile Served Runtime<br/>(Roofline + Stream Union)"] --> Bound{"Primary Bottleneck?"}
+
+    Bound -->|"DRAM / SRAM BW"| Matmul["Common: M-Regime Matmul<br/>& Quant Ladders"]
+    Bound -->|"Decode Latency / Low Batch"| Spec["Common: Adaptive Speculative<br/>Decoding + Async Pipeline"]
+    Bound -->|"Long Context / KV RAM"| KV["Common: Radix KV, SWA<br/>& Hybrid Recurrent State"]
+    Bound -->|"MoE / Model > VRAM"| Stream["Common: MoE Sort Gate<br/>& Direct-IO Slot Cache"]
+    Bound -->|"Launch / Cold Start"| Graph["Common: Liveness Fusion<br/>& Zero-Copy Arena Repack"]
+
+    Matmul --> Plat{"Target Platform Path"}
+    Spec --> Plat
+    KV --> Plat
+    Stream --> Plat
+    Graph --> Plat
+
+    Plat -->|"NVIDIA GPU"| CUDA["platforms/cuda-nvidia<br/>SM100 UMMA vs SM120 MMA, PDL, cuMemMap"]
+    Plat -->|"Apple Silicon"| Metal["platforms/apple-silicon-metal<br/>NAX/qmv_mma, <=32 Residency Sets, TB5"]
+    Plat -->|"AMD Instinct / Radeon"| ROCm["platforms/amd-rocm-hip<br/>0-Bit INT8 WMMA, Multi-Row KV, VGPR Gate"]
+    Plat -->|"Vulkan / Xe2 / Browser"| VK["platforms/vulkan-intel-xpu-webgpu<br/>128-Op Batch, 27b DPAS, 4MiB Stream"]
+    Plat -->|"Phone / SoC / CPU"| Edge["platforms/mobile-npu-arm-cpu<br/>NPU Disagg, KleidiAI/SME Cap, DMA-BUF"]
+
+    CUDA & Metal & ROCm & VK & Edge --> Verify["Common: 5-Gate Contract<br/>+ Dual Cosine/Norm + Cold ABBA"]
