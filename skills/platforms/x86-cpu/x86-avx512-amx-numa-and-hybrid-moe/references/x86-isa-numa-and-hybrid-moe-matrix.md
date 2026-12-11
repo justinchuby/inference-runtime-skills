@@ -54,3 +54,21 @@ Companion reference to [`SKILL.md`](../SKILL.md), [`scripts/x86_cpu_moe_and_numa
 Composes **`x86-avx512-amx-numa-and-hybrid-moe`** + **`memory-arbitration-elastic-kv-and-expert-tiering`** + **`moe-routing-and-out-of-core-streaming`** + **`zero-bubble-async-pipeline-and-sampling`**:
 - **Architecture**: Hot experts + shared experts + `ActiveKV` reside in GPU HBM governed by the `s/B` VMM arbiter; cold MoE experts reside in NUMA-pinned DDR5 prepacked as `16N x 64K` VNNI panels across `>= N_CCD,min` CCDs (`P-cores` only, `1–2` P-cores reserved for GPU stream submit).
 - **Per-Step Dataflow**: Router emits `(expert_id, M_e)` -> experts cached in VRAM run on GPU; uncached experts with $M_e < M_e^*$ execute in place on host `AMX`/`AVX-512 VNNI` via cached pinned mailboxes while uncached experts with $M_e \ge M_e^*$ stream weights over PCIe behind GPU hot-expert execution; meanwhile idle CPU `AMX-BF16` tiles pre-encode Turn $t+1$ `ViT` patches and prefetch `PLE` rows.
+
+---
+
+## 5. True L2-Resident `[BLOCK_M, I_tile=256]` Fused CPU MoE & x86 CPU Fusion Gaps
+
+### 5.1 Why Stage-1-Only `Gate+Up+SiLU` Fusion Spills `400–800 MB` to DDR5 (`B41`)
+- **The `ic1`/`ic2` Invocation-Buffer Trap (`SGLang moe.cpp:875–942`)**: Fusing `SiLU(gate) * up` as a Stage-1 epilogue before launching Stage-2 `Down` GEMM still allocates `ic1[M · top_k, 2I]` and `ic2[M · top_k, I]` across the *entire invocation*. On Qwen3-30B-A3B / DeepSeek-class prefill (`M = 4096, top_k = 8, I = 2048`, `BF16`), `ic1 + ic2` spans **`402 MB` (`~800 MB` read+write round-trip, `+90%` extra DDR5 traffic per layer)** — overflowing `1–2 MB` per-core L2 by `200×`!
+- **True L1/L2-Resident Inner-Dimension Tiling (`[BLOCK_M=16..32, I_tile=256]`)**:
+  1. Partition each expert's routed tokens into `BLOCK_M = 16..32` row blocks and initialize a per-thread **`y_acc[BLOCK_M, H]` `FP32` accumulator** (`32 × 4096 × 4B = 512 KB`, comfortably inside `1–2 MB` L2).
+  2. Loop over intermediate chunks `i0 = 0, 256, ..., I - 256` (`I_tile = 256`): compute `gate[BLOCK_M, 256]` and `up[BLOCK_M, 256]`, apply **`act = SiLU(gate) * up` in ZMM registers** (quantizing on-the-fly to `u8 + bsums` for `AMX-INT8`/`VPDPBUSD` when `Down` is quantized, occupying **`32 × 256 × 2B = 16 KB` in `48 KB` L1d**), and immediately accumulate `Down[256, H]` into `y_acc[BLOCK_M, H]` before advancing `i0`.
+  3. Perform deterministic `0 .. top_k - 1` `FP32` combine after all experts complete — **zero `ic1`/`ic2` DRAM writes or reads at any batch size**.
+
+### 5.2 Two High-Leverage x86 CPU Graph-Fusion Gaps to Close
+| Unfused x86 CPU Gap | Observed Baseline Limitation | Target Single-Pass x86 Kernel | Savings |
+| :--- | :--- | :--- | :--- |
+| **Gap A: Sublayer Norm + Residual + Companion Quant** | `ggml-cpu` (`ops.cpp`) only fuses `F32` `RMS_NORM + MUL`, missing preceding residual `ADD`, `BF16` inputs, and downstream `Q8_K + bsums` / `Q8_0` activation quantization (unlike `SGLang`/`vLLM` AVX-512 `add_rmsnorm`) | Single-pass AVX-512 / AVX2 **`ADD + RMS_NORM + MUL + Q8_K(+bsums)`**: write `r = x + res` (`BF16`/`F32`) once while computing `sum(r^2)` in `ZMM`, then normalize, scale, and emit `Q8_K` + `int16 bsums` directly from registers | Eliminates `3–4` L1/L2/LLC passes per sublayer (`~96–160` barriers/tok on 48–80L models) and drops dynamic quant overhead to `~0` at `M=1` |
+| **Gap B: MoE Router + Top-K + Histogram** | `ggml-cpu` lacks `GGML_OP_TOPK_MOE` fusion (`llama.cpp #25267` is GPU-focused), executing separate `MUL_MAT -> SOFTMAX/SIGMOID -> ADD(bias) -> GROUP_TOPK -> ARGSORT -> CLAMP/SCALE` barriers on CPU | Fuse **`Router GEMV + AVX-512 register Softmax/SigmoidGroupTopK + per-thread Counting-Sort Histogram`** in one barrier epoch (`16`-wide/`32`-wide `ZMM` bitonic/radix network in registers) | Eliminates `6–7` full-team thread-barrier wakes per MoE layer (`~300+` barrier syncs/step on 48–61L MoEs, saving `0.45–0.9 ms/tok` on multi-CCD EPYC/Xeon) |
+

@@ -689,7 +689,7 @@
       "scoring_rationale": "S1 9.1: measured reversal from local execution to GPU-favoring residency. S2 8.5: runtime-specific permission, ISA selection and mailbox/liveness details. S3 8.3: per-expert row and bytes-to-seconds heuristic aligns discrete-link work and overlap. S4 9.0: dispatch, exactness and model fit have wide consequences, though no universal topology speedup is measured.",
       "effectiveness_evidence": "llama.cpp #10714/#19925/#24806/#27851/#30966; SGLang #11425; three x86 source audits. Higher cache can reverse the hybrid win; no universal NUMA, P/E, or media speedup established.",
       "source_path": "skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md",
-      "source_sha256": "c8c8720c03ed890a738778d47f95899e788689db5e13b571efa8a73cbe3a79b6",
+      "source_sha256": "0a038356f30b371adb10de71c7002fc4c6b775d315788ed4882e02da53a562b7",
       "source_state": "tracked"
     },
     {
@@ -779,7 +779,7 @@
       "scoring_rationale": "Two independent silent corruption paths plus an OS-policy reversal; the three-arena pattern and normal liveness analysis are not novel by themselves.",
       "effectiveness_evidence": "ExecuTorch #21840/#22651/#25695, llama.cpp #27301/#26081, TensorRT Edge-LLM cc7118bd/0ce6ce25. Metal paging and LiteRT cold-start examples also occur in platform skills; not separate gains.",
       "source_path": "skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md",
-      "source_sha256": "d09a23b9d83d31417ed1db5e67f3880495936ec1a4385c797a3f379c7172e75e",
+      "source_sha256": "c4604271fa0ecfd2597d689be65b212ef64031b7471a30b270d49eb9ebba3dd4",
       "source_state": "tracked"
     },
     {
@@ -1093,7 +1093,7 @@
       "scoring_rationale": "Significant numerical/distributed severity alongside concrete load-shape and shared-bus reversals.",
       "effectiveness_evidence": "TensorFold #2977/#3667; llama.cpp #30966 (higher-cache case regresses); MLX #4508/#4554/#4853. CPU SIMD, Common MoE and platform tiling share the expert critical path.",
       "source_path": "skills/common/moe-routing-and-out-of-core-streaming/SKILL.md",
-      "source_sha256": "9dd38cbe7a6baeab912ef1d3427e1effc5a53a275723596269d82613059f367e",
+      "source_sha256": "cb570d15b29dad2765219e4acc7b674a30a30acea1553d312a9c727fa80e3eff",
       "source_state": "tracked"
     },
     {
