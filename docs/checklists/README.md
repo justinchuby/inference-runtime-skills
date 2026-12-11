@@ -1,0 +1,80 @@
+# Inference runtime engineering checklists
+
+Start with the [bottleneck router][Router], then pick a device **and** a workload below. The row and column link to checklists with the mechanism, expected gain, exclusion regime and verification gate. The three moves in each cell are ranked starting points for that pairing, not measured head-to-head rankings; skip any move whose prerequisites fail.
+
+**Priority:** P0 = highest leverage or foundational; P1 = next measured win; P2 = tail optimization or silent-bug guard. **Gain:** reported numbers are scoped upstream/corpus comparisons, not reproduced here; model numbers are byte ratios or conditional estimates, and targets are acceptance criteria. `1.00× budgeted` means no speed benefit is assumed. Never multiply gains across overlapping critical paths. `[Expected]` describes a standard mechanism; `[Trap/Surprising]` highlights a reversal, portability trap or correctness hazard, independent of gain size.
+
+## Device × scenario quick jump
+
+| Device | [S1 · BS=1 decode][S1] | [S2 · MoE][S2] | [S3 · Multimodal][S3] | [S4 · Long context][S4] | [S5 · Agent / tool waits][S5] | [S6 · Models / LoRA][S6] |
+|---|---|---|---|---|---|---|
+| [D1 · x86-64 CPU][D1] | Packed GEMV · local row dispatch · physical-core team | Quantize once · per-expert GEMM knee · NUMA-local records | Blocked vision attention · fused SIMD frontend · PLE row gather | L2/GQA-aware paged KV · MLA query split · global-only KV quant | Soft-hold KV · bounded DAG fairness · prefix coalescing | Shared base/rank buckets · GDSF in RAM · time-slice BW-heavy models |
+| [D2 · dGPU + x86, VRAM short][D2] | CPU/GPU miss makespan · direct next-step relay · cold-union speculation cap | In-place miss scoring · VRAM/DDR5/NVMe tiers · direct I/O | Host PLE rows · dynamic ViT lease · fuse media preprocessing | Protect active KV · trim SWA safely · backend-gated KV quant | Host write-through · bounded lookahead · uncached disk tier | Price L1/L2 wakes · reclaim graph scratch · size/cost-based eviction |
+| [D3 · NVIDIA CUDA][D3] | SM-specific narrow kernels · warmed graphs · adaptive speculation | Actual-route tiles · fused quantize/scatter · topology collectives | Bucket vision prefill · retire encoder arenas · peel text output rows | VMM-backed KV · tiled sparse top-k · compressed MLA decode | One coalesced prefill · async host KV · critical-path scheduling | VA-preserving sleep · rank buckets/Cake · complementary placement |
+| [D4 · Apple Silicon][D4] | SIMD/NAX row dispatch · async encoder/WFE · speculation circuit breaker | Narrow expert tiles · sharded residency · byte-budget arbitration | Separate encoder leases · preserve mRoPE · stream PLE rows | GQA/partitioned attention · sparse KV backing · compress global KV | Prefix CoW/cascade · scoped residency renewal · replay retained answer | Host-wide memory budget · GDSF · time-slice saturated decode |
+| [D5 · AMD HIP/Vulkan][D5] | FP16 KV on RDNA4 · thin-row vector dots · batch dispatch | INT8 WMMA/MFMA by rows · quantize once · keep UMA singly resident | Vision-sized coopmat · release encoder workspace · fused host frontend | KV dtype gate · shared multi-row KV walks · sparse top-k | Soft-hold within budget · bounded prefill slices · scoped cache keys | Budget-aware evictions · rank-grouped LoRA · quiesce before HIP VMM wake |
+| [D6 · Xe2 / WebGPU][D6] | Direct `mapAsync` on web · integer DPAS on Xe2 · narrow readout | Per-expert row dispatch · coalesced staging · bounded weight windows | Shape-bucketed encoder · preserve patch coordinates · no Wasm weight mirror | Xe2 L2-friendly grid · deterministic merge · global KV budgeting | Coalesce prefix producers · bound schema cache · chunk prefill | One shared base · rank buckets · bounded GPU-buffer staging |
+| [D7 · NPU + ARM][D7] | Cached NPU signatures · packed `8da4w` fallback · prime/big affinity | Quantize once · bucket true expert rows · CPU/accelerator split only if priced | Role-key compile cache · shared hardware buffers · retire encoder arenas | Static bucket contract · protected KV tails · checkpoint recurrent state | Scoped prefix keys · replay retained answer · budget prefill quanta | Shared signature weights · immutable adapter identities · host-wide budgets |
+
+**x86 quick links:** [Xeon AMX: SPR / EMR / GNR][D1a] · [AMD EPYC / Ryzen: Zen 4 / Zen 5][D1b] · [Intel P+E client: Alder / Raptor / Arrow Lake][D1c]. Xe2 is an Intel **GPU** path; it is not the x86 backend.
+
+For x86, start with packed SIMD GEMV and measure DRAM traffic at one token before tuning AMX. In the cited llama.cpp runs, Xeon AMX scheduling improved prompt throughput ~1.40× but left decode ~1.00×. MoE uses rows **per expert**, not the global batch, to choose a tiled kernel.
+
+## Canonical skills by route
+
+Read the skill set for the selected row and column. The device pages cover platform-specific feature gates; the scenario pages link the skills beside each crossover.
+
+| Device | First skills | Scenario | First skills |
+|---|---|---|---|
+| [D1 · x86][D1] | [Matmul], [Tuning], [Attention] | [S1 · Decode][S1] | [Speculation], [Async], [Matmul] |
+| [D2 · PCIe + host][D2] | [MoE], [OS I/O], [Memory] | [S2 · MoE][S2] | [MoE], [Matmul], [OS I/O] |
+| [D3 · CUDA][D3] | [CUDA ISA], [CUDA graphs], [Collectives] | [S3 · Multimodal][S3] | [Arenas], [Prefix], [NPU] |
+| [D4 · Metal][D4] | [Metal kernels], [Metal residency], [KV] | [S4 · Long context][S4] | [Attention], [Recurrent], [KV] |
+| [D5 · HIP / Vulkan][D5] | [AMD kernels], [Vulkan], [KV] | [S5 · Agent work][S5] | [Agents], [Prefix], [Memory] |
+| [D6 · Xe2 / WebGPU][D6] | [Xe2 and WebGPU], [Attention], [Async] | [S6 · Models / LoRA][S6] | [Multi-model], [Memory], [Arenas] |
+| [D7 · NPU / ARM][D7] | [NPU], [ARM kernels], [Arenas] | All | [Verification] |
+
+**Compare like for like.** Record the target ISA and shipped codegen, cold microbench, teacher-forced cosine/norm/tail-KL, and cold/warm ABBA serving results at fixed quality and memory budget. Use TTFT (time to first token), TPOT (time per output token), throughput, and peak/backed bytes as separate metrics. Apply G9 for cache identity, G10 for tool-loop fairness, and G11 for sleep/wake and state bridging; see [Verification].
+
+[D1]: by-device.md#d1-x86-64-cpus
+[D1a]: by-device.md#d1a-intel-xeon-amx-spr--emr--gnr
+[D1b]: by-device.md#d1b-amd-epyc--ryzen-zen-4--zen-5
+[D1c]: by-device.md#d1c-intel-client-hybrid-pe-alder--raptor--arrow-lake
+[D2]: by-device.md#d2-discrete-pcie-gpu--x86-64-host-vram--model
+[D3]: by-device.md#d3-nvidia-cuda
+[D4]: by-device.md#d4-apple-silicon-unified-memory
+[D5]: by-device.md#d5-amd-rocmhip-and-zero-rocm-vulkan-14
+[D6]: by-device.md#d6-intel-xe2-syclesimd-and-browser-webgpu-wasm32
+[D7]: by-device.md#d7-mobile-npu--armv9-cpu-android--ios--edge
+[S1]: by-scenario.md#s1-single-stream-low-latency-decode-bs1-speculative--zero-bubble
+[S2]: by-scenario.md#s2-sparse-moe-in-vram-hybrid-gpu--x86-ddr5-three-tier-nvme
+[S3]: by-scenario.md#s3-multimodal-vlm-vision-audio-plen-gram-tables
+[S4]: by-scenario.md#s4-long-context-32k1m-and-hybrid-recurrent--sparse-attention
+[S5]: by-scenario.md#s5-multi-agent-tool-use-dags-and-think-reasoning
+[S6]: by-scenario.md#s6-multi-model-and-multi-lora-serving
+[Agents]: ../../skills/common/multi-agent-program-scheduling-and-tool-wait-kv/SKILL.md
+[AMD kernels]: ../../skills/platforms/amd-rocm-hip/rdna-cdna-wmma-and-vgpr-discipline/SKILL.md
+[Arenas]: ../../skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md
+[ARM kernels]: ../../skills/platforms/mobile-npu-arm-cpu/arm-kleidiai-sme-sve-and-big-little-scheduling/SKILL.md
+[Async]: ../../skills/common/zero-bubble-async-pipeline-and-sampling/SKILL.md
+[Attention]: ../../skills/common/attention-kernel-scheduling-and-split-kv/SKILL.md
+[Collectives]: ../../skills/platforms/cuda-nvidia/sub-20us-pcie-roce-and-nvswitch-collectives/SKILL.md
+[CUDA graphs]: ../../skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/SKILL.md
+[CUDA ISA]: ../../skills/platforms/cuda-nvidia/blackwell-sm100-vs-sm120-kernels/SKILL.md
+[KV]: ../../skills/common/kv-quantization-and-tail-accuracy/SKILL.md
+[Matmul]: ../../skills/common/m-regime-matmul-and-quant-ladders/SKILL.md
+[Memory]: ../../skills/common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md
+[Metal kernels]: ../../skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/SKILL.md
+[Metal residency]: ../../skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md
+[MoE]: ../../skills/common/moe-routing-and-out-of-core-streaming/SKILL.md
+[Multi-model]: ../../skills/common/multi-model-residency-lora-and-sleep-wake/SKILL.md
+[NPU]: ../../skills/platforms/mobile-npu-arm-cpu/heterogeneous-npu-disaggregation-and-zero-copy/SKILL.md
+[OS I/O]: ../../skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md
+[Prefix]: ../../skills/common/radix-kv-prefix-and-swa-caching/SKILL.md
+[Recurrent]: ../../skills/common/hybrid-recurrent-and-sparse-attention/SKILL.md
+[Router]: ../../skills/router/SKILL.md
+[Speculation]: ../../skills/common/adaptive-speculative-decoding/SKILL.md
+[Tuning]: ../../skills/common/determinism-batch-invariance-and-autotuning/SKILL.md
+[Verification]: ../../skills/common/five-gate-verification-and-negative-results/SKILL.md
+[Vulkan]: ../../skills/platforms/vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp/SKILL.md
+[Xe2 and WebGPU]: ../../skills/platforms/vulkan-intel-xpu-webgpu/intel-xe2-sycl-and-webgpu-streaming/SKILL.md

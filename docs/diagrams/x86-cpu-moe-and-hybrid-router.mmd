@@ -1,0 +1,18 @@
+flowchart TD
+    In(["x86-64 CPU / Hybrid GPU+x86 Workload"]) --> Mode{"Execution Topology?"}
+
+    Mode -->|"Pure x86-64 CPU"| MRegime{"Active Rows M (or M_e)?"}
+    MRegime -->|"M = 1 (Memory-Bound Floor)"| Gemv["Stream Packed Weights Across >= ceil(BW_DDR/BW_GMI) CCDs\nAVX512-VNNI / AVX-VNNI (u8+128 Compensation)\nZen 4: EVEX-256 (YMM) Default; ZMM Only for VPERMB"]
+    MRegime -->|"M >= M*_AMX (2..4) & AMX Enabled"| Amx["arch_prctl(ARCH_REQ_XCOMP_PERM) Once\nThread-Local LDTILECFG + End-of-Op TILERELEASE\nFused Per-Thread [BLOCK_M, I_t] MoE Loop in L2"]
+    MRegime -->|"M > 1 Without AMX"| Brgemm["Zen 5 / ICX Full-ZMM or AVX2 Safe Sign-Trick\nGuard VPMADDUBSW <= 32767 & w=-128 Wrap\n64x64 Tiled CPU FlashAttention"]
+
+    Mode -->|"Discrete PCIe GPU + x86 Host"| MissGate{"Cold Expert Misses M_e vs M_e*?"}
+    MissGate -->|"Decode (M_e = 1) & Hit Rate < 90%"| TwoSrv["Concurrent Two-Server Split: f_PCIe = L / (L + k*R)\nPrice max(T_GPU, T_CPU) + T_join vs Pure GPU\nCUDA Cached Pinned Push or Vulkan WC BAR MOVNTDQA"]
+    MissGate -->|"Prefill / Verify: M_e <= M_e*"| CpuMiss["Compute Cold Experts In-Place on x86\nM_e* = b_w / (2*BW_PCIe*(1/F_CPU - 1/F_GPU))"]
+    MissGate -->|"M_e > M_e* or High Hit Rate"| PcieDma["Async O_DIRECT -> 2 MiB Pinned Ring -> PCIe DMA\nPromote Hot Experts via ClassLRU"]
+
+    Mode -->|"Multimodal (ViT / Audio / PLE)"| MmKind{"Modality Stage?"}
+    MmKind -->|"ViT / SigLIP (I ≈ N_patches >> 130)"| Vit["Compute-Bound at BS=1: AMX-BF16 (3.75x AVX-512, 15x AVX2)\nPad Patch K to Multiple of 32 + Mix mm_hash in KV Key"]
+    MmKind -->|"PLE / N-Gram Table (28+ GB)"| Ple["Host/NVMe Co-Located Row Gather (Not MoE!)\nDedup Prompt IDs + Depth>=10 Async Read + Sample-Time Prefetch"]
+
+    Gemv & Amx & Brgemm & TwoSrv & CpuMiss & PcieDma & Vit & Ple --> Topo["Topology & Gate G12 Contract:\nPhysical P-Cores Only (Zero SMT) + Reserve GPU-Submit Cores\n2-Level CCD Barrier (<=2 us) + 2-Socket TP shm_allreduce > EP"]
