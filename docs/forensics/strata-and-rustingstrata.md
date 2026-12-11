@@ -49,7 +49,7 @@ Our existing 10-runtime synthesis bifurcated inference engines into **datacenter
 ## 2. Attention, Hybrid Recurrence (GDN), Absorbed-MLA & Sparse Indexers Across 5 Backends
 
 ### 2.1 Hybrid Gated DeltaNet (`GDN`) + Sparse/Sliding Attention Architecture
-Modern models targeted by Strata (`Qwen3.8-Flash-Next`, `Qwen4-35B-A3B`, `Qwen3.6-35B-A3B`, `Hy4-Flash`) interleave linear recurrent **Gated DeltaNet (`GDN`)** layers (e.g., 36 or 30 layers) with **Query-Sparse Attention (`QSA`)** layers (12 or 10 layers), often widened by `hc = 4` Hyper-Connections (`10,240`-dim stream) or looped (`Inkling-2-Mini`: 16 layers × 3 core loops = `8` global full-attention visits + `40` `SWA-1024` sliding-window visits).
+Modern models targeted by Strata (`Qwen3.8-Flash-Next`, `Qwen4-35B-A3B`, `Qwen3.6-35B-A3B`, `Hy4-Flash`) interleave linear recurrent **Gated DeltaNet (`GDN`)** layers (e.g., 36 or 30 layers) with **Query-Sparse Attention (`QSA`)** layers (12 or 10 layers), often widened by `hc = 4` Gated Residual (`GR`) streams (`10,240`-dim stream; config-named `hc_count=4`, distinct from Sinkhorn `mHC`) or looped (`Inkling-2-Mini`: 16 layers × 3 core loops = `8` global full-attention visits + `40` `SWA-1024` sliding-window visits).
 
 #### Silent Layout Bug: The GDN Head-Pairing Contract (`GDN_CONTRACT.md`, `gdn_pairing.hpp`) — `[Common]`
 - **Geometry**: `S = 128` state dim, `HK = 16` Q/K heads, `HV = 48` V heads (`VPK = HV / HK = 3` value heads per Q/K head).
@@ -125,7 +125,7 @@ $$S = \text{scale} \cdot \left(q_{\text{abs}} \cdot c + q_{\text{rope}} \cdot k_
 ---
 
 ### 2.5 `KVA`: Approximate Late-Layer Prefill (`KVA.md`) — `[Common]`
-- **Empirical Discovery**: On cold prompts (`T >= 4096`), running layers `0..35` (`75%` of depth) normally and then on late layers `36..47` **skipping all MoE FFN dispatches, shared experts, attention outputs, and Hyper-Connection updates** — computing *only* GDN state recurrence + QSA K/V + indexer keys directly from layer 36's frozen `10,240`-dim HC stream (`--kva-split 36 --kva-exact-tail 2048`) — yields **`+12% to +28%` prefill throughput** while keeping `585/606` exact multi-needle extractions (`96.5%`)!
+- **Empirical Discovery**: On cold prompts (`T >= 4096`), running layers `0..35` (`75%` of depth) normally and then on late layers `36..47` **skipping all MoE FFN dispatches, shared experts, attention outputs, and 4-stream Gated Residual (`GR` / `hc_count=4`) updates** — computing *only* GDN state recurrence + QSA K/V + indexer keys directly from layer 36's frozen `10,240`-dim `GR` stream (`--kva-split 36 --kva-exact-tail 2048`) — yields **`+12% to +28%` prefill throughput** while keeping `585/606` exact multi-needle extractions (`96.5%`)!
 - **Why Identity Beats Learned Projectors (Negative Result)**: Fitting a rank-256 ridge projector $h_L \approx h_{36} A B$ (`6,144` rows) degraded relative state error to **`> 0.80`**, whereas **zero-parameter identity reuse** of `h_36` achieved **`0.153`** relative error on QSA K/V and **`0.339`** on GDN recurrent state (because GDN compounds step errors recurrently while QSA K/V is per-position independent — explaining why `--kva-exact-tail 2048` is mandatory to flush GDN state before decode).
 
 ---

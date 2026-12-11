@@ -15,7 +15,7 @@ effectiveness_tier: 1
 An inference runtime turns input into pieces called tokens, reads the prompt in a prefill pass, and then generates one new token at a time during decode. A large language model (LLM) stores each prompt token's attention keys and values in a key/value (KV) cache so it can reuse them later. A vision-language model (VLM) also runs a media encoder, whose hundreds of patch rows can keep matrix hardware busy even for one image. If a decoder streams 4 GB of weights per step over a 200 GB/s memory link, weight reads alone take at least 20 milliseconds. A profiler can tell whether time is going to memory traffic, saturated math hardware, empty gaps between launches, or page faults.
 
 Start with the [novice primer](references/genai-perf-primer-for-novices.md), then pick a Common skill and the applicable Platform skill.
-When a ported optimization underperforms or timings look noisy, audit [hardware caching and alignment](../../docs/checklists/hardware-caching-and-alignment.md) and [profiling and timing pitfalls](../../docs/checklists/profiling-and-timing-pitfalls.md).
+When a ported optimization underperforms or timings look noisy, audit [hardware caching and alignment](../../docs/checklists/hardware-caching-and-alignment.md), [profiling and timing pitfalls](../../docs/checklists/profiling-and-timing-pitfalls.md), and [modern attention and sparse indexers](../../docs/checklists/modern-attentions-and-sparse-indexers.md).
 Use [the composite playbook](references/beyond-sota-composites.md) when multiple independently measured bottlenecks interact.
 The integrated collection has **28 skills: 1 Router + 15 Common + 12 Platform**.
 

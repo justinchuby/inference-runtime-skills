@@ -83,12 +83,11 @@ Example: 64 rows x 4,096 channels x 2 bytes is 512 KiB; five avoided trips save 
 - FlashInfer #1924 reported 0.178 to 0.031 ms (~5.7x) for its fused path; do not apply that result model-wide.
 - llama.cpp #26767/#34163 and TensorRT-Edge-LLM `e649dadc` use related fusions.
 
-### Level 4: DeepSeek-V4 Sinkhorn hyper-connections
+### Level 4: Sinkhorn `mHC` vs. 4-stream Gated Residual (`GR`) mixing
 
-- A Sinkhorn loop alternates row/column scaling of a tiny mixing matrix, in this case `[4,4]`, for residual stream hyper-connections (HC).
-- Keep repeated tiny mixing operations in registers and declare which normalizations may be algebraically reordered.
-- llama.cpp #26578 addressed ~32% of profiled decode operation time on Strix Halo by collapsing the small chain.
-- TensorFold `ee13555c` wide shared-memory readout is a different regime: gate at `M>=768` as a starting point, with −40% at 3,072 rows and +12.5% time at 256 in the measured case.
+- Distinguish **Sinkhorn `mHC`** (`DeepSeek-V4` Single-Pass `mHC`, `GLM-5.3-Flash` & `ERNIE-5.5` 20-step `[4,4]` alternating row/column Sinkhorn normalization) from **Gated Residual (`GR`)** (`Qwen4-35B-A3B` and `Qwen3.8-Flash-Next` 4-stream gated mean read + gated per-stream injection, with no Sinkhorn matrix despite `hc_count=4` config or `hc` kernel filenames).
+- Keep repeated tiny Sinkhorn `mHC` mixing operations in registers and declare which normalizations may be algebraically reordered (`llama.cpp #26578` addressed ~32% of profiled decode operation time on Strix Halo by collapsing the small Sinkhorn chain).
+- TensorFold `ee13555c` wide shared-memory 4-stream `GR` readout on `FlashNext` is a different regime: gate at `M>=768` as a starting point, with −40% at 3,072 rows and +12.5% time at 256 in the measured case.
 - Measure occupancy and shared-memory pressure; more shared reuse is not always faster for narrow decode.
 
 ## Three arenas, no hot-loop malloc

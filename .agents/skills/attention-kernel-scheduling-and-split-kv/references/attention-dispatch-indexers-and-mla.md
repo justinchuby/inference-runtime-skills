@@ -1,5 +1,7 @@
 # Attention dispatch, online softmax and indexer playbook
 
+For exact checkpoint contracts across `MLA`, `DeepSeek V3.2 DSA`, `DeepSeek V4.1 CSA2/CED`, `Qwen 4 QSA` (`1×TF32->3×TF32`, `LSA`, `QSAROWS`, `AttnWinDev`), `MoBA` vs `NSA`, `Gemma 4 K==V` & shared-KV anchors, and `ERNIE-5.5 HCA`, pair this playbook with [Modern attention and sparse indexers](../../../../docs/checklists/modern-attentions-and-sparse-indexers.md).
+
 Inputs are query rows `Q`, cached key rows `K` and value rows `V`. One score is `dot(q,k)/sqrt(D)`, where `D` is the number of key channels.
 Apply causal and tree masks to the scores before exponentiation. A masked position affects neither the maximum nor the denominator.
 Use full precision for the running maximum, denominator and weighted numerator unless the format explicitly defines an alternative.

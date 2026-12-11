@@ -531,11 +531,16 @@ def test_surprise_scores_registry_and_dashboard_integrity() -> None:
     quadrant_svg_path = REPO_ROOT / "docs" / "diagrams" / "skill-surprise-vs-effectiveness.svg"
     analysis_path = REPO_ROOT / "docs" / "cross-pollination" / "skill-surprise-analysis.md"
     eff_analysis_path = REPO_ROOT / "docs" / "cross-pollination" / "skill-effectiveness-and-quadrant-analysis.md"
+    roadmap_path = REPO_ROOT / "docs" / "cross-pollination" / "missing-guides-roadmap.md"
     assert registry_path.is_file()
     assert svg_path.is_file()
     assert quadrant_svg_path.is_file()
     assert analysis_path.is_file()
     assert eff_analysis_path.is_file()
+    assert roadmap_path.is_file()
+    roadmap_text = roadmap_path.read_text(encoding="utf-8")
+    for required_marker in ("P0.1", "P0.7", "P1.1", "P1.5", "P2.1", "P2.3"):
+        assert required_marker in roadmap_text
     assert (REPO_ROOT / "skills" / "router" / "references" / "genai-perf-primer-for-novices.md").is_file()
     for checklist_doc in (
         "README.md",
@@ -544,8 +549,13 @@ def test_surprise_scores_registry_and_dashboard_integrity() -> None:
         "compiler-and-shader-flags.md",
         "hardware-caching-and-alignment.md",
         "profiling-and-timing-pitfalls.md",
+        "modern-attentions-and-sparse-indexers.md",
     ):
         assert (REPO_ROOT / "docs" / "checklists" / checklist_doc).is_file()
+    modern_attn_text = (REPO_ROOT / "docs" / "checklists" / "modern-attentions-and-sparse-indexers.md").read_text(
+        encoding="utf-8"
+    )
+    assert "Gated Residual" in modern_attn_text and "Sinkhorn" in modern_attn_text
 
     payload = json.loads(registry_path.read_text(encoding="utf-8"))
     assert payload["summary"]["count"] == 28

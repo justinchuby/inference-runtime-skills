@@ -1,9 +1,10 @@
 # Inference runtime engineering checklists
 
-Start with the [bottleneck router][Router] (and the [Novice GenAI Performance Primer][Primer] if you are new to rooflines, tiles, or KV paging), then pick a device **and** a workload below. Before blaming math kernels or publishing numbers, verify your toolchain, memory geometry, and harness against the three cross-cutting playbooks:
+Start with the [bottleneck router][Router] (and the [Novice GenAI Performance Primer][Primer] if you are new to rooflines, tiles, or KV paging), then pick a device **and** a workload below. Before blaming math kernels or publishing numbers, verify your toolchain, memory geometry, attention/indexer contracts, and harness against the four cross-cutting playbooks:
 - **[Cross-backend compiler, shader & toolchain flags](compiler-and-shader-flags.md)** (`sm_100a`/`sm_120a`, MSVC `AVX-512` macros, `-fno-finite-math-only`, Metal 4 `NAX`, `ocloc` GRF modes, RADV `#if` stripping).
 - **[Hardware-aware caching, alignment & memory layout](hardware-caching-and-alignment.md)** (planar `128 B`/`16 B` split structs, `32 B`/`64 B` sector coalescing, `>=2 KiB` `TMA` + `SWIZZLE_128B`, `4 KiB` L1D set-conflict padding, `(rows, heads, slices)` L2 grids, `PooledKv` VMM cells, `alignas(128)` & `16 KiB` zero-copy).
 - **[Reliable GenAI profiling, timing & benchmarking pitfalls](profiling-and-timing-pitfalls.md)** (`ROTATION_LAYERS` cold-LLC rule, async queue vs sync-in-loop traps, stream interval union, UMA `ncu` OOM guard, locked-clock `ABBA`, speculative controller coupling, `TTFT`/`TPOT p99`/OS page-cache separation).
+- **[Modern attention & sparse indexers: an engine builder's guide](modern-attentions-and-sparse-indexers.md)** (`MLA` vs `V3.2 DSA` vs `V4.1 CSA2/CED` `2,668`-token skip horizon, `Qwen 4` / `Qwen 3.8` `QSA` `1×TF32->3×TF32` & `LSA` / `QSAROWS` / `AttnWinDev`, `GDN` vs `KDA` & head-pairing ABIs, `MoBA` vs `NSA` vs `DSA` vs `QSA`, `Gemma 4` `K==V` & shared-KV anchors, `ERNIE-5.5` `HCA`, `Inkling 2` loops/`AttnRes`, and `Qwen GR` vs Sinkhorn `mHC`).
 
 The row and column link to checklists with the mechanism, expected gain, exclusion regime and verification gate. The three moves in each cell are ranked starting points for that pairing, not measured head-to-head rankings; skip any move whose prerequisites fail.
 

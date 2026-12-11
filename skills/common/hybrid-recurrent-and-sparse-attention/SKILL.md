@@ -19,7 +19,7 @@ In a profiler, look for branch-sized state copies, strided loads, register spill
 
 - Use for hybrid models with Gated DeltaNet (GDN), Kimi Delta Attention (KDA), Mamba2 state-space layers, and short depthwise convolution (ShortConv), or for Multi-Head Latent Attention (MLA), Dynamic Sparse Attention (DSA), Qwen Sparse Attention (QSA), and Skip-Softmax.
 - Inspect when recycled device buffers produce not-a-number (NaN) values, long-context retrieval drops, or one-row decode disagrees with batched verification.
-- The [implementation matrix](references/hybrid-state-and-attention-matrix.md) defines ownership, branch-safe kernels, and checkpoint and profiling fixtures.
+- The [implementation matrix](references/hybrid-state-and-attention-matrix.md) defines ownership, branch-safe kernels, and checkpoint and profiling fixtures; pair it with the [modern attention and sparse indexers guide](../../../docs/checklists/modern-attentions-and-sparse-indexers.md) for `Qwen 4 QSA`/`GDN` (`GR`), `DeepSeek V3.2 DSA` / `V4.1 CSA2`, `Kimi KDA`, `Gemma 4 K==V`, `ERNIE HCA`, and `Inkling 2` checkpoint contracts.
 
 ## Quantitative Crossovers & Equations
 

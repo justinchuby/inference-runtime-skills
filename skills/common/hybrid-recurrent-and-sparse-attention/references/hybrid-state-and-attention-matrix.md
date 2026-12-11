@@ -1,6 +1,6 @@
 # Hybrid recurrent state, absorbed MLA, and sparse attention implementation matrix
 
-Start with a sequential one-token oracle and classify each layer by **what it stores and overwrites**. A correct attention mask alone does not make speculative recurrence correct.
+Start with a sequential one-token oracle and classify each layer by **what it stores and overwrites** (see [Modern attention and sparse indexers](../../../../docs/checklists/modern-attentions-and-sparse-indexers.md) for family-by-family `GDN`/`KDA`/`MLA`/`DSA`/`CSA2`/`QSA`/`HCA` checkpoint geometries and `GR` vs Sinkhorn `mHC` residual laws). A correct attention mask alone does not make speculative recurrence correct.
 All throughput, precision and capacity deltas below are fixtures; cutoffs are starting points for sweeps. State ownership and algebraic identities are separate invariants.
 
 ### Bring-up order

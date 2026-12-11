@@ -32,7 +32,7 @@ Example: 4 GiB final weights plus an 8 MiB window alone yields about 1.002x weig
 | 1 | Residual add, RMSNorm and scale while still emitting the live residual |
 | 2 | Level 1 plus FP4/Q8 (four-bit float/eight-bit quantized) companion activations and optional fast Walsh–Hadamard transform (FWHT) |
 | 3 | Query/key normalization, scale, rotary positional embedding (RoPE), view, cache scatter and optional eight-bit float (FP8) encoding |
-| 4 | Small Sinkhorn row/column normalization and hyper-connection (HC) residual-mixing chains |
+| 4 | Small Sinkhorn `mHC` row/column normalization (`DeepSeek-V4`, `GLM-5.3-Flash`) and 4-stream Gated Residual (`GR`) mixing/readout chains (`Qwen4`, `FlashNext`) |
 
 ## Step-by-Step Optimization Recipe
 
@@ -64,7 +64,7 @@ Detach evaluated lazy graph state from its parents; compile by capacity, not by 
 - llama.cpp #28024/#29393 reports 4.2–4.8% end-to-end residual fusion gains; its audited CPU path covered only 32-bit floating-point (F32) norm-plus-scale, not the full BF16/add chain.
 - FlashInfer #2233 (`add_rmsnorm_fp4quant`, 7.6 to 4.4 microseconds, 1.74x), TensorRT-Edge-LLM `rmsnorm_quant`, and TensorFold `8eb95ea2` (8-warp FWHT+norm) drop the dynamic activation-quant crossover to one row.
 - FlashInfer #1924 measured 5.7x (0.031 ms) for its QK-Norm/RoPE/KV-cache kernel; llama.cpp #26767/#34163 guards against multiple consumers.
-- llama.cpp #26578 addressed 32% of profiled decode operation time; TensorFold `ee13555c` gated wide HC fusion at `M>=768`, measuring −40% at 3,072 rows and a loss at 256.
+- llama.cpp #26578 addressed 32% of profiled Sinkhorn `mHC` decode operation time; TensorFold `ee13555c` gated wide 4-stream `GR` readout fusion at `M>=768`, measuring −40% at 3,072 rows and a loss at 256.
 - ExecuTorch view erasure and three arenas, MLX capacity-keyed plans, and LiteRT-LM staged loading attack different parts of the same memory lifecycle.
 
 ## Anti-Patterns & Reverted Traps

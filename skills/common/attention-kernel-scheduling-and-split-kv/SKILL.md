@@ -14,7 +14,7 @@ effectiveness_tier: 3
 
 Attention lets a token look back at earlier tokens by scoring their keys against its query and averaging their values. The key/value (KV) cache holds those past vectors, so during decode the hardware spends time reading them rather than rebuilding the prompt. A 32,768-token head with 128 numbers each in its key and value, stored as two-byte values, needs 16 MiB per full scan. During prefill, when the engine reads a whole prompt, saving every score is often even more costly than computing it. Look for low busy-core counts, repeated cache reads, or large temporary score allocations before rewriting the math.
 
-[Read the complete dispatch and indexer playbook](references/attention-dispatch-indexers-and-mla.md).
+[Read the complete dispatch and indexer playbook](references/attention-dispatch-indexers-and-mla.md) and the [modern attention and sparse indexers architecture guide](../../../docs/checklists/modern-attentions-and-sparse-indexers.md).
 
 ## Quantitative Crossovers & Equations
 
