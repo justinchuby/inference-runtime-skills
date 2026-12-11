@@ -316,6 +316,11 @@ def test_surprise_scores_registry_and_dashboard_integrity() -> None:
     assert len(payload["skills"]) == 26
     svg_text = svg_path.read_text(encoding="utf-8")
 
+    assert not (REPO_ROOT / ".github" / "skills").exists(), (
+        ".github/skills must not be checked into this repository; keep only .agents/skills as the flat mirror"
+    )
+    mirror_root = REPO_ROOT / ".agents" / "skills"
+
     for entry in payload["skills"]:
         slug = entry["skill_id"]
         score = entry["surprise_score"]
@@ -323,13 +328,12 @@ def test_surprise_scores_registry_and_dashboard_integrity() -> None:
         assert 0.0 <= score <= 10.0
         assert tier in (1, 2, 3, 4)
         assert f'id="rank-{slug}"' in svg_text
-        for mirror_root in (REPO_ROOT / ".github" / "skills", REPO_ROOT / ".agents" / "skills"):
-            mirror_md = mirror_root / slug / "SKILL.md"
-            assert mirror_md.is_file(), f"Missing mirrored SKILL.md: {mirror_md}"
-            fm, _, errs = validate_repo.parse_yaml_frontmatter(mirror_md, mirror_md.read_text(encoding="utf-8").splitlines())
-            assert not errs
-            assert round(float(fm["surprise_score"]), 1) == round(float(score), 1)
-            assert int(fm["surprise_tier"]) == int(tier)
+        mirror_md = mirror_root / slug / "SKILL.md"
+        assert mirror_md.is_file(), f"Missing mirrored SKILL.md: {mirror_md}"
+        fm, _, errs = validate_repo.parse_yaml_frontmatter(mirror_md, mirror_md.read_text(encoding="utf-8").splitlines())
+        assert not errs
+        assert round(float(fm["surprise_score"]), 1) == round(float(score), 1)
+        assert int(fm["surprise_tier"]) == int(tier)
 
 
 def test_surprise_frontmatter_and_registry_mismatch_errors_are_actionable(tmp_path: pathlib.Path) -> None:

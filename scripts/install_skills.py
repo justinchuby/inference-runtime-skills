@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Cross-platform installer & discovery helper for `inference-runtime-skills`.
 
-Installs flattened skill directories (`skills/router`, `skills/common/*`, `skills/platforms/*/*`)
-into project-scoped (`.github/skills`, `.claude/skills`, `.agents/skills`) or user-global
-(`~/.copilot/skills`, `~/.claude/skills`, `~/.codex/skills`) agent skill directories.
+This repository checks in `.agents/skills` as its single flat discovery mirror.
+For external target repositories or user-global setups, this script installs flattened
+skill directories (`skills/router`, `skills/common/*`, `skills/platforms/*/*`) into
+project-scoped (`.agents/skills`, `.github/skills`, `.claude/skills`) or user-global
+(`~/.codex/skills`, `~/.copilot/skills`, `~/.claude/skills`) agent skill directories.
 """
 
 from __future__ import annotations
@@ -113,14 +115,25 @@ def install_one_skill(
 
 
 def resolve_destinations(
-    agent: str, target_repo: pathlib.Path | None, install_global: bool, home_dir: pathlib.Path | None = None
+    agent: str,
+    target_repo: pathlib.Path | None,
+    install_global: bool,
+    home_dir: pathlib.Path | None = None,
+    repo_root: pathlib.Path | None = None,
 ) -> list[pathlib.Path]:
     agents = ("copilot", "claude", "codex") if agent == "all" else (agent,)
     base_home = (home_dir or pathlib.Path.home()).resolve()
     destinations: list[pathlib.Path] = []
     if target_repo is not None:
-        for a in agents:
-            destinations.append((target_repo.resolve() / PROJECT_AGENT_DIRS[a]).resolve())
+        resolved_target = target_repo.resolve()
+        # Within inference-runtime-skills itself, keep .agents/skills as the sole flat mirror by default.
+        project_agents = (
+            ("codex",)
+            if (repo_root is not None and resolved_target == repo_root.resolve() and agent == "all")
+            else agents
+        )
+        for a in project_agents:
+            destinations.append((resolved_target / PROJECT_AGENT_DIRS[a]).resolve())
     if install_global:
         for a in agents:
             destinations.append((base_home / GLOBAL_AGENT_DIRS[a]).resolve())
@@ -138,9 +151,12 @@ def run_self_test() -> int:
         found = discover_skill_dirs(fake_repo)
         assert len(found) == 1 and found[0].name == "demo-opt"
 
+        self_dests = resolve_destinations("all", fake_repo, install_global=False, repo_root=fake_repo)
+        assert self_dests == [(fake_repo / ".agents" / "skills").resolve()]
+
         target_project = root / "my-engine"
         target_project.mkdir()
-        dests = resolve_destinations("all", target_project, install_global=False)
+        dests = resolve_destinations("all", target_project, install_global=False, repo_root=fake_repo)
         assert len(dests) == 3
 
         for dest_root in dests:
@@ -268,7 +284,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 2
         skill_dirs = [sd for sd in skill_dirs if sd.name in requested]
 
-    destinations = resolve_destinations(args.agent, args.target_repo, args.install_global)
+    destinations = resolve_destinations(args.agent, args.target_repo, args.install_global, repo_root=repo_root)
     installed_count = 0
     try:
         for dest_root in destinations:

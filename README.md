@@ -97,7 +97,7 @@ Deep commit-history and tip-of-`main` forensics live in [`docs/forensics/`](docs
 
 ## Installing Skills for Coding Agents
 
-Skills follow the open `SKILL.md` directory convention (`<skill-name>/SKILL.md` + `references/` + `scripts/`), indexed in [`.agents/skills/README.md`](.agents/skills/README.md). Use the cross-platform stdlib installer [`scripts/install_skills.py`](scripts/install_skills.py) to install either the full suite or selected skills into **GitHub Copilot**, **Claude Code**, and **OpenAI Codex** across Linux, macOS, and Windows:
+Skills follow the open `SKILL.md` directory convention (`<skill-name>/SKILL.md` + `references/` + `scripts/`), mirrored once in this repository under [`.agents/skills/`](.agents/skills/README.md). Use the cross-platform stdlib installer [`scripts/install_skills.py`](scripts/install_skills.py) to install either the full suite or selected skills into external target repositories or global agent folders (**GitHub Copilot**, **Claude Code**, and **OpenAI Codex**) across Linux, macOS, and Windows:
 
 ```bash
 git clone https://github.com/justinchuby/inference-runtime-skills.git
@@ -107,7 +107,7 @@ cd inference-runtime-skills
 python scripts/install_skills.py --list
 python scripts/route.py --vendor nvidia --driver cuda --arch sm120 --model-features moe,spec --symptom bw
 
-# Option A: Install into a target runtime repository (.github/skills, .claude/skills, .agents/skills)
+# Option A: Install into an external target runtime repository (.github/skills, .claude/skills, .agents/skills)
 python scripts/install_skills.py --target-repo /path/to/your-runtime --agent all
 
 # Option B: Install globally (~/.copilot/skills, ~/.claude/skills, ~/.codex/skills)

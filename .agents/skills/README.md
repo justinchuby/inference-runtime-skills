@@ -44,7 +44,7 @@ Every skill carries `surprise_score` (`0.0–10.0`) and `surprise_tier` (`1–4`
 
 ## Flat Installation into Target Repositories or Global Agent Folders
 
-Use [`scripts/install_skills.py`](../../scripts/install_skills.py) (stdlib Python, Linux/macOS/Windows) to expose every skill as a flat `<skill-name>/SKILL.md` entrypoint under `.github/skills`, `.claude/skills`, and `.agents/skills` (or `~/.copilot/skills`, `~/.claude/skills`, `~/.codex/skills`):
+Within this repository, `.agents/skills/` is the single checked-in flat mirror. Use [`scripts/install_skills.py`](../../scripts/install_skills.py) (stdlib Python, Linux/macOS/Windows) to install skills into external target repositories (`.github/skills`, `.claude/skills`, `.agents/skills`) or global agent directories (`~/.copilot/skills`, `~/.claude/skills`, `~/.codex/skills`):
 
 ```bash
 # List all skills in the suite
