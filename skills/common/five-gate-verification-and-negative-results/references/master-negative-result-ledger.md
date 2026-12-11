@@ -1,6 +1,6 @@
 # Master Cross-Runtime Negative-Result & Reverted-Trap Ledger
 
-Every entry below looked theoretically sound, often won isolated microbenchmarks, and **failed or was reverted** in one or more of the 14 analyzed production runtimes (`docs/forensics/`). Check Section 1 **first** before proposing an optimization, and enforce the canonical falsifiable verification gates (`G1–G12`) in Section 2 before landing changes.
+Every entry below looked theoretically sound, often won isolated microbenchmarks, and **failed or was reverted** in one or more of the 14 analyzed production runtimes (`docs/forensics/`). Check Section 1 **first** before proposing an optimization, and enforce the canonical falsifiable verification gates (`G1–G13`) in Section 2 before landing changes.
 
 ## 1. Production Negative-Result & Reverted-Trap Catalog
 
@@ -19,8 +19,9 @@ Every entry below looked theoretically sound, often won isolated microbenchmarks
 | 11 | **Call `madvise(MADV_DONTNEED)` on `MAP_PRIVATE` patched FlatBuffers** | Discards dirty COW pages, **silently reverting shapes to prime magic numbers (`4099`)** | `LiteRT-LM df33afed` | Only `MADV_DONTNEED` read-only weight regions, never COW-patched metadata |
 | 12 | **Split columns across Apple GPU + ANE during decode, or run `aarch64 nvcc` with ASLR** | IOSurface sync + ANE FP16 drift loses to pure Metal GPU; `ptxas` ASLR causes `8–18%` spill lottery | `TensorFold qwen35-ane-share, fad7e142` | Keep decode on Metal GPU; invoke `aarch64 nvcc` under `setarch -R` |
 | 13 | **Force Intel `AMX` at `M <= 4` without `TILERELEASE`, or pin EPYC decode to 1 CCD** | `AMX` 16-row `1,024 B` tile fill wastes `75–94%` MACs + `10 KB` dirty XSAVE traps; 1 CCD caps at `32 B/clk` GMI (`< 25%` of 12-ch DDR5) | `llama.cpp amx/mmq`, `SGLang kt-kernel` | Gate `AMX` at $M > M^*_{\text{AMX}}$, emit `TILERELEASE`, and span $\ge \lceil \text{BW}_{\text{DDR}} / \text{BW}_{\text{GMI}} \rceil$ CCDs |
+| 14 | **Sort Metal MoE tokens in `[64, 4E)`, offload cold UMA experts to CPU, or use unfused quantized-KV SDPA** | `[64, 4E)` sort runs `argsort` while `gather_qmm_rhs` stays unsorted (`R // E < 4`); UMA CPU shares 1 bus (`0.99×`); 3-launch SDPA materializes `[B,H,L,D]` + NAX 10-bit TF32 biases `P*V` | `mlx-lm` `#1000`, `Strata` M4 Pro, `mlx` `#3601`, `uzu` `f5b7aa4` | Couple `do_sort = use_grouped_qmm`, stream via `F_NOCACHE` `pread` (`5.07–7.43×`), fuse `RHT-INT8` + `log2(v_scale)` `UINT8` `PV` (`G13`) |
 
-## 2. Canonical Falsifiable Verification Gates (`G1–G12`)
+## 2. Canonical Falsifiable Verification Gates (`G1–G13`)
 
 | Gate | Metric | Pass Threshold | Failure Signature Caught |
 | :--- | :--- | :--- | :--- |
@@ -36,4 +37,6 @@ Every entry below looked theoretically sound, often won isolated microbenchmarks
 | **`G10` Agentic Tool-Loop Goodput** | 64-workflow multi-turn DAG trace (`1–30 s` tool waits, 4-way fan-out, `10%` cold prefixes, `12` Zipf LoRAs, `32` JSON schemas) at `92%` HBM | `0` thrash collapse ($\rho_{\text{eff}} < 0.95$); cold-prefix & minority-LoRA `p99 TTFT <= 2.5×` median; decode `p99 TPOT <= 1.05×` SLO; grammar RSS `<= 1.1×` cap | `14×` tool-wait recompute thrash, greedy LPM `7×` starvation, `max_loras` head-of-line blocking, grammar cache leaks |
 | **`G11` Multi-Model Sleep/Wake & Bridge** | `20` cycles of VMM `sleep(L1/L2) -> wake + reload + graph + TP + drafter`; plus `>= 32K` Scout$\to$Reasoner `Cache Bridge` | Sleeping HBM residual `<= 64 MiB`; `0` NCCL/HIP/drafter errors; bridged top-20 `KL p99 <= 0.02`, RULER within `1 pt`, `0` unhealed 2-hop bridges | Graph scratch leaks (`#59909`), NCCL unmap crashes (`#54108`), stale FP8 scales (`#61240`), drafter NaNs (`#62405`), multi-hop bridge drift |
 | **`G12` x86-64 ISA, CCD/P-Core & Hybrid MoE** | `ARCH_GET_XCOMP_PERM` + `perf xsave`, `VPMADDUBSW` `(-128, 127)` adversarial test, CCD/P-core barrier `p99`, and hybrid `BS={1,8,32}` MoE makespan | `0` SIGILL / dirty-AMX XSAVE traps; `0` signed-wrap/sat diffs; `0` E-cores or GPU-submit threads in barrier (`p99 < 5 µs`); hybrid `tok/s >= 1.15× max(CPU, PCIe-stream)` | `AMX` SIGILL/`10 KB` XSAVE storms, `VPMADDUBSW` `-128` wrap (`llama.cpp 368a80a6f`), single-CCD `32 B/clk` cap, E-core stragglers, uncalibrated `n-cpu-moe` |
+| **`G13` Apple Silicon UMA, NAX TF32 & MoE `[64, 4E)`** | `<=32` first-fit `MTLResidencySet`s + post-60s idle TTFT, `F_NOCACHE` `pread` (`QD>=8`) vs `mmap`/CPU-offload, `[64, 4E)` MoE sort parity, and 32K NAX quantized-KV `KL p99` | Post-idle TTFT `<= 1.3×` warm; `0` UMA CPU MoE offload & `0` `[64, 4E)` wasted sorts; `>= 64B` `BypassL1L2` sectors; `RHT-INT8` + `log2(v_scale)` `UINT8` `PV` `KL p99 <= 5e-3` | Monolithic residency `56×` cliff, `MLX` default-off idle unwire (`15×` TTFT spike), `0.99×` UMA CPU MoE offload, `[64, 4E)` MoE sort dead zone, NAX 10-bit TF32 `P*V` bias & 3-launch SDPA |
+
 

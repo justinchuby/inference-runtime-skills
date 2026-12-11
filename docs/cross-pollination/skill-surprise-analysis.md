@@ -8,7 +8,7 @@
 
 ## Scope, calibration, and evidence
 
-Audits all 27 tracked `SKILL.md` files on `main`: `1` Router, `14` Common, and `12` Platform across `7` hardware tracks (`cuda-nvidia`, `apple-silicon-metal`, `amd-rocm-hip`, `vulkan-intel-xpu-webgpu`, `mobile-npu-arm-cpu`, `host-os-storage-io`, and `x86-cpu`), alongside the [Wave 3 14-runtime synthesis](wave3-14-runtime-synthesis.md), [Wave 4 multi-agent & multi-model synthesis](multi-agent-and-multi-model-serving.md), and [Wave 5 x86-64 CPU, MoE & multimodal synthesis](x86-cpu-moe-and-multimodal-synthesis.md).
+Audits all 27 tracked `SKILL.md` files on `main`: `1` Router, `14` Common, and `12` Platform across `7` hardware tracks (`cuda-nvidia`, `apple-silicon-metal`, `amd-rocm-hip`, `vulkan-intel-xpu-webgpu`, `mobile-npu-arm-cpu`, `host-os-storage-io`, and `x86-cpu`), alongside the [Wave 3 14-runtime synthesis](wave3-14-runtime-synthesis.md), [Wave 4 multi-agent & multi-model synthesis](multi-agent-and-multi-model-serving.md), [Wave 5 x86-64 CPU, MoE & multimodal synthesis](x86-cpu-moe-and-multimodal-synthesis.md), and [Wave 6 Apple Silicon / Metal / MLX synthesis](mlx-metal-moe-and-multimodal-synthesis.md).
 
 The 14 engine/family labels are TensorRT-Edge-LLM, TensorFold, llama.cpp, mlx-lm, MLX, LiteRT-LM, SGLang, vLLM, FlashInfer, ExecuTorch, uzu, Basalt, Strata/RustingStrata (one family), and Magnitude. This is an audit of the skill corpus, not fourteen independent reproductions.
 
@@ -95,13 +95,13 @@ At **1.0**, `router` is an index and bottleneck triage workflow; its best surpri
 
 - **[Expected Baseline]** Dispatch by generation, dtype and M; route GEMV, narrow streaming MMA, larger Split-K GEMM and narrow-expert tiles separately.
 - **[Expected Baseline]** Share KV across GQA heads, partition FlashDecode when underfilled, and audit spill/resource limits before launch.
-- **[Surprising / Counterintuitive]** Direct AIR exposes integer NAX modes omitted by public MSL; cache-bypass loads need sufficient sector coalescing, with further chip-specific issue/yield behavior.
-- **[Surprising / Counterintuitive]** A 512-byte threadgroup FP8 lookup replaces painfully slow bitwise emulation in the cited PP benchmark, despite ALU-unpack advice on other GPUs.
+- **[Surprising / Counterintuitive]** Direct AIR exposes integer NAX modes omitted by public MSL (plus MLX `#4831` public MPP INT8 `qmm_int_nax` at `M>=32`); `Apple9+` `BypassL1L2=3` loads require `>=64 B` sector coalescing and `>=320 KiB` in-flight.
+- **[Surprising / Counterintuitive]** A 512-byte threadgroup FP8 lookup (`8fe6fb6`, `+30.8%` M2 Ultra / `+5.2%` M5 Max) accelerates native Metal FP8 prefill after `#33533` removed the `75.6×` CPU fallback cliff (`290 -> 2` splits).
 - **[Surprising / Counterintuitive]** More unroll on newer dynamic-cache chips can crash older fixed-register launch shapes; multi-simdgroup scratch alias needs full-threadgroup barriers on both transitions.
-- **[Surprising / Counterintuitive]** A finite inverse and reordered recurrence lower GDN register pressure; the structure makes a different MMA path viable.
+- **[Surprising / Counterintuitive]** A finite inverse and reordered recurrence lower GDN register pressure; coupling MoE sort strictly to grouped GEMM eliminates the `[64, 4E)` dead zone.
 - **[Surprising / Counterintuitive]** GPU+ANE decode splitting loses to GPU-only when synchronization and numeric drift dominate; isolated encoder delegation is a different regime.
 
-**Flagship evidence:** uzu forensics documents AIR mangling and cache hints; local llama.cpp a0292428f (PR #33533) confirms native Metal FP8 work and mlx 7666ea571 confirms faster gated-delta kernels. The 64-byte/75x measurements are corpus-reported.
+**Flagship evidence:** uzu forensics documents AIR mangling and `>=64 B` `BypassL1L2=3` rules; llama.cpp `#33533` (`75.6×` CPU fallback elimination) + `8fe6fb6` (`+30.8%` M2 Ultra isolated 512 B LUT) and mlx `#4831`/`#5074` confirm Metal FP8, MPP INT8 NAX, and GDN kernels.
 
 ### cuda-graphs-pdl-and-virtual-kv
 

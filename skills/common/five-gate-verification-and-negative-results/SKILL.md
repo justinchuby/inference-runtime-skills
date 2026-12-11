@@ -17,7 +17,7 @@ Load this skill **before** attempting risky low-level optimizations (to avoid kn
 - Checking numerical parity when quantized/recurrent errors compound across 30–100 layers or cancel out in cosine similarity alone.
 - Auditing whether a warm microbenchmark speedup actually survives cold-DRAM multi-layer, multi-stream serving.
 
-Deep-dive ledger: [`references/master-negative-result-ledger.md`](references/master-negative-result-ledger.md), [`docs/forensics/tensorfold.md`](../../../docs/forensics/tensorfold.md), and [`docs/cross-pollination/multi-agent-and-multi-model-serving.md`](../../../docs/cross-pollination/multi-agent-and-multi-model-serving.md).
+Deep-dive ledger: [`references/master-negative-result-ledger.md`](references/master-negative-result-ledger.md), [`docs/forensics/tensorfold.md`](../../../docs/forensics/tensorfold.md), [`docs/cross-pollination/multi-agent-and-multi-model-serving.md`](../../../docs/cross-pollination/multi-agent-and-multi-model-serving.md), and [`docs/cross-pollination/mlx-metal-moe-and-multimodal-synthesis.md`](../../../docs/cross-pollination/mlx-metal-moe-and-multimodal-synthesis.md).
 
 ## Quantitative Crossovers & Equations
 
@@ -51,9 +51,9 @@ Execute all **5 Gates** in strict order — **stop immediately if any gate fails
    - Also check the **5-invariant determinism contract** (`TensorFold`): `run 1 == run 2`, `solo == concurrent`, `fresh == resumed prefix`, `TP=1 == TP=k` (when symmetric wire rounding applies), and `drafted == undrafted` (`T=0`).
 4. **Gate 4 — Cold/Warm Multi-Stream ABBA End-to-End Serving**:
    - Run interleaved `ABBA` full-model serving across `BS=1` and `BS=8..32` at both short (`4K`) and long (`32K–128K`) contexts. If speculative decoding is active, verify adaptive depth controllers did not shift into a slower operating point (`TensorFold #3305`).
-5. **Gate 5 — Reproducible Receipt, Extended Serving Gates (`G9–G12`) & Negative-Result Recording**:
+5. **Gate 5 — Reproducible Receipt, Extended Serving Gates (`G9–G13`) & Negative-Result Recording**:
    - Record commit SHA, exact hardware SKU (`SM120` vs `SM100`, `M2` vs `M5`, `gfx1151` vs `gfx1201`, `SPR` vs `Zen 5`), compiler version, Gate 1–4 metrics, and log failed/reverted hypotheses.
-   - When touching prefix/KV caches, agent schedulers, Multi-LoRA, VMM sleep/wake, or x86-64/hybrid MoE dispatch, also enforce canonical **Gates `G9` (Multi-Tenant & Adapter/Epoch Key Isolation)**, **`G10` (Agentic Tool-Loop Goodput & Fairness)**, **`G11` (20-Cycle Sleep/Wake & Single-Hop Cache Bridge Integrity)**, and **`G12` (x86-64 ISA Dispatch, CCD/P-Core Barrier & Hybrid MoE Makespan Gate)** in [`references/master-negative-result-ledger.md`](references/master-negative-result-ledger.md), [`docs/cross-pollination/multi-agent-and-multi-model-serving.md`](../../../docs/cross-pollination/multi-agent-and-multi-model-serving.md), and [`docs/cross-pollination/x86-cpu-moe-and-multimodal-synthesis.md`](../../../docs/cross-pollination/x86-cpu-moe-and-multimodal-synthesis.md).
+   - When touching prefix/KV caches, agent schedulers, Multi-LoRA, VMM sleep/wake, x86-64/hybrid MoE dispatch, or Apple Silicon Metal/UMA kernels, also enforce canonical **Gates `G9` (Multi-Tenant & Adapter/Epoch Key Isolation)**, **`G10` (Agentic Tool-Loop Goodput & Fairness)**, **`G11` (20-Cycle Sleep/Wake & Single-Hop Cache Bridge Integrity)**, **`G12` (x86-64 ISA Dispatch, CCD/P-Core Barrier & Hybrid MoE Makespan Gate)**, and **`G13` (Apple Silicon UMA Residency, NAX TF32 Bias & MoE `[64, 4E)` Regime Gate)** in [`references/master-negative-result-ledger.md`](references/master-negative-result-ledger.md), [`docs/cross-pollination/multi-agent-and-multi-model-serving.md`](../../../docs/cross-pollination/multi-agent-and-multi-model-serving.md), [`docs/cross-pollination/x86-cpu-moe-and-multimodal-synthesis.md`](../../../docs/cross-pollination/x86-cpu-moe-and-multimodal-synthesis.md), and [`docs/cross-pollination/mlx-metal-moe-and-multimodal-synthesis.md`](../../../docs/cross-pollination/mlx-metal-moe-and-multimodal-synthesis.md).
 
 ### Reference 5-Gate Execution Checklist
 

@@ -5,7 +5,7 @@
 Companion artifacts:
 - Forensics & 41-Mechanism Ranking: [`../forensics/mlx-and-metal-fastpath-and-effectiveness.md`](../forensics/mlx-and-metal-fastpath-and-effectiveness.md)
 - Visual Decision Router: [`../diagrams/apple-silicon-mlx-metal-router.mmd`](../diagrams/apple-silicon-mlx-metal-router.mmd)
-- Platform Skills: [`metal-simdgroup-nax-and-quant-kernels`](../../skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/SKILL.md) · [`unified-memory-residency-and-command-encoders`](../../skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md) · [`tiered-nvme-uma-and-os-vm-streaming`](../../skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md)
+- Platform Skills & Advisor: [`metal-simdgroup-nax-and-quant-kernels`](../../skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/SKILL.md) ([`apple_metal_mlx_and_uma_advisor.py`](../../skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/scripts/apple_metal_mlx_and_uma_advisor.py)) · [`unified-memory-residency-and-command-encoders`](../../skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md) · [`tiered-nvme-uma-and-os-vm-streaming`](../../skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md)
 
 ---
 

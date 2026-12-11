@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Programmatic 27-skill router over (vendor, driver, uma, arch, model_features, os, symptom).
 
-Implements Opus D13 + Wave-4/5 B16..B32: maps structured hardware, driver, OS, UMA, model traits,
+Implements Opus D13 + Wave-4..6 B16..B59: maps structured hardware, driver, OS, UMA, model traits,
 and profiling symptoms directly to the minimal ordered set of `skills/common/*` and
-`skills/platforms/*` skills plus Chimera composite blueprints (`D1..D8`).
+`skills/platforms/*` skills plus Chimera composite blueprints (`D1..D9`).
 """
 
 from __future__ import annotations
@@ -262,7 +262,12 @@ def route_skills(
     elif v == "apple" or d == "metal" or o in ("macos", "darwin", "ios"):
         _add(platform_skills, "skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/SKILL.md")
         _add(platform_skills, "skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md")
-        guardrails.append("Avoid FP8 KV on M-series (-12% vs FP16/RHT-INT8); keep <=32 MTLResidencySets + 100ms renewal thread.")
+        _add(chimeras, "D9: ZeroCopy-UMA-NAX-Engine")
+        guardrails.append(
+            "Gate G13: avoid software FP8 KV (-12%) and unfused 3-launch quantized SDPA (use RHT-INT8 + log2(v_scale) UINT8 PV); "
+            "couple MoE do_sort == use_grouped_qmm (no [64, 4E) dead zone); keep <=32 first-fit MTLResidencySets + default-on keepalive "
+            "and stream cold MoE via F_NOCACHE pread (never UMA CPU offload)."
+        )
     elif v == "nvidia" or d == "cuda":
         _add(platform_skills, "skills/platforms/cuda-nvidia/blackwell-sm100-vs-sm120-kernels/SKILL.md")
         _add(platform_skills, "skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/SKILL.md")
@@ -400,6 +405,11 @@ def run_self_test() -> int:
     hybrid_moe = route_skills(vendor="nvidia", driver="cuda", uma=False, arch="sm120", model_features=["moe", "out-of-core"], os_name="linux", symptom="moe")
     assert "skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md" in hybrid_moe["platform_skills"]  # type: ignore[operator]
     assert "D8: CCD-Tiled-Hybrid-Expert-Fabric" in hybrid_moe["chimera_blueprints"]  # type: ignore[operator]
+    apple_moe = route_skills(vendor="apple", driver="metal", uma=True, arch="m5", model_features=["moe", "out-of-core"], os_name="macos", symptom="capacity")
+    assert "skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/SKILL.md" in apple_moe["platform_skills"]  # type: ignore[operator]
+    assert "skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md" in apple_moe["platform_skills"]  # type: ignore[operator]
+    assert "skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md" in apple_moe["platform_skills"]  # type: ignore[operator]
+    assert "D9: ZeroCopy-UMA-NAX-Engine" in apple_moe["chimera_blueprints"]  # type: ignore[operator]
 
     missing = set(ALL_27_SKILLS) - reached
     assert not missing, f"Unreachable skills in route.py: {sorted(missing)}"

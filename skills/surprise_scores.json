@@ -271,25 +271,25 @@
       "typical_e2e_gain": "1.3×–2.5× model prefill in compute-bound Metal regimes (estimate; generation and shape matter)",
       "typical_gain_tag": "1.3–2.5× prefill*",
       "typical_gain_basis": "Modeled / bounded by corpus",
-      "peak_regime_gain": "75× llama.cpp Metal FP8 prefill (4.5→340 tok/s) vs exceptionally slow bitwise emulation; not a modern tuned baseline",
+      "peak_regime_gain": "75.6× llama.cpp Metal FP8 prefill (4.5→340 tok/s, #33533) by eliminating CPU fallback (290→2 splits); isolated 512 B F8_E4M3 threadgroup LUT (8fe6fb6) gives +30.8% M2 Ultra / +5.2% M5 Max",
       "expected_techniques": [
         "Dispatch by generation, dtype and M; route GEMV, narrow streaming MMA, larger Split-K GEMM and narrow-expert tiles separately.",
         "Share KV across GQA heads, partition FlashDecode when underfilled, and audit spill/resource limits before launch."
       ],
       "surprising_techniques": [
-        "Direct AIR exposes integer NAX modes omitted by public MSL; cache-bypass loads need sufficient sector coalescing, with further chip-specific issue/yield behavior.",
-        "A 512-byte threadgroup FP8 lookup replaces painfully slow bitwise emulation in the cited PP benchmark, despite ALU-unpack advice on other GPUs.",
+        "Direct AIR exposes integer NAX modes omitted by public MSL (plus MLX #4831 public MPP INT8 qmm_int_nax at M>=32); Apple9+ BypassL1L2=3 loads require >=64 B sector coalescing and >=320 KiB in-flight.",
+        "A 512-byte threadgroup FP8 lookup (8fe6fb6, +30.8% M2 Ultra / +5.2% M5 Max) accelerates native Metal FP8 prefill after #33533 removed the 75.6x CPU fallback cliff.",
         "More unroll on newer dynamic-cache chips can crash older fixed-register launch shapes; multi-simdgroup scratch alias needs full-threadgroup barriers on both transitions.",
-        "A finite inverse and reordered recurrence lower GDN register pressure; the structure makes a different MMA path viable.",
+        "A finite inverse and reordered recurrence lower GDN register pressure; couple MoE sort strictly to grouped GEMM to eliminate the [64, 4E) dead zone.",
         "GPU+ANE decode splitting loses to GPU-only when synchronization and numeric drift dominate; isolated encoder delegation is a different regime."
       ],
       "most_surprising_technique": "Direct AIR exposes integer NAX modes omitted by public MSL; cache-bypass loads need sufficient sector coalescing, with further chip-specific issue/yield behavior.",
       "flagship_callout": "Hidden AIR INT8 + 64B rule",
-      "flagship_evidence": "uzu forensics documents AIR mangling and cache hints; local llama.cpp a0292428f (PR #33533) confirms native Metal FP8 work and mlx 7666ea571 confirms faster gated-delta kernels. The 64-byte/75x measurements are corpus-reported.",
+      "flagship_evidence": "uzu forensics documents AIR mangling and >=64 B BypassL1L2=3 rules; llama.cpp #33533 (75.6x CPU fallback elimination) + 8fe6fb6 (+30.8% M2 Ultra isolated 512 B LUT) and mlx #4831/#5074 confirm Metal FP8, MPP INT8 NAX, and GDN kernels.",
       "scoring_rationale": "Multiple independent reversals, hidden execution paths and a major algorithmic register rewrite justify the top anchor; the private ABI and benchmark figures remain device/compiler specific.",
-      "effectiveness_evidence": "MLX #4787/#4046/#4853: 2.89× small-M kernel, 3.3–4.5× reported M5 prompt processing; llama.cpp #33533 FP8 fallback cliff. Matmul and attention improvements overlap their Common equivalents.",
+      "effectiveness_evidence": "MLX #4787/#4046/#4831/#4853: 2.89× small-M kernel, 1.3–1.9× M5 MPP INT8 prefill; llama.cpp #33533 (75.6× CPU-fallback elimination) + 8fe6fb6 (+30.8% M2U LUT). Matmul and attention improvements overlap their Common equivalents.",
       "source_path": "skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/SKILL.md",
-      "source_sha256": "bc020ba055faf78c2e645b1cc2b6ff61b13ca278c88adbd331a9f5d588b96426",
+      "source_sha256": "8a6f102a9756312eae7e4876d6376cf3f2d795714c6e815aa782a9500fa6b62c",
       "source_state": "tracked"
     },
     {
@@ -417,11 +417,11 @@
       ],
       "most_surprising_technique": "Breaking up one residency set rescued a 56.3x reported cliff; include only dynamic buffers, not already-backed mmap weights.",
       "flagship_callout": "56.3x from residency sharding",
-      "flagship_evidence": "Local mlx 09ebe730b (PR #4211) introduces residency sharding and 1b3744cfb (PR #4883) excludes user buffers. LiteRT-LM 39889f6f confirms nonblocking sampled-token wait; the XNU causation and numeric cliffs are reported by the corpus.",
+      "flagship_evidence": "Local mlx 09ebe730b (PR #4211) introduces <=32-shard residency and 1b3744cfb (PR #4883) excludes user mmap buffers; Magnitude d21dd16 (100 ms worker), llama.cpp (5 ms + dummy blit) and TensorFold (15x post-idle TTFT) keep idle wiring default-on unlike MLX resident.cpp:52; vLLM Metal 7c93bc0 adds 3.02x varlen batching and LiteRT-LM 39889f6f confirms WFE wait.",
       "scoring_rationale": "An extreme, source-corroborated reversal plus OS/driver detail, rather than a fundamentally novel encoder algorithm.",
       "effectiveness_evidence": "MLX #4211/#4883: the near-total wall share applies to the actual page storm, not most models. Encoder/host-wait gains can overlap other launch optimizations.",
       "source_path": "skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md",
-      "source_sha256": "304fc406d85fcdefee859268f286b6707edec730e02cff5fe748d2bdd08cf3b9",
+      "source_sha256": "e57fef41107f00efa36649f8b29c4acd25f5cb70765a4005dc8fc2d256c98be1",
       "source_state": "tracked"
     },
     {
@@ -598,9 +598,9 @@
       "flagship_callout": "Live VRAM budget beats startup",
       "flagship_evidence": "Corpus Magnitude 1e5c83d5 and Basalt #2115/WorkingSetLedger tie the WDDM and pinning cases to code references; TensorFold #3667 anchors direct I/O. Thresholds like two-thirds of free RAM are empirical.",
       "scoring_rationale": "Several opaque OS policy shifts cause large cliffs; the bus equation and rolling-buffer mechanisms are relatively standard.",
-      "effectiveness_evidence": "TensorFold #3667/llama.cpp #33698: 7.4× reads is I/O-only; Windows startup report d3095e5 conflates priority/privilege. The shared 59.4× warm-hit observation is tagged under radix caching, not additive.",
+      "effectiveness_evidence": "llama.cpp #34226 (4f70dda5) 5.07–7.43× macOS F_NOCACHE pread MoE spill and Strata 2.37× pread; TensorFold #3667/llama.cpp #33698 7.4× Linux io_uring reads; Windows Basalt d3095e5 startup recovery.",
       "source_path": "skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md",
-      "source_sha256": "d11697e8141e9715b82e192f7c3586733c8b3138c094134fc1cc87729bb16e0a",
+      "source_sha256": "2e89c4541256fe61ebfd5cc9cd3245ee24505726b81c42462dc41484fbbec503",
       "source_state": "tracked"
     },
     {
@@ -823,7 +823,7 @@
       "scoring_rationale": "Good silicon reversal and integer quantization detail; typically a performance cliff rather than silent system failure.",
       "effectiveness_evidence": "llama.cpp #26169 and ExecuTorch #19866. 4.8× top-K is sampler-only; x86 delegate ladders are different.",
       "source_path": "skills/platforms/mobile-npu-arm-cpu/arm-kleidiai-sme-sve-and-big-little-scheduling/SKILL.md",
-      "source_sha256": "6626d447e4f4e40ac462ddf85dd0f34bde68f2e41ea01d41d4a74b7f6f57039c",
+      "source_sha256": "a46ece1e08cc5050a511dd905bd06da7e3e2bf18c2d0cffe80f7abf6ff5870ab",
       "source_state": "tracked"
     },
     {
@@ -1349,7 +1349,7 @@
       "typical_e2e_gain": "1.2×–2.6× model decode when moving from a poor precision/shape fit (estimate across targets; kernel retile alone can be single-digit)",
       "typical_gain_tag": "1.2–2.6× decode*",
       "typical_gain_basis": "Estimate with reported anchors",
-      "peak_regime_gain": "4.3× ExecuTorch prefill and 2.6× decode on Snapdragon 8 Gen 3; 75× Metal FP8 is a slow-fallback recovery shared with the Metal skill",
+      "peak_regime_gain": "4.3× ExecuTorch prefill and 2.6× decode on Snapdragon 8 Gen 3; 75.6× llama.cpp #33533 Metal FP8 eliminated CPU fallback (290→2 splits; isolated 512 B LUT 8fe6fb6 is +30.8% M2U)",
       "expected_techniques": [
         "Use bandwidth-floor GEMV for one row, narrow MMA for few rows, deterministic Split-K when the grid underfills, and large async MMA for compute-heavy prefill.",
         "Calibrate by chip and dtype with cold layers; split aligned payload and scale planes, palette repeated metadata, and keep measured outlier projections at higher precision.",
@@ -1411,7 +1411,7 @@
       "scoring_rationale": "Good experimental hygiene is foundational; use of final assembly and task-tail gates is consequential but largely imported from other skills.",
       "effectiveness_evidence": "TensorFold #3652/#1741/#3305, FlashInfer #2716/#2780, llama.cpp #32365/#31913. Keep enabled even though direct effectiveness is low.",
       "source_path": "skills/common/five-gate-verification-and-negative-results/SKILL.md",
-      "source_sha256": "dce68a9d720941a7a587928a43722ae368befd82d00247f56d047b88dff42dc3",
+      "source_sha256": "96b5428069f62e7e7a1674a671a597339a5c7760117732f737d1877679750c1c",
       "source_state": "tracked"
     },
     {
@@ -1454,7 +1454,7 @@
       "scoring_rationale": "The router organizes already-earned discoveries; dispatch alone creates no new algorithm, ISA fact, or correctness invariant.",
       "effectiveness_evidence": "Router Cross-Engine Evidence and master blueprint; explicit zero credit for selected downstream skills' improvements.",
       "source_path": "skills/router/SKILL.md",
-      "source_sha256": "106f1238ffb5780029addd85a91f533bd0f2a6c2f48e17bdc2bdfc244efed72e",
+      "source_sha256": "965caa9a6e7032d32577364a1d5d6fc88ddc7e4b0cb4874f25992729c2e0e818",
       "source_state": "tracked"
     }
   ]

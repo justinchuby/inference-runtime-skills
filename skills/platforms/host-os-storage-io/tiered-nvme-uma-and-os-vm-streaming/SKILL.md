@@ -22,19 +22,19 @@ Deep-dive reference: [`references/os-io-vmm-and-residency-matrix.md`](references
 
 ## Quantitative Crossovers & Equations
 
-1. **Geometric NVMe Chunk Ramp for Pipelined Cold Start (`uzu 256 KiB × 11/5`)**:
-   Fixed small chunks (`64 KiB`) starve NVMe queue depth; fixed huge chunks (`64 MiB`) delay layer-0 compute start. Schedule read $i$ with geometric growth:
-   $$c_0 = 256\text{ KiB}, \qquad c_{i+1} = \min\!\left(C_{\max},\ \left\lfloor \frac{11}{5} \, c_i \right\rfloor_{\text{4K}}\right), \quad C_{\max} \in [8\text{ MiB},\ 32\text{ MiB}]$$
-   Layer 0 begins compute in `< 0.5 ms` while NVMe reaches peak `7+ GB/s` sequential bandwidth by read `4`.
+1. **Geometric Cold-Start Byte Ramp & `uzu` N-Gram Token-Chunk Ramp (`uzu stream.rs:207–246`)**:
+   Fixed small reads (`16–64 KiB`) starve NVMe queue depth; fixed huge chunks (`64 MiB`) stall layer-0 / token-0 overlap. Grow transfer granularity geometrically by `11/5` (`2.2×`):
+   $$c_0 = 256\text{ KiB}, \quad c_{i+1} = \min\!\left(C_{\max},\ \left\lfloor \frac{11}{5} \, c_i \right\rfloor_{\text{4K}}\right); \qquad \text{N-gram SSD lookup}: n_0 = 256\text{ tok},\ n_{i+1} = \left\lfloor \frac{11}{5} \, n_i \right\rfloor$$
+   Cold-start byte ramps saturate `7+ GB/s` sequential NVMe by read `4`, while `uzu`'s `256, 563, 1239...` **token-chunk** ramp overlaps `55 µs/tok` QD64 SSD lookup (`F_NOCACHE=1, F_RDAHEAD=0`) behind `125 µs/tok` GPU prefill.
 
-2. **Shared-DRAM Bus Contention Law on UMA / APUs (`Opus B12`)**:
-   On unified memory, GPU kernels, CPU SIMD miss-experts, and NVMe DMA share **one physical bus** $\text{BW}_{\text{shared}}$ (and buffered OS reads traverse DRAM `3×` vs `1×` DMA write + `1×` compute read for Direct I/O):
-   $$T_{\text{step}}^{\text{UMA}} \ge \frac{B_{\text{GPU}} + B_{\text{KV}} + B_{\text{CPU\_miss}} + 2 \cdot B_{\text{NVMe\_direct}}}{\text{BW}_{\text{shared}}}$$
-   Offloading experts to CPU on UMA **only wins when GPU compute/dispatch (not memory bandwidth!) is the bottleneck** or when it overlaps pure NVMe latency—never sum `BW_CPU + BW_GPU > BW_shared`!
+2. **Apple/APU UMA `<= 1.0×` CPU-Miss Law (`Opus B12, B58` — Verified `0.99×` on M4 Pro)**:
+   On unified memory, GPU kernels, CPU SIMD miss-experts, and NVMe DMA share **one physical fabric** $\text{BW}_{\text{shared}}$ (with $\text{BW}_{\text{CPU}} \le \text{BW}_{\text{shared}}$):
+   $$T_{\text{UMA}}(f_{\text{CPU}}) = \max\!\left(\frac{B_{\text{step}}}{\text{BW}_{\text{shared}}},\ \frac{f_{\text{CPU}} B_{\text{step}}}{\text{BW}_{\text{CPU}}},\ \frac{(1 - f_{\text{CPU}}) B_{\text{step}}}{\text{BW}_{\text{shared}}}\right) + t_{\text{sync}} \ge \frac{B_{\text{step}}}{\text{BW}_{\text{shared}}} \implies \text{Speedup} \le 1.0\times$$
+   Moving memory-bound MoE decode experts onto UMA CPU cores **never beats `1.0×`** (`0.99×` measured on M4 Pro, vs `+90 GB/s` additive DDR5 on discrete PCIe x86)! Offload to CPU on UMA **only** when compute-bound or overlapping pure SSD latency.
 
-3. **OS Page-Cache Drop Crossover (`RustingStrata Pages::Drop` × `llama.cpp #33698`)**:
-   $$\text{Enable Direct / Uncached I/O } (\texttt{O\_DIRECT},\ \texttt{F\_NOCACHE},\ \texttt{FILE\_FLAG\_NO\_BUFFERING}) \iff B_{\text{model}} > \frac{2}{3} \, M_{\text{free\_ram}}$$
-   Above $\frac{2}{3} M_{\text{free\_ram}}$, OS page cache cannot hold a full pass without evicting its own prefix (`0%` hit rate + `kswapd` CPU thrash).
+3. **OS Page-Cache Bypass & macOS `F_NOCACHE` `pread` vs `mmap` Faults (`llama.cpp #34226`, `Strata`)**:
+   $$\text{Enable Uncached Direct Pool } (\texttt{O\_DIRECT},\ \texttt{F\_NOCACHE} + \texttt{F\_RDAHEAD=0},\ \texttt{FILE\_FLAG\_NO\_BUFFERING}) \iff B_{\text{model}} > \frac{2}{3} \, M_{\text{free\_ram}}$$
+   On macOS, `mmap` cold faults serialize at `QD=1` (`16 KiB` pages $\approx 0.25\text{ GB/s}$), and `MTLIOCommandQueue` is **`2–5×` slower** on small random expert reads (`uzu`); an 8-thread `pread` pool (`~1 MiB` chunks, `F_NOCACHE=1`) hits `~5.1 GB/s` (**`21×`** faster miss bandwidth, **`5.07×–7.43×`** decode in `llama.cpp #34226` `4f70dda5` and **`2.37×`** decode / **`3.5×`** PP in `Strata`).
 
 ## Step-by-Step Optimization Recipe
 
@@ -46,9 +46,9 @@ Deep-dive reference: [`references/os-io-vmm-and-residency-matrix.md`](references
    - Use `CreateFileW(..., FILE_FLAG_NO_BUFFERING | FILE_FLAG_OVERLAPPED)` + `IOCP` completion rings for NVMe streaming (`Basalt`, `Magnitude`).
    - Query live free VRAM via **`nvmlDeviceGetMemoryInfo_v2` / `IDXGIAdapter3::QueryVideoMemoryInfo`** before every slab expansion (`Magnitude 1e5c83d5`) and maintain a `512 MiB` `WorkingSetLedger` safety margin (`Basalt #2115`) so WDDM never demotes CUDA pages to shared PCIe RAM.
    - **Under WSL2**: Store all GGUF/safetensors/prefix caches inside the native Linux `ext4.vhdx` filesystem (never `/mnt/c` `9P`/`drvfs`!), and **disable host-RAM KV streaming under WSL2** (`Strata`) where Hyper-V dynamic memory adds multi-ms page-pin stalls.
-3. **macOS Apple Silicon (`F_NOCACHE` + 100 ms Residency Keepalive + Xattr)**:
-   - Set `fcntl(fd, F_NOCACHE, 1)` when streaming out-of-core models > `2/3` RAM so Unified Memory isn't split 50/50 with dead Unified Buffer Cache copies.
-   - Spawn a lightweight background thread calling `MTLResidencySet` commit/request every **`100 ms`** while a session is warm (`Magnitude`): XNU aggressively unwires idle GPU residency pages after `~1 s` of inter-turn user pause, causing `500–1,200 ms` re-fault spikes on the next keystroke!
+3. **macOS Apple Silicon (`F_NOCACHE` `pread` Pool + CLOCK/`FSR` Slots + Idle Keepalive + Xattr)**:
+   - When `model > wired_budget`, **ban `mmap` expert faults and `MTLIOCommandQueue` random reads**: set `fcntl(fd, F_NOCACHE, 1)` and `fcntl(fd, F_RDAHEAD, 0)` and stream `~1 MiB` expert/PLE slices via a `QD >= 8` `pread` thread pool into pre-wired `MTLStorageModeShared` CLOCK / `FSR` ring slots (`llama.cpp #34226` **`5.07–7.43×`**, `Strata` **`2.37×`**, `TensorFold #3667` **`+84.8%` M6 FSR** & `#1462` **`+38.7%` M5 Max batched SSD PLE**).
+   - Enable default-on idle residency keepalive (`Magnitude d21dd16` `100 ms` `MTLResidencySet` worker, `llama.cpp` `5 ms` tick + dummy blit, `TensorFold` **`15×` post-idle TTFT**) whenever resident Metal buffers exceed `50%` of RAM.
    - Stamp generated `.stratapc` / NPU / KV cache directories with `setxattr(..., "com.apple.metadata:com_apple_backup_excludeItem", ...)` so `backupd` (Time Machine) and Spotlight (`mds`) never steal SSD bandwidth during inference.
 4. **NVMe APST Autonomous Sleep Keepalive (`Basalt`)**:
    - Consumer PCIe Gen4/Gen5 SSDs drop into `APST PS3/PS4` deep sleep after `50–200 ms` idle, adding `15–50 ms` wake latency on the first out-of-core expert miss of a new turn. Issue one `4 KiB` direct read every `100 ms` while an interactive out-of-core session is active (stop immediately on session idle timeout).
@@ -75,11 +75,11 @@ def wddm_safe_grow_bytes(nvml_free_bytes: int, safety_hysteresis_bytes: int = 51
 
 | Runtime | Commit / PR | Mechanism | Measured Result |
 | :--- | :--- | :--- | :--- |
-| `Magnitude` & `RustingStrata` | `1e5c83d5`, macOS keepalive, `.stratapc` | WDDM `nvml` lazy budget clamp + `100 ms` Metal residency renewal + geometry-checked NVMe KV | Eliminates WDDM `10×` cliff & macOS `1 s` unwire spike; **59.4×** warm prefix TTFT |
+| `Magnitude` & `RustingStrata` | `1e5c83d5`, `d21dd16`, `.stratapc` | WDDM `nvml` lazy budget clamp + `100 ms` Metal residency worker + geometry-checked NVMe KV | Eliminates WDDM `10×` cliff & `78.9%` paused-decode drop; **59.4×** warm prefix TTFT |
 | `Basalt` | `#2115`, `nvme_keepalive` | Windows `WorkingSetLedger` (`512 MiB` hysteresis) + APST keepalive + `IOCP` | Zero `VirtualLock` `30×` stalls; sub-ms Turn-N NVMe expert wake |
-| `uzu` | `loader/geometric_ramp` | `256 KiB × (11/5)` geometric NVMe chunk ramp | Sub-ms layer-0 compute start + full sequential NVMe saturation |
-| `TensorFold` & `llama.cpp` | `#3667`, `#33698` | `8 MiB` `io_uring` `O_DIRECT` + `>1.2×`/`>0.67×` RAM bypass | **7.4×** faster NVMe reads (`7.8 GB/s`); **+84.8%** SSD PLE decode |
-| `Strata` & `RustingStrata` | `Pages::Drop`, WSL2 guard | `2/3` free-RAM page-cache drop + WSL2 RAM-KV stream disable | Prevents Linux `kswapd` OOM killer & WSL2 Hyper-V balloon thrash |
+| `uzu` | `stream.rs:207–246` | `256 * 11/5` n-gram token-chunk SSD ramp (`F_NOCACHE=1, F_RDAHEAD=0`) + cold byte ramp | Overlaps `55 µs/tok` QD64 NVMe lookup behind `125 µs/tok` GPU prefill |
+| `llama.cpp` & `TensorFold` | `#34226`, `#3667`, `#1462` | macOS `F_NOCACHE` `pread` MoE spill (`4f70dda5`) + `8 MiB` `io_uring` + `FSR`/SSD PLE | **5.07–7.43×** macOS MoE decode; **7.4×** Linux NVMe; **+84.8%** M6 FSR / **+38.7%** M5 PLE |
+| `Strata` & `RustingStrata` | `F_NOCACHE` arena, `Pages::Drop` | macOS `pread` MoE arena (`0.99×` CPU-miss proof) + `2/3` RAM drop + WSL2 guard | **2.37×** M4 Pro MoE decode (`3.5×` PP); zero `kswapd` OOM / WSL2 balloon thrash |
 
 ## Anti-Patterns & Reverted Traps
 

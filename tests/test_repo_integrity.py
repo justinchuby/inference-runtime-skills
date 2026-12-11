@@ -254,6 +254,88 @@ def test_programmatic_router_and_advisors_cover_opus_upgrades() -> None:
     )
     assert "PASS" in x86_adv_res.stdout
 
+    # 1d. Verify Wave-6 Apple Silicon / Metal / UMA routing (Chimera D9, Gate G13) and 78/78 advisor self-test + CLI
+    apple_res = subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / "scripts" / "route.py"),
+            "--vendor",
+            "apple",
+            "--driver",
+            "metal",
+            "--uma",
+            "--arch",
+            "m5",
+            "--os",
+            "macos",
+            "--model-features",
+            "moe,out-of-core,kv-quant",
+            "--symptom",
+            "capacity",
+            "--json",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    apple_payload = json.loads(apple_res.stdout)
+    assert (
+        "skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/SKILL.md"
+        in apple_payload["platform_skills"]
+    )
+    assert (
+        "skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md"
+        in apple_payload["platform_skills"]
+    )
+    assert (
+        "skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md"
+        in apple_payload["platform_skills"]
+    )
+    assert "D9: ZeroCopy-UMA-NAX-Engine" in apple_payload["chimera_blueprints"]
+
+    apple_advisor = (
+        REPO_ROOT
+        / "skills"
+        / "platforms"
+        / "apple-silicon-metal"
+        / "metal-simdgroup-nax-and-quant-kernels"
+        / "scripts"
+        / "apple_metal_mlx_and_uma_advisor.py"
+    )
+    apple_adv_self = subprocess.run(
+        [sys.executable, str(apple_advisor), "--self-test"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert "self-test: 78/78 passed" in apple_adv_self.stdout
+
+    apple_moe_cli = subprocess.run(
+        [
+            sys.executable,
+            str(apple_advisor),
+            "matmul-moe",
+            "--chip",
+            "m4max",
+            "--M",
+            "1",
+            "--experts",
+            "128",
+            "--topk",
+            "8",
+            "--batch",
+            "16",
+            "--json",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    apple_moe_payload = json.loads(apple_moe_cli.stdout)
+    assert apple_moe_payload["moe"]["in_mismatch_window"] is True
+    assert apple_moe_payload["moe"]["mlx_lm_sorts"] is True
+    assert apple_moe_payload["moe"]["mlx_core_kernel"] == "gather_qmv"
+
     # 2. Speculative advisor enforces MoE coupon-collector miss penalty U(m)
     spec_res = subprocess.run(
         [
