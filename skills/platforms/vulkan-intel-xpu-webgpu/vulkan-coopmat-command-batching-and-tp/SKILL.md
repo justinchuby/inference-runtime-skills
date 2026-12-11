@@ -18,6 +18,7 @@ A language model first processes many prompt tokens together, then usually gener
 - Use on Vulkan 1.3/1.4 when a trace shows launch gaps, slow quantized matrix multiplication, spilled attention tiles, or a memory-budget cliff.
 - Match by `(vendor, driver version, architecture, UMA, shape)`. UMA is unified memory architecture: CPU and integrated GPU share physical RAM, but a file view and driver allocation can still be separate physical copies.
 - Use the [SPIR-V and batching reference](references/vulkan-spirv-and-batching-rules.md) for exact synchronization scopes, compiler regressions, and fallbacks. SPIR-V is the portable binary instruction format consumed by the driver.
+- On Windows, [split long dispatches before capping submit time](references/windows-wddm-tdr-and-device-lost-recovery.md); budget against live residency and rebuild a lost device instead of increasing the watchdog timeout.
 
 ## Quantitative Crossovers & Equations
 

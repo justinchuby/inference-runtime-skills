@@ -23,6 +23,7 @@ When a discrete graphics processing unit (GPU) runs out of room for experts, the
 Use this for packed x86 matrix kernels, expert routing, socket placement, CPU/GPU expert splits or CPU vision.
 Log routed rows, cold weight bytes, cache residency and worker placement before tuning.
 See the [reference cookbook](references/x86-isa-numa-and-hybrid-moe-matrix.md) and run [scripts/x86_cpu_moe_and_numa_advisor.py](scripts/x86_cpu_moe_and_numa_advisor.py) (`--self-test`) for exact crossovers and topology plans.
+On [Granite Rapids with MRDIMM and SNC-3](references/x86-isa-numa-and-hybrid-moe-matrix.md#d1a-granite-rapids-mrdimm-and-amx-fp16), remeasure local expert bandwidth and AMX row knees; FP8 weight storage does not imply native AMX-FP8.
 
 ## Quantitative Crossovers & Equations
 

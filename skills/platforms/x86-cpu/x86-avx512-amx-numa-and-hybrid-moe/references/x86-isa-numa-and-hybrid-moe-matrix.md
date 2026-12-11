@@ -24,7 +24,7 @@ For one cold streamed weight sweep, `t >= max(bytes/achieved_BW, operations/sust
 | Cascade Lake | Adds AVX-512 `VPDPBUSD` | A nominal `2x` lane increase at `0.8x` clock is at most about `1.6x` compute, not `1.6x` decode. |
 | Ice Lake server | AVX-512 VNNI, VBMI and VBMI2 (second VBMI extension) | Cross-lane tables and bit-field extracts; measure its smaller frequency penalty. |
 | Sapphire/Emerald Rapids | AVX-512 VNNI, AMX-INT8 | AVX-512 BF16 and AMX-BF16; on-chip tiles with their own state. Verify exact CPU features and OS permission. |
-| Granite Rapids / newer Xeon | As above; AMX half-precision FP16 and signed vector byte-dot only on supporting variants | AMX FP8 is a separate CPUID bit; never infer from a product family or generic AMX alone. |
+| Granite Rapids (Xeon 6 P-core) | AVX-512 VNNI, AMX-INT8 | AMX-BF16 and AMX-FP16 on supported SKUs; no native AMX-FP8 on standard Granite Rapids. |
 | Alder/Raptor Lake | VEX 256-bit AVX-VNNI `VPDPBUSD` on eligible hybrid clients | No AVX-512 requirement. Performance (P) and efficiency (E) cores need different work placement. |
 | Arrow/Lunar Lake | Optional AVX-VNNI-INT8 `VPDPBSSD` computes signed-by-signed directly | Still select by CPU flags and enabled state; no generic desktop AMX fallback. |
 | Zen 4 / Genoa | AVX-512 VNNI; 512-bit instructions execute in two 256-bit halves | EVEX-256 already has 32 vector registers/masks. `ZMM/YMM` MAC rate `~1.0x`; choose ZMM for wider byte tables when useful. |
@@ -33,6 +33,32 @@ For one cold streamed weight sweep, `t >= max(bytes/achieved_BW, operations/sust
 Illustrative budget in MAC/core cycle: AVX2 pairwise `32`, AVX-VNNI YMM `64`, full-width AVX-512 byte dot `128` (`64` on Zen 4 in the advisor), AMX INT8 `1024`, AMX BF16 `512`.
 These are lane/port estimates; measure dependent and independent dot loops, vector clock, staging bytes, and memory roof separately.
 On Zen 4 RustingStrata's Q2_K switch to a 256-bit VL variant moved `27.7 -> 21.6 ms`; a native compiler build improved further. That is not a pure width experiment.
+
+### D1a: Granite Rapids MRDIMM and AMX-FP16
+
+[Intel Xeon 6 platform data](https://cdrdv2-public.intel.com/859022/intel-infographic-xeon-6-amd-comp-architecture.pdf) gives up to 8,800 MT/s with supported multiplexed-rank DIMMs (MRDIMMs).
+Twelve populated 64-bit channels imply `8,800e6 * 8 * 12 = 844.8 GB/s` raw per socket; this is neither sustained traffic nor available per NUMA node.
+Record exact SKU, DIMM population/speed, SNC mode and page placement; measure each node and the aggregate with the same worker layout as the engine.
+
+| Numeric contract | Probe and inspect |
+| --- | --- |
+| AMX-INT8 | Require `AMX_TILE`, `AMX_INT8` and OS tile permission; inspect `TDPBSSD` or the correctly signed variant, with INT32 accumulation. |
+| AMX-BF16 | Require its feature bit and tile state; inspect `TDPBF16PS` with FP32 accumulation. |
+| AMX-FP16 | Require `AMX_FP16`, compiler support and tile state; inspect `TDPFP16PS` (FP16 inputs, FP32 accumulation). |
+| FP8 weights on GNR | Decode the specific FP8 format and scales in software to BF16/FP16 (arithmetic or LUT unpack), then use the corresponding AMX instruction. Include conversion, expansion and warm/cold pack costs. |
+
+With SNC-3 enabled on an eligible socket, confirm three NUMA domains per socket in the OS topology, not a presumed node-number ordering.
+Compare page interleave across those nodes for dense, balanced multi-node readers against node-local expert shards populated by their own pinned workers.
+Interleave distributes channel demand but can make a single shard read remotely; local placement can also lose if routing skew saturates one node.
+Include replicated hot experts as a separately costed option, and check pages after first touch and under load.
+
+Let `L` and `R` be concurrently measured GPU+link and CPU cold-miss rates in experts/s.
+If the CPU is DRAM-limited, increasing `R` with MRDIMM lowers the GPU fraction `L/(L+k*R)` at fixed positive `L,k`.
+Illustration: `L=40`, `R=20 -> 30`, `k=1.2` changes the fraction from 62.5% to 52.6%; refit `k` and check step p99 before moving experts.
+The DRAM/AMX ridge for a weight-only cold scan is `M_roof = b*F_amx/(2*BW_sustained)` (`b` bytes/weight, `F_amx` ops/s); more bandwidth lowers it at fixed compute.
+The actual vector-to-AMX dispatch knee `M*_AMX` is a latency intersection including tile setup, pack/unpack, NUMA and useful row occupancy, so it need not move in the same direction.
+Sweep `M=1,2,4,8,16,32,64` and routed bins with four cold rotating panels totaling at least twice LLC; measure both FP16 conversion strategies separately.
+Retain the vector fallback if the apparent AMX win is warm-only, hurts p99 under GPU/link load, or fails the same-layout scalar oracle.
 
 ### Safe byte arithmetic and codebooks
 

@@ -15,6 +15,7 @@ effectiveness_tier: 3
 A vision transformer (ViT) turns image patches into model input vectors, and an audio encoder does a similar job for frames of sound. Even at batch size one, hundreds of patches or frames can reuse the same weights, so prefill (processing the prompt) can be limited by math throughput. Per-layer embeddings (PLE) instead look up scattered rows in large tables; a 5 GB table with 1 KiB rows might need only a few kilobytes for one decode step, which produces the next token. Holding a 1.3 GB idle encoder in device memory can displace the very rows or attention cache that decoding needs. Look for busy matrix units during encode, storage queue waits during lookups, or long host-submission gaps when media threads compete with decode.
 
 Read the [media and PLE engineering playbook](references/vision-audio-tts-and-ple-playbook.md).
+For [generated audio and images](references/generative-output-heads.md), keep ODE steps in FP32, measure guidance batching, and preserve vocoder state across output chunks.
 Use the bundled `scripts/multimodal_and_ple_advisor.py` with measured device and workload inputs to estimate candidates, not to choose untested defaults.
 Start with one cold media request and one exact repeat: the first exposes placement and the second exposes avoidable re-encoding.
 Then run both alongside text-only decode to check whether the media path steals capacity or delays submissions.

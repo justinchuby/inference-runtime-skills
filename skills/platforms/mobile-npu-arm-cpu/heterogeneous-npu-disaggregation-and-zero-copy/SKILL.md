@@ -20,7 +20,7 @@ Two processors can use the same physical buffer without copying it, but one must
 Loading a previously compiled graph saves startup work; it does not make an individual graph invocation faster.
 
 Use this when compilation dominates time to first token (TTFT), a delegate (backend executing part of a graph) retains gigabytes of fallback weights, or prompt padding, buffer copies, and dispatch gaps erase accelerator gains.
-Targets: Qualcomm QNN (Qualcomm AI Engine Direct) HTP (Hexagon Tensor Processor), MediaTek NeuroPilot, Google Tensor EdgeTPU, and Core ML on Apple Neural Engine (ANE). Compare the central processing unit (CPU) and graphics processing unit (GPU), including Adreno/Mali OpenCL or Vulkan. A chip name is not proof of graph coverage or import support.
+Targets include MediaTek NeuroPilot, Google Tensor EdgeTPU and Core ML on Apple Neural Engine (ANE). On Snapdragon, compare [QNN HTP for static graphs, Adreno for GPU-resident work, and direct Hexagon CDSP](references/hexagon-cdsp-hmx-and-vtcm.md) only where batched FastRPC and VTCM-tiled math beat boundary costs.
 The key/value (KV) cache stores prior attention keys and values. Per-layer embeddings (PLE) are token-indexed lookups; rotary position embeddings (RoPE) rotate queries and keys by token position. Both may be better outside the static trunk.
 
 Use the [backend and buffer cookbook](references/npu-backends-and-zero-copy-matrix.md) for layout, fences and vendor details. Pair with [liveness and arenas](../../../common/liveness-safe-graph-fusion-and-arenas/SKILL.md) and [KV caching](../../../common/radix-kv-prefix-and-swa-caching/SKILL.md).
