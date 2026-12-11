@@ -1,6 +1,6 @@
 # Master Cross-Runtime Synthesis & Beyond-SOTA Skill Blueprint
 
-> **Wave 3–7 Update (14 Runtimes · 28 Skills · 7 Platform Tracks)**: Section 3 of this blueprint reflects the live **28-skill** (`1` Router + `15` Common + `12` Platform across `7` tracks + `.agents/skills` mirror) repository architecture. For the Wave-3 expansion adding **`trymirai/uzu`**, **`Basalt`** (`jesdga95/basalt` + `aesoteric-labs/basalt`), **`Strata`** (`Niko1221/Strata` + `RustingStudio/RustingStrata`), and **`magnitudedev/magnitude`**, the Wave-4 multi-agent & multi-model synthesis (`B16–B31`, `G9–G11`), the Wave-5 x86-64 CPU / Hybrid MoE / Multimodal synthesis (`B32–B45`, `G12`), the Wave-6 Apple Silicon / Metal / MLX / UMA synthesis (`B46–B59`, `G13`), and Wave-7 Multimodal/Audio/TTS/PLE Disaggregation + Novice Primer + Compiler Flags (`G14`, Chimeras `D1–D10`), read [`wave3-14-runtime-synthesis.md`](wave3-14-runtime-synthesis.md), [`multi-agent-and-multi-model-serving.md`](multi-agent-and-multi-model-serving.md), [`x86-cpu-moe-and-multimodal-synthesis.md`](x86-cpu-moe-and-multimodal-synthesis.md), [`mlx-metal-moe-and-multimodal-synthesis.md`](mlx-metal-moe-and-multimodal-synthesis.md), [`../checklists/README.md`](../checklists/README.md), [`../checklists/compiler-and-shader-flags.md`](../checklists/compiler-and-shader-flags.md), [`genai-perf-primer-for-novices.md`](../../skills/router/references/genai-perf-primer-for-novices.md), and [`beyond-sota-composites.md`](../../skills/router/references/beyond-sota-composites.md) alongside the foundational 10-runtime synthesis in Sections 1–2.
+> **Wave 3–9 Update (14 Runtimes · 36 Skills · 7 Platform Tracks · Gates `G1–G21`)**: Section 3 of this blueprint reflects the live **36-skill** (`1` Router + `23` Common + `12` Platform across `7` tracks + `.agents/skills` mirror) repository architecture. For the Wave-3 expansion adding **`trymirai/uzu`**, **`Basalt`** (`jesdga95/basalt` + `aesoteric-labs/basalt`), **`Strata`** (`Niko1221/Strata` + `RustingStudio/RustingStrata`), and **`magnitudedev/magnitude`**, the Wave-4 multi-agent & multi-model synthesis (`B16–B31`, `G9–G11`), the Wave-5 x86-64 CPU / Hybrid MoE / Multimodal synthesis (`B32–B45`, `G12`), the Wave-6 Apple Silicon / Metal / MLX / UMA synthesis (`B46–B59`, `G13`), Wave-7/8 Multimodal/Audio/TTS/PLE Disaggregation + Novice Primer + Compiler Flags + Caching/Alignment + Profiling Pitfalls + Modern Attentions (`G14`, Chimeras `D1–D10`), and the Wave-9 Model Lifecycle, Serving/Disaggregation, Hardening & Onboarding expansion (`P0.1–P2.3`, Gates `G15–G21`), read [`wave3-14-runtime-synthesis.md`](wave3-14-runtime-synthesis.md), [`multi-agent-and-multi-model-serving.md`](multi-agent-and-multi-model-serving.md), [`x86-cpu-moe-and-multimodal-synthesis.md`](x86-cpu-moe-and-multimodal-synthesis.md), [`mlx-metal-moe-and-multimodal-synthesis.md`](mlx-metal-moe-and-multimodal-synthesis.md), [`missing-guides-roadmap.md`](missing-guides-roadmap.md), [`../checklists/README.md`](../checklists/README.md), [`genai-perf-primer-for-novices.md`](../../skills/router/references/genai-perf-primer-for-novices.md), and [`beyond-sota-composites.md`](../../skills/router/references/beyond-sota-composites.md) alongside the foundational 10-runtime synthesis in Sections 1–2.
 
 **Scope:** Phase 2 Cross-Pollination & Architecture Synthesis across **10 Core Production Inference Runtimes & Kernel Libraries** (expanded to 14 in [`wave3-14-runtime-synthesis.md`](wave3-14-runtime-synthesis.md)):
 1. **`NVIDIA/TensorRT-Edge-LLM`** (Jetson Thor `SM110`, DGX/RTX Spark `SM121` GB10, RTX 50 `SM120`, Orin `SM87`)
@@ -176,30 +176,36 @@
 
 ---
 
-### 3.2 Complete Live Repository Directory Layout (`28` Skills · `14` Engines)
+### 3.2 Complete Live Repository Directory Layout (`36` Skills · `14` Engines)
 
 ```text
 inference-runtime-skills/
-├── README.md                                                                # Architecture, 14-engine coverage, 28-skill dashboards & quickstart
-├── AGENTS.md                                                                # Fast 6-regime router (A-F), 7 optimization laws & 28-skill map
-├── .agents/skills/                                                          # Checked-in flat 28-skill discovery mirror + catalog README.md
-├── docs/checklists/                                                         # Device × scenario checklists + compiler-and-shader-flags.md
+├── README.md                                                                # Architecture, 14-engine coverage, 36-skill dashboards & quickstart
+├── AGENTS.md                                                                # Fast 6-regime router (A-F), First 20 Minutes, 7 laws & 36-skill map
+├── .agents/skills/                                                          # Checked-in flat 36-skill discovery mirror + catalog README.md
+├── docs/checklists/                                                         # 13 device, scenario, lifecycle, hardening, attention & profiling playbooks
 ├── archived/                                                                # Superseded point-in-time review snapshots (archived/README.md)
 ├── scripts/
 │   ├── route.py                                                             # Deterministic JSON skill router (--vendor/--uma/--symptom)
+│   ├── trace_to_route.py                                                    # Cold interval-union JSON trace adapter -> route.py
+│   ├── safetensors_header_fuzz.py                                           # 40-class malformed container/header fuzz corpus generator (G20)
 │   ├── validate_repo.py                                                     # Frontmatter, section, link, ratings, mirror & script gate
-│   └── install_skills.py                                                    # Installer/syncer (--target-repo, --agent, --mode copy)
+│   └── install_skills.py                                                    # Installer/syncer (--target-repo, --agent, --skill, --mode copy)
 └── skills/
-    ├── surprise_scores.json                                                 # Canonical 28-skill surprise & effectiveness dataset (S1-S4, E1-E4)
+    ├── surprise_scores.json                                                 # Canonical 36-skill surprise & effectiveness dataset (S1-S4, E1-E4)
     ├── router/
-    │   ├── SKILL.md                                                         # Hardware, UMA quadrant & bottleneck decision router
+    │   ├── SKILL.md                                                         # First 20 Minutes, UMA quadrant & bottleneck decision router
     │   ├── references/genai-perf-primer-for-novices.md                      # Zero-to-productive GenAI roofline, KV, quant & hardware primer
+    │   ├── references/capacity-and-roofline-feasibility-worksheet.md        # Pre-coding 3-weight-byte, KV/state & roofline sizing worksheet
+    │   ├── references/runtime-subsystem-map-and-build-order.md              # 11-stage from-scratch engine subsystem build order
+    │   ├── references/model-architecture-to-engine-atlas.md                 # Checkpoint config.json -> engine block/shape/lifetime atlas
+    │   ├── references/kernel-engineering-101.md                             # Scalar oracle -> SIMD/warp -> SRAM tiling -> online softmax lab
     │   ├── references/beyond-sota-composites.md                             # Composites 1-8 + Wave 3-7 Chimera designs D1-D10
-    │   └── scripts/detect_hardware_and_runtime.py                           # Host GPU/CPU/NPU/OS topology probe -> route.py
+    │   └── scripts/{detect_hardware_and_runtime.py,inference_budget.py}     # Host topology probe + roofline/memory feasibility planner
     │
-    ├── common/                                                              # TIER 1: Universal Runtime, State, Scheduling & Verification (15)
+    ├── common/                                                              # TIER 1: Universal Runtime, Lifecycle, Serving & Verification (23)
     │   ├── m-regime-matmul-and-quant-ladders/                               # 4-tier M-dispatch, W4A4>=1024 gate, bsums, scale palettes + advisor
-    │   ├── adaptive-speculative-decoding/                                   # EAGLE-3/4 vs DFlash2, DDTree, (B,L_kv) survival + EMA breaker + advisor
+    │   ├── adaptive-speculative-decoding/                                   # EAGLE-3/4 vs DFlash2, DDTree, (B,L_kv) survival, diffusion LLMs + advisor
     │   ├── hybrid-recurrent-and-sparse-attention/                           # Read-only ancestor GDN/SSM verify, fill(0) law, MLA absorb, r=m/s<0.3
     │   ├── radix-kv-prefix-and-swa-caching/                                 # Bidirectional radix trim, 3-phase <think> KV, SWA rings, mRoPE DART
     │   ├── memory-arbitration-elastic-kv-and-expert-tiering/                # Marginal s/B shadow pricing, PooledKv VMM cells, 2MiB donation + advisor
@@ -209,10 +215,18 @@ inference-runtime-skills/
     │   ├── moe-routing-and-out-of-core-streaming/                           # 3-regime Zipf sort gate, N24/48/72/80 tiles, T_wire FP32, CLOCK/ClassLRU
     │   ├── liveness-safe-graph-fusion-and-arenas/                           # 1.02x-RSS stream-repack-evict, view erasure, alloc_dep, 4-quadrant UMA
     │   ├── determinism-batch-invariance-and-autotuning/                     # Associative int32 Split-K, fixed_split_size, ROTATION_LAYERS>=4, ALU unpack
-    │   ├── five-gate-verification-and-negative-results/                     # 5-Gate contract, Gates G1-G14, negative-result ledger + dual_accuracy_gate.py
+    │   ├── five-gate-verification-and-negative-results/                     # 5-Gate contract, Gates G1-G21, negative-result ledger + dual_accuracy_gate.py
     │   ├── multi-agent-program-scheduling-and-tool-wait-kv/                 # 4-regime tool-wait KV, Offload-First, PLAS/ATLAS DAG, Cascade fan-out + advisor
-    │   ├── multi-model-residency-lora-and-sleep-wake/                       # Rank-bucketed LoRA, Cake MoE, VMM sleep/wake, GDSF, Cache Bridge + advisor
-    │   └── multimodal-vision-audio-and-ple-disaggregation/                  # Salted ViT cache, bimodal ANE/GPU, 3D-mRoPE DART, audio/TTS, PLE + advisor
+    │   ├── multi-model-residency-lora-and-sleep-wake/                       # Rank-bucketed LoRA/TTA, Cake MoE, VMM sleep/wake, GDSF, Cache Bridge + advisor
+    │   ├── multimodal-vision-audio-and-ple-disaggregation/                  # Salted ViT cache, ANE/GPU, 3D-mRoPE DART, flow-matching/TTS, PLE + advisor
+    │   ├── new-model-bring-up-and-golden-parity/                            # B0-B9 bring-up ladder, leftover-weight refusal, G16 + diff_inference_trace.py
+    │   ├── tokenizer-template-and-streaming-text-io/                        # Pre-tokenizer fingerprints, UTF-8/stop/tool frontiers, FIM, G15 + selftest
+    │   ├── positional-encoding-and-numerical-stability/                     # NORM/NEOX/YaRN/LongRoPE/mRoPE, FP64 Cody-Waite phase, softcap, G17 + probe
+    │   ├── offline-quantization-and-calibration/                            # imatrix/AWQ/GPTQ/EXL3/SplitCal, multilingual/code cal, Pareto BPW, G18 + planner
+    │   ├── serving-loop-admission-and-request-lifetimes/                    # Credit admission, SSE coalescing, 5-state fence lease drain, G19 + simulator
+    │   ├── cluster-pd-and-epd-disaggregation/                               # P/D & E/P/D wire crossover vs chunked prefill, TP_P!=TP_D, G21 + advisor
+    │   ├── constrained-decoding-and-logit-processors/                       # Left-factored JSON/EBNF, UTF-8 byte masks, <tool_call> scope, tree penalties
+    │   └── embedding-rerank-and-pooling-serving/                            # LAST/MEAN/CLS/RANK pooling, left-pad EOS, MRL crop+L2, zero-KV prefill + probe
     │
     └── platforms/                                                           # TIER 2: Hardware, ISA, Driver & OS Lowering Skills (12 across 7 tracks)
         ├── cuda-nvidia/
@@ -242,8 +256,8 @@ inference-runtime-skills/
 
 ```mermaid
 flowchart TD
-    Router["skills/router/SKILL.md\n(Regimes A-F + UMA Quadrant Triage)"]
-    Common["15 Common Skills (skills/common/*)\nMatmul, Spec, Attention, KV/Radix, Hybrid, MoE,\nArbiter, Async, Graph, Determinism, Multi-Agent/Model, Multimodal"]
+    Router["skills/router/SKILL.md\n(First 20 Minutes + Regimes A-F + UMA Triage)"]
+    Common["23 Common Skills (skills/common/*)\nMatmul, Spec, Attention, KV/Radix, Hybrid, MoE,\nArbiter, Async, Graph, Bring-Up, Text I/O, RoPE, Quant,\nServing, P/D Disagg, Grammar, Embeddings, Multi-Agent/Model, Multimodal"]
     CUDA["platforms/cuda-nvidia (3)\nSM100 vs SM120, PDL/VMM, Sub-20us TP"]
     MTL["platforms/apple-silicon-metal (2)\nNAX/qmv_mma, <=32 ResidencySets, TB5"]
     HIP["platforms/amd-rocm-hip (1)\nIU8 WMMA, RDNA4 1-ULP, 0-Spill Gate"]
@@ -251,14 +265,14 @@ flowchart TD
     MOB["platforms/mobile-npu-arm-cpu (2)\nNPU Disagg, KleidiAI/SME Cap, DMA-BUF"]
     X86["platforms/x86-cpu (1)\nAVX-512/AMX, CCD/NUMA, M_e* Hybrid MoE"]
     OSIO["platforms/host-os-storage-io (1)\nDirect I/O, WDDM/UMA Clamps, NVMe"]
-    Gate["five-gate-verification-and-negative-results\n(Gates G1-G14 + dual_accuracy_gate.py + ABBA)"]
+    Gate["five-gate-verification-and-negative-results\n(Gates G1-G21 + dual_accuracy_gate.py + ABBA)"]
 
     Router --> Common
     Common --> CUDA & MTL & HIP & VKX & MOB & X86 & OSIO
     CUDA & MTL & HIP & VKX & MOB & X86 & OSIO --> Gate
 ```
 
-#### Concrete Common $\rightarrow$ Platform Dispatch Mapping Across All 28 Live Skills
+#### Concrete Common $\rightarrow$ Platform Dispatch Mapping Across All 36 Live Skills
 
 | Common Skill (`skills/common/...`) | Universal Invariant Owned by Common | Primary Platform Counterparts (`skills/platforms/...`) |
 |---|---|---|
@@ -271,7 +285,11 @@ flowchart TD
 | [`zero-bubble-async-pipeline-and-sampling`](../../skills/common/zero-bubble-async-pipeline-and-sampling/SKILL.md) & [`liveness-safe-graph-fusion-and-arenas`](../../skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md) | Step $t+1$ before $t$ readback, non-final chunk peel, `1.02x`-RSS repack, `alloc_dep`, 4-quadrant UMA | [`cuda-graphs-pdl-and-virtual-kv`](../../skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/SKILL.md), [`unified-memory-residency-and-command-encoders`](../../skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md), [`vulkan-coopmat-command-batching-and-tp`](../../skills/platforms/vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp/SKILL.md), [`heterogeneous-npu-disaggregation-and-zero-copy`](../../skills/platforms/mobile-npu-arm-cpu/heterogeneous-npu-disaggregation-and-zero-copy/SKILL.md) |
 | [`determinism-batch-invariance-and-autotuning`](../../skills/common/determinism-batch-invariance-and-autotuning/SKILL.md) & [`five-gate-verification-and-negative-results`](../../skills/common/five-gate-verification-and-negative-results/SKILL.md) | Associative `int32` Split-K, `ROTATION_LAYERS >= 4`, ALU bit-unpack, 5-Gate Contract + `G1–G14` | [`cuda-graphs-pdl-and-virtual-kv`](../../skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/SKILL.md) (`audit_ptx_pdl_and_spills.py`), [`rdna-cdna-wmma-and-vgpr-discipline`](../../skills/platforms/amd-rocm-hip/rdna-cdna-wmma-and-vgpr-discipline/SKILL.md), [`x86-avx512-amx-numa-and-hybrid-moe`](../../skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md) |
 | [`multi-agent-program-scheduling-and-tool-wait-kv`](../../skills/common/multi-agent-program-scheduling-and-tool-wait-kv/SKILL.md) & [`multi-model-residency-lora-and-sleep-wake`](../../skills/common/multi-model-residency-lora-and-sleep-wake/SKILL.md) | Tool-wait Soft-Hold + async offload ($\rho_{\text{eff}}<1$), `PLAS` DAG, salted keys (`G9`), Multi-LoRA, VMM sleep/wake, `Cache Bridge` | [`cuda-graphs-pdl-and-virtual-kv`](../../skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/SKILL.md), [`tiered-nvme-uma-and-os-vm-streaming`](../../skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md), [`unified-memory-residency-and-command-encoders`](../../skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md) |
-| [`multimodal-vision-audio-and-ple-disaggregation`](../../skills/common/multimodal-vision-audio-and-ple-disaggregation/SKILL.md) | Salted `VisionFeatureCache` + lease eviction, bimodal phone ANE vs Mac GPU ViT, 3D-mRoPE DART pruning, chunked audio/Codec-AR overlap, host/SSD PLE gather (`G14`) | [`heterogeneous-npu-disaggregation-and-zero-copy`](../../skills/platforms/mobile-npu-arm-cpu/heterogeneous-npu-disaggregation-and-zero-copy/SKILL.md), [`unified-memory-residency-and-command-encoders`](../../skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md), [`x86-avx512-amx-numa-and-hybrid-moe`](../../skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md), [`tiered-nvme-uma-and-os-vm-streaming`](../../skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md) |
+| [`multimodal-vision-audio-and-ple-disaggregation`](../../skills/common/multimodal-vision-audio-and-ple-disaggregation/SKILL.md) | Salted `VisionFeatureCache` + lease eviction, bimodal phone ANE vs Mac GPU ViT, 3D-mRoPE DART pruning, chunked audio/Codec-AR/flow-matching overlap, host/SSD PLE gather (`G14`) | [`heterogeneous-npu-disaggregation-and-zero-copy`](../../skills/platforms/mobile-npu-arm-cpu/heterogeneous-npu-disaggregation-and-zero-copy/SKILL.md), [`unified-memory-residency-and-command-encoders`](../../skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md), [`x86-avx512-amx-numa-and-hybrid-moe`](../../skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md), [`tiered-nvme-uma-and-os-vm-streaming`](../../skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md) |
+| [`new-model-bring-up-and-golden-parity`](../../skills/common/new-model-bring-up-and-golden-parity/SKILL.md) & [`positional-encoding-and-numerical-stability`](../../skills/common/positional-encoding-and-numerical-stability/SKILL.md) | `B0–B9` bring-up ladder, leftover-weight refusal (`G16`), `NORM`/`NEOX`/`YaRN`/`LongRoPE`/`mRoPE` layouts, FP64 Cody-Waite phase reduction (`G17`), FP16/softcap guards | [`vulkan-coopmat-command-batching-and-tp`](../../skills/platforms/vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp/SKILL.md), [`metal-simdgroup-nax-and-quant-kernels`](../../skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/SKILL.md), [`rdna-cdna-wmma-and-vgpr-discipline`](../../skills/platforms/amd-rocm-hip/rdna-cdna-wmma-and-vgpr-discipline/SKILL.md) |
+| [`tokenizer-template-and-streaming-text-io`](../../skills/common/tokenizer-template-and-streaming-text-io/SKILL.md) & [`constrained-decoding-and-logit-processors`](../../skills/common/constrained-decoding-and-logit-processors/SKILL.md) | Pre-tokenizer regex fingerprinting, UTF-8 hold-back, $O(1)$ frontier stop/tool cursors (`G15`), left-factored EBNF/JSON schemas, speculative-ancestry penalties | [`zero-bubble-async-pipeline-and-sampling`](../../skills/common/zero-bubble-async-pipeline-and-sampling/SKILL.md) (UVA bitmask overlap), [`intel-xe2-sycl-and-webgpu-streaming`](../../skills/platforms/vulkan-intel-xpu-webgpu/intel-xe2-sycl-and-webgpu-streaming/SKILL.md) |
+| [`offline-quantization-and-calibration`](../../skills/common/offline-quantization-and-calibration/SKILL.md) & [`embedding-rerank-and-pooling-serving`](../../skills/common/embedding-rerank-and-pooling-serving/SKILL.md) | Multilingual/code `imatrix`/`AWQ`/`GPTQ`/`EXL3`/`SplitCal`, Lagrange Pareto BPW (`G18`), `LAST`/`MEAN`/`CLS`/`RANK` pooling, left-pad EOS, `MRL` crop+L2, zero-KV prefill | [`m-regime-matmul-and-quant-ladders`](../../skills/common/m-regime-matmul-and-quant-ladders/SKILL.md), [`arm-kleidiai-sme-sve-and-big-little-scheduling`](../../skills/platforms/mobile-npu-arm-cpu/arm-kleidiai-sme-sve-and-big-little-scheduling/SKILL.md), [`x86-avx512-amx-numa-and-hybrid-moe`](../../skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md) |
+| [`serving-loop-admission-and-request-lifetimes`](../../skills/common/serving-loop-admission-and-request-lifetimes/SKILL.md) & [`cluster-pd-and-epd-disaggregation`](../../skills/common/cluster-pd-and-epd-disaggregation/SKILL.md) | Multi-resource credit admission, SSE delta coalescing, 5-state fence-drained slot leases (`G19`), `P/D` & `E/P/D` wire crossover vs chunked prefill & `TP_P != TP_D` (`G21`) | [`sub-20us-pcie-roce-and-nvswitch-collectives`](../../skills/platforms/cuda-nvidia/sub-20us-pcie-roce-and-nvswitch-collectives/SKILL.md), [`cuda-graphs-pdl-and-virtual-kv`](../../skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/SKILL.md), [`unified-memory-residency-and-command-encoders`](../../skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md) |
 
 ---
 
@@ -291,4 +309,7 @@ All bundled diagnostic, routing, and verification tools use **Python 3.10+ stand
 10. `skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/scripts/x86_cpu_moe_and_numa_advisor.py`: Evaluates x86-64 ISA dispatch (`AVX2`/`AVX-VNNI`/`AVX-512`/`AMX` $M^*_{\text{AMX}}$), `VPMADDUBSW` saturation bounds, CCD/NUMA/P-core pinning & `shm_allreduce` TP vs EP, hybrid GPU+x86 MoE $M_e^*$ + $L/(L+kR)$ makespan, and `AMX-BF16` `ViT` + host `PLE` placement.
 11. `skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/scripts/apple_metal_mlx_and_uma_advisor.py`: Evaluates Apple `g13..g18` `qmv_mma`/`qmm_int_nax` & `[64, 4E)` MoE `MoeMega` dispatch, UMA `MTLResidencySet` sharding + `F_NOCACHE` `pread` streaming, fused `RHT-INT8` `log2(v_scale)` KV, bimodal ANE vs GPU `ViT`, and TB5 `jaccl` $\alpha^*$.
 12. `skills/common/multimodal-vision-audio-and-ple-disaggregation/scripts/multimodal_and_ple_advisor.py`: Evaluates `ViT` disaggregation, bimodal ANE vs GPU routing, salted `VisionFeatureCache` rent vs rewarm, 3D-mRoPE DART pruning, chunked audio/Codec-AR streaming TTS overlap, and host/SSD `PLE` row-gather sizing.
+13. `skills/router/scripts/inference_budget.py` & `scripts/trace_to_route.py`: Computes 3-tier weight/KV/GDN/arena feasibility + roofline ceilings (`inference_budget.py`) and converts cold interval-union profiler JSON traces into `route.py` classifications (`trace_to_route.py`).
+14. `skills/common/new-model-bring-up-and-golden-parity/scripts/diff_inference_trace.py` & `scripts/safetensors_header_fuzz.py`: Shape-verified JSONL layer-by-layer parity bisector (`G16`) and 40-class malformed container/header fuzz generator (`G20`).
+15. `stream_text_io_selftest.py`, `rope_layout_probe.py`, `bpw_budget_planner.py`, `serving_admission_and_lease_sim.py`, `pd_disaggregation_advisor.py`, `grammar_and_penalty_probe.py`, & `embedding_and_rerank_probe.py`: Self-testing stdlib probes and planners backing Gates `G15`, `G17`, `G18`, `G19`, `G21`, constrained decoding, and `MRL`/pooling parity.
 

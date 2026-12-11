@@ -1,6 +1,8 @@
 # Missing-Guides & Next-Wave Engineering Roadmap (`P0 → P1 → P2`)
 
-> **Origin & Methodology**: Synthesized and deduplicated from **three independent `Claude Opus 5.5` gap-analysis tracks** audited against the 28-skill (`1` Router + `15` Common + `12` Platform) and 5-playbook baseline (`by-device`, `by-scenario`, `compiler-and-shader-flags`, `hardware-caching-and-alignment`, `profiling-and-timing-pitfalls`, plus the newly landed [`modern-attentions-and-sparse-indexers.md`](../checklists/modern-attentions-and-sparse-indexers.md)):
+> **Wave 9 Status — All `P0.1–P0.7`, `P1.1–P1.5` & `P2.1–P2.3` Shipped on `main` (`36` Skills · `13` Checklists · Gates `G15–G21`)**: Every backlog item below is now implemented, validated (`validate_repo.py` + `pytest`), and cross-linked across the live **36-skill** suite (`1` Router + `23` Common + `12` Platform across `7` tracks). Each row in Section 3 links directly to its shipped skill, checklist, reference, or CLI tool.
+>
+> **Origin & Methodology**: Synthesized and deduplicated from **three independent `Claude Opus 5.5` gap-analysis tracks** audited against the Wave-8 28-skill (`1` Router + `15` Common + `12` Platform) and 5-playbook baseline (`by-device`, `by-scenario`, `compiler-and-shader-flags`, `hardware-caching-and-alignment`, `profiling-and-timing-pitfalls`, plus [`modern-attentions-and-sparse-indexers.md`](../checklists/modern-attentions-and-sparse-indexers.md)):
 > - **Track 1 — From-Scratch Runtime Architecture & Model-Lifecycle Gaps**: Audited `llama.cpp` (`39e074877`), `TensorFold` (`bc3a21ed7`), `mlx-lm` (`3c5fda5`), `mlx` (`c22548bf9`), `LiteRT-LM` (`71edb0ef`), and `TensorRT-Edge-LLM` (`e2ade51c`) for silent correctness traps and multi-week engineering sinks *outside* the forward pass.
 > - **Track 2 — Production Serving, Distributed Disaggregation & Sustained Edge Performance**: Audited request-to-socket serving loops, untrusted container/request ingestion, cluster `P/D` and `E/P/D` state handoffs, sustained `tok/J` thermal controllers, and emerging silicon targets.
 > - **Track 3 — Novice & Coding-Agent Ergonomics**: Audited where systems engineers new to GenAI and autonomous coding agents stall on Day 0—before a trusted parity witness, feasibility budget, or measured trace exists.
@@ -9,7 +11,7 @@
 
 ## 1. Executive Diagnosis: What Exists vs. What Remains
 
-The live 28 skills ([`../../skills/`](../../skills/router/SKILL.md)) and cross-cutting checklists ([`../checklists/README.md`](../checklists/README.md)) provide deep coverage of **in-pass kernel physics, KV/expert memory arbitration, speculative control planes, and platform ISA/driver traps once a working model and valid trace exist**. Across all three independent audits, remaining gaps cluster into three orthogonal layers:
+Prior to Wave 9, the baseline 28 skills ([`../../skills/`](../../skills/router/SKILL.md) — now **36 skills** after shipping every `P0`–`P2` item below) and cross-cutting checklists ([`../checklists/README.md`](../checklists/README.md)) provided deep coverage of **in-pass kernel physics, KV/expert memory arbitration, speculative control planes, and platform ISA/driver traps once a working model and valid trace exist**. Across all three independent audits, those pre-Wave-9 gaps clustered into three orthogonal layers:
 
 | Gap Layer | Current Repo State | Consequence for Engine Builders & Agents | Resolution Strategy |
 | :--- | :--- | :--- | :--- |
@@ -37,25 +39,25 @@ Five areas surfaced independently in two or all three tracks. Before authoring a
 
 ---
 
-## 3. Master Prioritized Backlog Summary (`P0 → P1 → P2`)
+## 3. Master Prioritized Backlog Summary (`P0 → P1 → P2` · All Shipped in Wave 9)
 
-| ID | Priority | Proposed Artifact(s) *(not yet created)* | Kind | Tracks Unified | New Gate / Tool |
+| ID | Priority | Shipped Artifact(s) *(Wave 9)* | Kind | Tracks Unified | Shipped Gate / Tool |
 | :--- | :---: | :--- | :--- | :---: | :--- |
-| **`P0.1`** | **P0** | `skills/common/new-model-bring-up-and-golden-parity/` + `docs/checklists/new-model-bring-up.md` | Common Skill + Checklist + Script | T1 + T3 | **`G16`** + `diff_inference_trace.py` |
-| **`P0.2`** | **P0** | `skills/router/references/{capacity-and-roofline-feasibility-worksheet.md,runtime-subsystem-map-and-build-order.md}` + `skills/router/scripts/inference_budget.py` | Router References + Script | T1 + T3 | `inference_budget.py` + `"First 20 Min"` box |
-| **`P0.3`** | **P0** | `skills/common/tokenizer-template-and-streaming-text-io/` | Common Skill + Script | T1 | **`G15`** + `stream_text_io_selftest.py` |
-| **`P0.4`** | **P0** | `skills/common/positional-encoding-and-numerical-stability/` | Common Skill + Script | T1 + T3 | **`G17`** + `rope_layout_probe.py` |
-| **`P0.5`** | **P0** | `skills/common/offline-quantization-and-calibration/` | Common Skill + Script | T1 | **`G18`** + `bpw_budget_planner.py` |
-| **`P0.6`** | **P0** | `skills/common/serving-loop-admission-and-request-lifetimes/` + `docs/checklists/serving-api-semantics.md` | Common Skill + Checklist | T1 + T2 | **`G19`** (Open-Loop Overload & Drain) |
-| **`P0.7`** | **P0** | `docs/checklists/untrusted-model-and-loader-hardening.md` + `scripts/safetensors_header_fuzz.py` | Checklist + Fuzz Script | T1 + T2 | **`G20`** (40-Case Malformed Corpus) |
-| **`P1.1`** | **P1** | `skills/common/cluster-pd-and-epd-disaggregation/` | Common Skill | T2 | **`G21`** (`P/D` & `E/P/D` Wire Lease Gate) |
-| **`P1.2`** | **P1** | `skills/common/constrained-decoding-and-logit-processors/` | Common Skill | T1 | Speculative-Ancestry & Grammar Gate |
-| **`P1.3`** | **P1** | `docs/checklists/sustained-edge-performance.md` | Checklist Playbook | T2 | Sustained `tok/J` + 60/120 Hz Frame Gate |
-| **`P1.4`** | **P1** | `skills/common/embedding-rerank-and-pooling-serving/` | Common Skill | T1 | Pooling / Left-Pad / `MRL` Parity Gate |
-| **`P1.5`** | **P1** | `skills/router/references/{model-architecture-to-engine-atlas.md,kernel-engineering-101.md}` + `docs/checklists/end-to-end-worked-recipes.md` | Router References + Recipes | T3 | CPU/GPU Scalar-to-Tiled Oracle Lab |
-| **`P2.1`** | **P2** | Targeted platform additions: Direct Hexagon `CDSP`/`HMX`, RISC-V `RVV 1.0`/`IME2`, Windows `WDDM` TDR/Recovery, Xeon 6 `MRDIMM`/`AMX-FP16` | Platform References & `by-device.md` Cards | T2 | Promote to skill only with HW receipts |
-| **`P2.2`** | **P2** | Non-AR & generative extensions: Diffusion LLMs (`LLaDA`/`Dream`/`RND1`), Flow-Matching/CFG/Vocoders, On-Device LoRA/TTA, Token Healing/FIM | Skill `references/*.md` Extensions | T1 | Fold into existing speculation/omni/LoRA skills |
-| **`P2.3`** | **P2** | Framework-neutral JSON trace adapter for `route.py` + selective-copy broken-link smoke tests in `tests/test_repo_integrity.py` | Scripts + Pytest Hygiene | T3 | CI Selective-Install Smoke Check |
+| **`P0.1`** | **P0** | [`skills/common/new-model-bring-up-and-golden-parity/`](../../skills/common/new-model-bring-up-and-golden-parity/SKILL.md) + [`docs/checklists/new-model-bring-up.md`](../checklists/new-model-bring-up.md) *(Shipped in Wave 9)* | Common Skill + Checklist + Script | T1 + T3 | **`G16`** + `diff_inference_trace.py` |
+| **`P0.2`** | **P0** | [`capacity-and-roofline-feasibility-worksheet.md`](../../skills/router/references/capacity-and-roofline-feasibility-worksheet.md) + [`runtime-subsystem-map-and-build-order.md`](../../skills/router/references/runtime-subsystem-map-and-build-order.md) + `skills/router/scripts/inference_budget.py` *(Shipped in Wave 9)* | Router References + Script | T1 + T3 | `inference_budget.py` + `"First 20 Min"` box |
+| **`P0.3`** | **P0** | [`skills/common/tokenizer-template-and-streaming-text-io/`](../../skills/common/tokenizer-template-and-streaming-text-io/SKILL.md) *(Shipped in Wave 9)* | Common Skill + Script | T1 | **`G15`** + `stream_text_io_selftest.py` |
+| **`P0.4`** | **P0** | [`skills/common/positional-encoding-and-numerical-stability/`](../../skills/common/positional-encoding-and-numerical-stability/SKILL.md) *(Shipped in Wave 9)* | Common Skill + Script | T1 + T3 | **`G17`** + `rope_layout_probe.py` |
+| **`P0.5`** | **P0** | [`skills/common/offline-quantization-and-calibration/`](../../skills/common/offline-quantization-and-calibration/SKILL.md) *(Shipped in Wave 9)* | Common Skill + Script | T1 | **`G18`** + `bpw_budget_planner.py` |
+| **`P0.6`** | **P0** | [`skills/common/serving-loop-admission-and-request-lifetimes/`](../../skills/common/serving-loop-admission-and-request-lifetimes/SKILL.md) + [`docs/checklists/serving-api-semantics.md`](../checklists/serving-api-semantics.md) *(Shipped in Wave 9)* | Common Skill + Checklist + Script | T1 + T2 | **`G19`** + `serving_admission_and_lease_sim.py` |
+| **`P0.7`** | **P0** | [`docs/checklists/untrusted-model-and-loader-hardening.md`](../checklists/untrusted-model-and-loader-hardening.md) + `scripts/safetensors_header_fuzz.py` *(Shipped in Wave 9)* | Checklist + Fuzz Script | T1 + T2 | **`G20`** (40-Case Malformed Corpus) |
+| **`P1.1`** | **P1** | [`skills/common/cluster-pd-and-epd-disaggregation/`](../../skills/common/cluster-pd-and-epd-disaggregation/SKILL.md) *(Shipped in Wave 9)* | Common Skill + Script | T2 | **`G21`** + `pd_disaggregation_advisor.py` |
+| **`P1.2`** | **P1** | [`skills/common/constrained-decoding-and-logit-processors/`](../../skills/common/constrained-decoding-and-logit-processors/SKILL.md) *(Shipped in Wave 9)* | Common Skill + Script | T1 | `grammar_and_penalty_probe.py` |
+| **`P1.3`** | **P1** | [`docs/checklists/sustained-edge-performance.md`](../checklists/sustained-edge-performance.md) *(Shipped in Wave 9)* | Checklist Playbook | T2 | Sustained `tok/J` + 60/120 Hz Frame Gate |
+| **`P1.4`** | **P1** | [`skills/common/embedding-rerank-and-pooling-serving/`](../../skills/common/embedding-rerank-and-pooling-serving/SKILL.md) *(Shipped in Wave 9)* | Common Skill + Script | T1 | `embedding_and_rerank_probe.py` |
+| **`P1.5`** | **P1** | [`model-architecture-to-engine-atlas.md`](../../skills/router/references/model-architecture-to-engine-atlas.md) + [`kernel-engineering-101.md`](../../skills/router/references/kernel-engineering-101.md) + [`docs/checklists/end-to-end-worked-recipes.md`](../checklists/end-to-end-worked-recipes.md) *(Shipped in Wave 9)* | Router References + Recipes | T3 | CPU/GPU Scalar-to-Tiled Oracle Lab |
+| **`P2.1`** | **P2** | Hexagon `CDSP`/`HMX`, [`docs/checklists/riscv-rvv-and-ime-checklist.md`](../checklists/riscv-rvv-and-ime-checklist.md), Windows `WDDM` TDR/Recovery, Xeon 6 `MRDIMM`/`AMX-FP16` *(Shipped in Wave 9)* | Platform References & [`by-device.md`](../checklists/by-device.md) Cards | T2 | `D1a`, `D5`, `D7`, `D8` Checklists |
+| **`P2.2`** | **P2** | Diffusion LLMs (`LLaDA`/`Dream`/`RND1`), Flow-Matching/CFG/Vocoders, On-Device LoRA/TTA, Token Healing/FIM *(Shipped in Wave 9)* | Skill `references/*.md` Extensions | T1 | Folded into Spec/Omni/LoRA/Text-I/O skills |
+| **`P2.3`** | **P2** | `scripts/trace_to_route.py` + external selective-copy link safety in `scripts/install_skills.py` & `tests/test_repo_integrity.py` *(Shipped in Wave 9)* | Scripts + Pytest Hygiene | T3 | CI Selective-Install Smoke Check |
 
 ---
 

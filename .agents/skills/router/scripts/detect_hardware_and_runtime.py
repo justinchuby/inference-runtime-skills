@@ -144,9 +144,97 @@ SYMPTOM_TO_COMMON_SKILLS: dict[str, list[str]] = {
         "skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md",
     ],
     "accuracy": [
+        "skills/common/new-model-bring-up-and-golden-parity/SKILL.md",
+        "skills/common/positional-encoding-and-numerical-stability/SKILL.md",
         "skills/common/five-gate-verification-and-negative-results/SKILL.md",
         "skills/common/kv-quantization-and-tail-accuracy/SKILL.md",
         "skills/common/determinism-batch-invariance-and-autotuning/SKILL.md",
+    ],
+    "bring-up": [
+        "skills/common/new-model-bring-up-and-golden-parity/SKILL.md",
+        "skills/common/positional-encoding-and-numerical-stability/SKILL.md",
+        "skills/common/tokenizer-template-and-streaming-text-io/SKILL.md",
+    ],
+    "parity": [
+        "skills/common/new-model-bring-up-and-golden-parity/SKILL.md",
+        "skills/common/positional-encoding-and-numerical-stability/SKILL.md",
+        "skills/common/tokenizer-template-and-streaming-text-io/SKILL.md",
+    ],
+    "tokenizer": [
+        "skills/common/tokenizer-template-and-streaming-text-io/SKILL.md",
+        "skills/common/constrained-decoding-and-logit-processors/SKILL.md",
+    ],
+    "text-io": [
+        "skills/common/tokenizer-template-and-streaming-text-io/SKILL.md",
+        "skills/common/constrained-decoding-and-logit-processors/SKILL.md",
+    ],
+    "template": [
+        "skills/common/tokenizer-template-and-streaming-text-io/SKILL.md",
+        "skills/common/radix-kv-prefix-and-swa-caching/SKILL.md",
+    ],
+    "rope": [
+        "skills/common/positional-encoding-and-numerical-stability/SKILL.md",
+        "skills/common/kv-quantization-and-tail-accuracy/SKILL.md",
+    ],
+    "numerics": [
+        "skills/common/positional-encoding-and-numerical-stability/SKILL.md",
+        "skills/common/determinism-batch-invariance-and-autotuning/SKILL.md",
+    ],
+    "calibration": [
+        "skills/common/offline-quantization-and-calibration/SKILL.md",
+        "skills/common/m-regime-matmul-and-quant-ladders/SKILL.md",
+    ],
+    "quantize": [
+        "skills/common/offline-quantization-and-calibration/SKILL.md",
+        "skills/common/m-regime-matmul-and-quant-ladders/SKILL.md",
+    ],
+    "serving": [
+        "skills/common/serving-loop-admission-and-request-lifetimes/SKILL.md",
+        "skills/common/zero-bubble-async-pipeline-and-sampling/SKILL.md",
+    ],
+    "admission": [
+        "skills/common/serving-loop-admission-and-request-lifetimes/SKILL.md",
+        "skills/common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md",
+    ],
+    "disconnect": [
+        "skills/common/serving-loop-admission-and-request-lifetimes/SKILL.md",
+        "skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md",
+    ],
+    "pd-disagg": [
+        "skills/common/cluster-pd-and-epd-disaggregation/SKILL.md",
+        "skills/common/serving-loop-admission-and-request-lifetimes/SKILL.md",
+    ],
+    "epd": [
+        "skills/common/cluster-pd-and-epd-disaggregation/SKILL.md",
+        "skills/common/multimodal-vision-audio-and-ple-disaggregation/SKILL.md",
+    ],
+    "grammar": [
+        "skills/common/constrained-decoding-and-logit-processors/SKILL.md",
+        "skills/common/zero-bubble-async-pipeline-and-sampling/SKILL.md",
+    ],
+    "structured-output": [
+        "skills/common/constrained-decoding-and-logit-processors/SKILL.md",
+        "skills/common/tokenizer-template-and-streaming-text-io/SKILL.md",
+    ],
+    "embedding": [
+        "skills/common/embedding-rerank-and-pooling-serving/SKILL.md",
+        "skills/common/attention-kernel-scheduling-and-split-kv/SKILL.md",
+    ],
+    "rerank": [
+        "skills/common/embedding-rerank-and-pooling-serving/SKILL.md",
+        "skills/common/attention-kernel-scheduling-and-split-kv/SKILL.md",
+    ],
+    "sustained-edge": [
+        "skills/common/serving-loop-admission-and-request-lifetimes/SKILL.md",
+        "skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md",
+    ],
+    "thermal": [
+        "skills/common/serving-loop-admission-and-request-lifetimes/SKILL.md",
+        "skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md",
+    ],
+    "untrusted-loader": [
+        "skills/common/new-model-bring-up-and-golden-parity/SKILL.md",
+        "skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md",
     ],
 }
 

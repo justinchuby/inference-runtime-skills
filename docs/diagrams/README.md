@@ -25,7 +25,7 @@ flowchart TD
     Plat -->|"x86-64 / Hybrid MoE"| X86["platforms/x86-cpu<br/>AVX-512/AMX, CCD/NUMA, M_e* Hybrid MoE"]
     Plat -->|"NVMe / OS VM / UMA"| HostIO["platforms/host-os-storage-io<br/>Direct I/O, WDDM/UMA Clamps, 100ms Renew"]
 
-    CUDA & Metal & ROCm & VK & Edge & X86 & HostIO --> Verify["Common: 5-Gate Contract (G1–G14)<br/>+ Dual Cosine/Norm + Cold ABBA"]
+    CUDA & Metal & ROCm & VK & Edge & X86 & HostIO --> Verify["Common: 5-Gate Contract (G1–G21)<br/>+ Dual Cosine/Norm + Fuzz + Cold ABBA"]
 ```
 
 ## 2. Speculative Decoding & Hybrid State Decision Tree ([`speculative-and-hybrid-decision-tree.mmd`](speculative-and-hybrid-decision-tree.mmd))
@@ -214,7 +214,7 @@ flowchart TD
     Cat -->|"Apple Silicon UMA / Metal NAX"| D9["D9: ZeroCopy-UMA-NAX-Engine<br/>qmv_nax/qmm_int_nax + MoeMega >=64B<br/>+ log2(v_scale) PV + F_NOCACHE pread"]
     Cat -->|"VLM / Audio / Omni / PLE"| D10["D10: Disaggregated-ZeroCopy-Omni-PLE<br/>Salted ViT Lease + 3D-mRoPE DART<br/>+ Streaming Codec-AR + SSD PLE Gather"]
 
-    D1 & D2 & D3 & D4 & D5 & D6 & D7 & D8 & D9 & D10 --> Verify["Gates G1-G14:<br/>SASS ACQBULK + Dual KL/Noise Tier<br/>+ Cold ABBA + UMA/NAX/Omni Gates"]
+    D1 & D2 & D3 & D4 & D5 & D6 & D7 & D8 & D9 & D10 --> Verify["Gates G1-G21:<br/>SASS ACQBULK + Dual KL/Noise Tier<br/>+ Cold ABBA + Lifecycle/Serving Gates"]
 ```
 
 ## 10. x86-64 CPU, CCD/NUMA & Hybrid GPU+x86 MoE Router ([`x86-cpu-moe-and-hybrid-router.mmd`](x86-cpu-moe-and-hybrid-router.mmd))
@@ -267,15 +267,15 @@ flowchart TD
     QMV & QmvMma & QMM & MoeSmall & MoeBig & Attn & MM --> Gate13["Enforce Gate G13:\nNo [64,4E) Sort Waste, No Unfused Quant-KV SDPA,\nActive Idle Keepalive & Dual Accuracy Tier"]
 ```
 
-## 12. 28-Skill Expected-vs-Surprising Distribution Dashboard ([`skill-surprise-distribution.svg`](skill-surprise-distribution.svg))
+## 12. 36-Skill Expected-vs-Surprising Distribution Dashboard ([`skill-surprise-distribution.svg`](skill-surprise-distribution.svg))
 
-Visualizes the independent 28-skill surprise evaluation ([`../cross-pollination/skill-surprise-analysis.md`](../cross-pollination/skill-surprise-analysis.md), [`../../skills/surprise_scores.json`](../../skills/surprise_scores.json)): histogram + tier breakdown (**Panel A**), all 28 skills ranked `1.0–9.8/10` with flagship callouts (**Panel B**), and `S1` conventional-wisdom reversal vs `S2` undocumented silicon/compiler/OS behavior (**Panel C**).
+Visualizes the independent 36-skill surprise evaluation ([`../cross-pollination/skill-surprise-analysis.md`](../cross-pollination/skill-surprise-analysis.md), [`../../skills/surprise_scores.json`](../../skills/surprise_scores.json)): histogram + tier breakdown (**Panel A**), all 36 skills ranked `1.0–9.8/10` (mean `7.89`, median `8.15`) with flagship callouts (**Panel B**), and `S1` conventional-wisdom reversal vs `S2` undocumented silicon/compiler/OS behavior (**Panel C**).
 
-![28-Skill Surprise Distribution](skill-surprise-distribution.svg)
+![36-Skill Surprise Distribution](skill-surprise-distribution.svg)
 
-## 13. 28-Skill Surprise × Measured Effectiveness Quadrant Dashboard ([`skill-surprise-vs-effectiveness.svg`](skill-surprise-vs-effectiveness.svg))
+## 13. 36-Skill Surprise × Measured Effectiveness Quadrant Dashboard ([`skill-surprise-vs-effectiveness.svg`](skill-surprise-vs-effectiveness.svg))
 
-Visualizes the joint 28-skill **Surprise × Effectiveness** portfolio ([`../cross-pollination/skill-effectiveness-and-quadrant-analysis.md`](../cross-pollination/skill-effectiveness-and-quadrant-analysis.md), [`../../skills/surprise_scores.json`](../../skills/surprise_scores.json)): 4-quadrant scatter plot (`S >= 7.5`, `E >= 7.5` cutoffs; `16` Hidden Goldmines, `2` Core Pillars, `6` Subtle Traps & Guards, `4` Foundations & Plumbing; `r = +0.651` overall vs `r = -0.348` inside `S >= 7.5`) plus ranked effectiveness bars (`2.3–9.1/10`, mean `7.40`).
+Visualizes the joint 36-skill **Surprise × Effectiveness** portfolio ([`../cross-pollination/skill-effectiveness-and-quadrant-analysis.md`](../cross-pollination/skill-effectiveness-and-quadrant-analysis.md), [`../../skills/surprise_scores.json`](../../skills/surprise_scores.json)): 4-quadrant scatter plot (`S >= 7.5`, `E >= 7.5` cutoffs; `24` Hidden Goldmines, `2` Core Pillars, `6` Subtle Traps & Guards, `4` Foundations & Plumbing; `r = +0.657` overall vs `r = -0.296` inside `S >= 7.5`) plus ranked effectiveness bars (`2.3–9.1/10`, mean `7.56`).
 
-![28-Skill Surprise vs Effectiveness Quadrant Dashboard](skill-surprise-vs-effectiveness.svg)
+![36-Skill Surprise vs Effectiveness Quadrant Dashboard](skill-surprise-vs-effectiveness.svg)
 

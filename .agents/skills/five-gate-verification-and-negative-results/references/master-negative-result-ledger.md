@@ -84,7 +84,7 @@ Record source and binary revisions, compiler and arch, model and input digests, 
 Attach pass/fail for the four earlier gates, active gates below, threshold/significance rationale, red-control detections and negative outcomes.
 Use a content hash or signed release/CI record where required, not a claim that an unverified handwritten receipt is authenticated.
 
-## Named subsystem gates G1–G14
+## Named subsystem gates G1–G21
 
 | Gate | Fixture and passing condition |
 |---|---|
@@ -102,6 +102,13 @@ Use a content hash or signed release/CI record where required, not a claim that 
 | G12 x86 and hybrid experts | No invalid instructions, saturated byte mismatch or dirty AMX tile-state preemptions; performance-core barrier p99 <5 us and calibrated >=1.15x baseline in qualified hybrid regime |
 | G13 Apple UMA + NAX | <=32 capped residency sets, idle TTFT <=1.3x warm, no wasted `[64,4E)` sorts for `E` experts; quantized KV KL p99 <=0.005, test bypass sector eligibility and cold storage |
 | G14 multimodal and PLE/ViT | Zero cross-media/tenant/adapter/epoch hits; retained 3D rotary positions match the original grid exactly; quality within preset per-task bound; zero stale lease use, cap overshoot or unhandled read errors |
+| G15 text I/O and template parity | Pretokenizer regex fingerprint match, split UTF-8 byte hold-back without U+FFFD leaks, O(1) frontier stop/`<think>`/`<tool_call>` parity vs batch decode, control-only added-token masking, and multi-turn Jinja prefix stability |
+| G16 Day-0 model golden parity | Zero unconsumed or duplicate checkpoint tensors, strict refusal on ambiguous config keys, and teacher-forced layer-by-layer parity (`diff_inference_trace.py`) at real dimensions and past `original_max_position_embeddings` before kernel tuning |
+| G17 RoPE and numerical stability | FP64/FP32 range-reduced `pos * inv_freq` parity up to max context, `NORM` vs `NEOX` layout match, YaRN/LongRoPE `mscale` fidelity, and zero non-finite activations across FP16 residual/embed scales, `softcap`, and fully masked rows |
+| G18 offline calibration and Pareto BPW | Chat-templated multilingual/code/JSON calibration coverage, rare-expert MoE token quotas, protected router/norm/sink tensors, and non-dominated KL-vs-BPW Pareto recipe verification (`bpw_budget_planner.py`) |
+| G19 serving admission and fence-safe drain | Open-loop 2x burst + slow-reader + mid-flight disconnect soak with bounded `429`/`503` credit rejection, immediate first-token + `min(k, 10 ms)` SSE coalescing, `0` live-slot reuse before device/RDMA fences complete, and full memory recovery |
+| G20 untrusted container hardening | 100% pre-allocation/pre-mmap checked-`u64` rejection across all 40 malformed `safetensors`/`GGUF`/alignment/offset/overflow classes (`safetensors_header_fuzz.py`), zero `pickle` in serving workers, bounded grammar/template budgets, and faulted-GPU worker quarantine |
+| G21 cluster P/D and E/P/D goodput | Open-loop `req/s/GPU` win over tuned colocated chunked prefill under joint TTFT+TPOT SLO (`pd_disaggregation_advisor.py`), versioned KV/3D-mRoPE wire ABI validation, heterogeneous `TP_P != TP_D` shard parity, and bounded TTL orphan-lease reclamation on peer loss |
 
 ### G14 negative controls
 
@@ -160,6 +167,12 @@ Entries include measured negative results, code-audited correctness failures, an
 | 42 | Strata x86 media receipt | Submit-thread starvation: 10.1 s baseline vs up to 193 s | Disjoint passive media pool |
 | 43 | MLX #5069 | Shared memory assumption failed on devices with smaller opt-in limits | Query actual budget |
 | 44 | Magnitude Vulkan port | Driver lowering reorganized precise fused math or crashed with duplicate cooperative-matrix zero constructors | Qualify `OpFmaKHR` and a single zero helper |
+| 45 | llama.cpp #17786 / TensorFold `d5cca5aa0` | `std::regex` pretokenizer stack-overflowed on long ASCII runs; full-reply stop/think rescan went O(N^2) | Non-backtracking DFA/scanner and O(1) frontier cursors (`G15`) |
+| 46 | TensorFold `ergo_rope64` / llama.cpp #30206 | BF16 `pos * inv_freq` hit 2–512 rad phase error; truncated YaRN dims collapsed long-context perplexity | FP64 Cody-Waite / FP32 phase reduction and exact `mscale` (`G17`) |
+| 47 | MLX LM #1880 / TensorRT-Edge-LLM `zh_en_mixed` | Cross-group GPTQ Cholesky index shift and English-only static `amax` clipped CJK/tool activations | Global-to-group Hessian indexing and multilingual/code calibration (`G18`) |
+| 48 | LiteRT-LM `79da172` / TensorFold `bafe90a` | Client disconnect recycled KV/pinned slots while async DMA or CUDA Graph still wrote to them | 5-state `draining -> reclaimed` lease gated on device/RDMA fences (`G19`) |
+| 49 | TensorFold `2838386f5` / MLX #4887 / llama.cpp `b069e52` | Unchecked `8 + header_len` wrapped `u64` and unaligned GGUF metadata triggered UB before tensor reads | Checked `u64` interval bounds and aligned header copy before `mmap`/alloc (`G20`) |
+| 50 | DistServe / SGLang #19746 / vLLM NIXL | Unpriced `P/D` KV wire transfer underperformed colocated chunked prefill on short-decode or slow-NIC fabrics | Require `T_xfer < T_colocated_interference` and open-loop `req/s/GPU` win (`G21`) |
 
 The sources include the 14-engine synthesis; cross-engine rows are intentionally labeled by the actual measured or inspected runtime. Absence of a negative receipt for an engine is not proof of success.
 Use this ledger as an admission checklist, then append newly qualified failures to the owning repository's ledger with the workload, testable replacement and uncertainty.

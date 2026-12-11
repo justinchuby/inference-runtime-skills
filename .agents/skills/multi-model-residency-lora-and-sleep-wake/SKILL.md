@@ -22,6 +22,7 @@ Look here if device memory remains occupied after sleep, a rare adapter waits in
 Choose the narrowest sharing that fits: one base with many adapters, one device time-sliced across models, or two genuinely complementary workloads at once.
 The audited `B25–B31` failure cases cover starvation, rank padding, stale graph/collective buffers, corrupt wakes, bandwidth collision, bad eviction, and compounded handoff drift.
 Use the [adapter and wake playbook](references/multi-lora-and-vmm-sleep-wake-internals.md) and [co-residency and handoff playbook](references/co-residency-gdsf-and-cross-model-handoff.md) for allocation lifetimes and gates.
+For [on-device adaptation and looped depth](references/on-device-lora-tta-and-looped-adapters.md), publish immutable adapter generations and scope state to the exact weights and execution visits.
 
 ## Quantitative Crossovers & Equations
 

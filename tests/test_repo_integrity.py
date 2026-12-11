@@ -88,13 +88,13 @@ def _seed_minimal_repo(root: pathlib.Path) -> None:
 
 def test_live_repository_passes_all_validation_checks() -> None:
     """The live repository must pass all frontmatter, section, link, token-budget, and script checks."""
-    errors, stats = validate_repo.validate_repository(REPO_ROOT, require_min_skills=28, run_scripts=True)
+    errors, stats = validate_repo.validate_repository(REPO_ROOT, require_min_skills=36, run_scripts=True)
     formatted = "\n\n".join(err.format(REPO_ROOT) for err in errors)
     assert not errors, f"Live repository failed validation:\n{formatted}"
-    assert stats["markdown_files"] >= 88
-    assert stats["skill_files"] == 28
-    assert stats["repo_scripts"] >= 3
-    assert stats["skill_scripts"] >= 10
+    assert stats["markdown_files"] >= 130
+    assert stats["skill_files"] == 36
+    assert stats["repo_scripts"] >= 4
+    assert stats["skill_scripts"] >= 18
     agents_bytes = len((REPO_ROOT / "AGENTS.md").read_bytes())
     assert agents_bytes <= 8192, f"AGENTS.md exceeds 8 KB router budget ({agents_bytes} bytes > 8192)"
 
@@ -110,7 +110,7 @@ def test_install_skills_discovers_all_suite_skills_with_unique_slugs() -> None:
 
     found = installer.discover_skill_dirs(REPO_ROOT)
     slugs = [p.name for p in found]
-    assert len(found) == 28
+    assert len(found) == 36
     assert len(slugs) == len(set(slugs)), f"Duplicate skill slugs detected: {slugs}"
     for required_slug in (
         "router",
@@ -122,6 +122,14 @@ def test_install_skills_discovers_all_suite_skills_with_unique_slugs() -> None:
         "multi-agent-program-scheduling-and-tool-wait-kv",
         "multi-model-residency-lora-and-sleep-wake",
         "multimodal-vision-audio-and-ple-disaggregation",
+        "new-model-bring-up-and-golden-parity",
+        "tokenizer-template-and-streaming-text-io",
+        "positional-encoding-and-numerical-stability",
+        "offline-quantization-and-calibration",
+        "serving-loop-admission-and-request-lifetimes",
+        "cluster-pd-and-epd-disaggregation",
+        "constrained-decoding-and-logit-processors",
+        "embedding-rerank-and-pooling-serving",
         "tiered-nvme-uma-and-os-vm-streaming",
         "blackwell-sm100-vs-sm120-kernels",
         "x86-avx512-amx-numa-and-hybrid-moe",
@@ -541,7 +549,15 @@ def test_surprise_scores_registry_and_dashboard_integrity() -> None:
     roadmap_text = roadmap_path.read_text(encoding="utf-8")
     for required_marker in ("P0.1", "P0.7", "P1.1", "P1.5", "P2.1", "P2.3"):
         assert required_marker in roadmap_text
-    assert (REPO_ROOT / "skills" / "router" / "references" / "genai-perf-primer-for-novices.md").is_file()
+    for router_ref in (
+        "genai-perf-primer-for-novices.md",
+        "capacity-and-roofline-feasibility-worksheet.md",
+        "runtime-subsystem-map-and-build-order.md",
+        "model-architecture-to-engine-atlas.md",
+        "kernel-engineering-101.md",
+        "beyond-sota-composites.md",
+    ):
+        assert (REPO_ROOT / "skills" / "router" / "references" / router_ref).is_file()
     for checklist_doc in (
         "README.md",
         "by-device.md",
@@ -550,6 +566,12 @@ def test_surprise_scores_registry_and_dashboard_integrity() -> None:
         "hardware-caching-and-alignment.md",
         "profiling-and-timing-pitfalls.md",
         "modern-attentions-and-sparse-indexers.md",
+        "new-model-bring-up.md",
+        "riscv-rvv-and-ime-checklist.md",
+        "end-to-end-worked-recipes.md",
+        "serving-api-semantics.md",
+        "untrusted-model-and-loader-hardening.md",
+        "sustained-edge-performance.md",
     ):
         assert (REPO_ROOT / "docs" / "checklists" / checklist_doc).is_file()
     modern_attn_text = (REPO_ROOT / "docs" / "checklists" / "modern-attentions-and-sparse-indexers.md").read_text(
@@ -558,8 +580,8 @@ def test_surprise_scores_registry_and_dashboard_integrity() -> None:
     assert "Gated Residual" in modern_attn_text and "Sinkhorn" in modern_attn_text
 
     payload = json.loads(registry_path.read_text(encoding="utf-8"))
-    assert payload["summary"]["count"] == 28
-    assert len(payload["skills"]) == 28
+    assert payload["summary"]["count"] == 36
+    assert len(payload["skills"]) == 36
     svg_text = svg_path.read_text(encoding="utf-8")
     quadrant_svg_text = quadrant_svg_path.read_text(encoding="utf-8")
 
@@ -904,4 +926,121 @@ def test_archived_links_agents_mirror_parity_and_github_skills_ban(tmp_path: pat
 
     errors2, _ = validate_repo.validate_repository(tmp_path, run_scripts=False)
     assert [e.check for e in errors2] == ["agents-mirror-mismatch"]
+
+
+def test_wave9_new_skills_routing_and_cli_tools() -> None:
+    """Verify Wave 9 routing across all 8 new Common skills, RISC-V vendor support, and new CLI tools."""
+    import json
+    import subprocess
+
+    expected_routes = (
+        ("bring-up", "skills/common/new-model-bring-up-and-golden-parity/SKILL.md"),
+        ("parity", "skills/common/new-model-bring-up-and-golden-parity/SKILL.md"),
+        ("tokenizer", "skills/common/tokenizer-template-and-streaming-text-io/SKILL.md"),
+        ("rope", "skills/common/positional-encoding-and-numerical-stability/SKILL.md"),
+        ("calibration", "skills/common/offline-quantization-and-calibration/SKILL.md"),
+        ("serving", "skills/common/serving-loop-admission-and-request-lifetimes/SKILL.md"),
+        ("pd-disagg", "skills/common/cluster-pd-and-epd-disaggregation/SKILL.md"),
+        ("grammar", "skills/common/constrained-decoding-and-logit-processors/SKILL.md"),
+        ("embedding", "skills/common/embedding-rerank-and-pooling-serving/SKILL.md"),
+    )
+    for symptom, expected_skill in expected_routes:
+        res = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "scripts" / "route.py"), "--vendor", "nvidia", "--symptom", symptom, "--json"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        payload = json.loads(res.stdout)
+        assert expected_skill in payload["common_skills"], f"{symptom} did not route to {expected_skill}"
+        assert expected_skill in payload["surprise_scores"]
+        assert expected_skill in payload["effectiveness_scores"]
+
+    rv_res = subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / "scripts" / "route.py"),
+            "--vendor",
+            "riscv",
+            "--driver",
+            "cpu",
+            "--model-features",
+            "riscv",
+            "--symptom",
+            "decode",
+            "--json",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    rv_payload = json.loads(rv_res.stdout)
+    assert any("riscv-rvv-and-ime-checklist.md" in g for g in rv_payload["guardrails"])
+
+    for cli_script in (
+        REPO_ROOT / "scripts" / "trace_to_route.py",
+        REPO_ROOT / "scripts" / "safetensors_header_fuzz.py",
+        REPO_ROOT / "skills" / "router" / "scripts" / "inference_budget.py",
+        REPO_ROOT / "skills" / "common" / "new-model-bring-up-and-golden-parity" / "scripts" / "diff_inference_trace.py",
+        REPO_ROOT / "skills" / "common" / "tokenizer-template-and-streaming-text-io" / "scripts" / "stream_text_io_selftest.py",
+        REPO_ROOT / "skills" / "common" / "positional-encoding-and-numerical-stability" / "scripts" / "rope_layout_probe.py",
+        REPO_ROOT / "skills" / "common" / "offline-quantization-and-calibration" / "scripts" / "bpw_budget_planner.py",
+        REPO_ROOT / "skills" / "common" / "serving-loop-admission-and-request-lifetimes" / "scripts" / "serving_admission_and_lease_sim.py",
+        REPO_ROOT / "skills" / "common" / "cluster-pd-and-epd-disaggregation" / "scripts" / "pd_disaggregation_advisor.py",
+        REPO_ROOT / "skills" / "common" / "constrained-decoding-and-logit-processors" / "scripts" / "grammar_and_penalty_probe.py",
+        REPO_ROOT / "skills" / "common" / "embedding-rerank-and-pooling-serving" / "scripts" / "embedding_and_rerank_probe.py",
+    ):
+        assert cli_script.is_file(), f"Missing Wave 9 script: {cli_script}"
+        st_res = subprocess.run(
+            [sys.executable, str(cli_script), "--self-test"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        assert st_res.returncode == 0
+
+
+def test_selective_external_install_has_zero_broken_markdown_links(tmp_path: pathlib.Path) -> None:
+    """P2.3 smoke test: selective external copy install rewrites uninstalled/doc links so zero links break."""
+    import subprocess
+
+    ext_repo = tmp_path / "external_engine_repo"
+    ext_repo.mkdir(parents=True)
+    subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / "scripts" / "install_skills.py"),
+            "--target-repo",
+            str(ext_repo),
+            "--agent",
+            "codex",
+            "--mode",
+            "copy",
+            "--skill",
+            "router",
+            "--skill",
+            "new-model-bring-up-and-golden-parity",
+            "--skill",
+            "constrained-decoding-and-logit-processors",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    installed_root = ext_repo / ".agents" / "skills"
+    for slug in (
+        "router",
+        "new-model-bring-up-and-golden-parity",
+        "constrained-decoding-and-logit-processors",
+    ):
+        assert (installed_root / slug / "SKILL.md").is_file()
+    assert not (installed_root / "m-regime-matmul-and-quant-ladders").exists()
+
+    md_files = sorted(ext_repo.rglob("*.md"))
+    assert len(md_files) >= 6
+    link_errors = validate_repo.validate_markdown_links(ext_repo, md_files)
+    formatted = "\n\n".join(err.format(ext_repo) for err in link_errors)
+    assert not link_errors, f"Selective external skill install produced broken Markdown links:\n{formatted}"
+
 

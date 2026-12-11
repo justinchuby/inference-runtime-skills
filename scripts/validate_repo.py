@@ -1169,7 +1169,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     default_repo_root = pathlib.Path(__file__).resolve().parent.parent
     effective_min_skills = (
-        28 if (args.min_skills == 0 and repo_root.resolve() == default_repo_root) else args.min_skills
+        36 if (args.min_skills == 0 and repo_root.resolve() == default_repo_root) else args.min_skills
     )
 
     errors, stats = validate_repository(

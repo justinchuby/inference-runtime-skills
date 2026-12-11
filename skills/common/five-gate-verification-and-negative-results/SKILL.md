@@ -54,9 +54,10 @@ write_receipt(commit, compiler, hardware, thresholds, traces, failures)
 4. **Serve:** interleave baseline A, candidate B, B, A; pin clocks where supported and record temperature and workload. Measure first token and per-output-token delay, concurrent request fairness, and prefill work actually executed.
 5. **Receipt:** bind device, driver, compiler, model, input hashes, shape, clock, binary findings, numerical metrics and negative controls to the measured revision.
 
-Extended gates `G1..G14` are named fixtures, not a second run order.
+Extended gates `G1..G21` are named fixtures, not a second run order.
 For a mixture-of-experts (MoE) route swap, inspect the top expert-score margin and key/value (KV) or recurrent state cosine. `>0.991` with a measured one-unit-in-last-place tie supports a routing hypothesis, not a blanket exemption.
 G14 requires media hash isolation, three-axis multimodal rotary position embedding (3D-mRoPE) pruning fidelity, and per-layer embedding (PLE) / vision transformer (ViT) lease safety.
+Lifecycle and serving gates cover the full boundary around the forward pass: G15 checks pretokenizer regex identity, split-UTF-8 and stop-string streaming frontiers, control-token isolation, and multi-turn template prefix stability; G16 requires zero unconsumed checkpoint tensors and layer-by-layer teacher-forced parity past base context before kernel tuning; G17 verifies high-precision rotary angle reduction, pair-layout parity, attention scaling, and finite softcap/masked-row bounds; G18 checks templated multilingual/code calibration, rare-expert quotas, and non-dominated target-bits-per-weight Pareto selection; G19 enforces multi-resource credit admission and device-fence-gated slot reclamation under burst, slow-reader, and mid-flight disconnect load; G20 requires pre-allocation checked-integer rejection across all 40 malformed-container classes and zero arbitrary code deserialization in serving workers; and G21 requires disaggregated prefill/decode open-loop goodput to beat tuned chunked prefill with versioned wire contracts and bounded peer-loss lease recovery.
 
 ## Cross-Engine Evidence
 

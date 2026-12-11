@@ -20,6 +20,7 @@ In a profiler, compare bytes and wall time per emitted token, and look for gaps 
 - Use for device-bound small-batch decode, copy-heavy stretches, native Multi-Token Prediction (MTP), or grammar-constrained generation.
 - Diagnose low acceptance, long-context or high-batch regressions, and graphics processing unit (GPU) to host synchronization separately.
 - Read the [drafter and controller matrix](references/drafter-and-controller-matrix.md) for executable contracts, layouts, and fallback rules.
+- For a [diffusion target](references/diffusion-llm-decoding.md), qualify its remasking schedule and commit only finalized, prefix-stable KV; it is not an autoregressive verifier.
 
 ## Quantitative Crossovers & Equations
 

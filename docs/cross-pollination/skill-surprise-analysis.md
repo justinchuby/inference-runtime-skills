@@ -1,14 +1,14 @@
 # What surprised an inference-runtime engineer?
 
-**28 skills, 1.0–9.8/10.** Mean **7.76**, median **8.1**, population SD **1.82**. Platform averaged **8.92** vs **7.29** for Common and **1.0** for the single Router. 10 of 12 Platform skills land in Tier 4. Common gets its highest scores from precision, lifecycle, multimodal/PLE disaggregation, and scheduling inversions rather than from hidden ISA behavior.
+**36 skills, 1.0–9.8/10.** Mean **7.89**, median **8.15**, population SD **1.63**. Platform averaged **8.92** vs **7.65** for Common (`n=23`) and **1.0** for the single Router. 10 of 12 Platform skills and 7 of 23 Common skills land in Tier 4 (`17` total). Common gets its highest scores from precision/RoPE phase drift, KV quantization, tokenizer/text-I/O traps, cluster `P/D` wire pricing, day-0 bring-up parity, offline calibration, and lifecycle/scheduling inversions rather than from hidden ISA behavior.
 
-![28-Skill Surprise Distribution](../diagrams/skill-surprise-distribution.svg)
+![36-Skill Surprise Distribution](../diagrams/skill-surprise-distribution.svg)
 
 > **Canonical machine-readable dataset:** [`skills/surprise_scores.json`](../../skills/surprise_scores.json) (also persisted in every `SKILL.md` frontmatter via `surprise_score`, `surprise_tier`, `effectiveness_score`, and `effectiveness_tier`). Companion effectiveness & 2×2 quadrant audit: [`skill-effectiveness-and-quadrant-analysis.md`](skill-effectiveness-and-quadrant-analysis.md).
 
 ## Scope, calibration, and evidence
 
-Audits all 28 tracked `SKILL.md` files on `main`: `1` Router, `15` Common, and `12` Platform across `7` hardware tracks (`cuda-nvidia`, `apple-silicon-metal`, `amd-rocm-hip`, `vulkan-intel-xpu-webgpu`, `mobile-npu-arm-cpu`, `host-os-storage-io`, and `x86-cpu`), alongside the [Wave 3 14-runtime synthesis](wave3-14-runtime-synthesis.md), [Wave 4 multi-agent & multi-model synthesis](multi-agent-and-multi-model-serving.md), [Wave 5 x86-64 CPU, MoE & multimodal synthesis](x86-cpu-moe-and-multimodal-synthesis.md), and [Wave 6 Apple Silicon / Metal / MLX synthesis](mlx-metal-moe-and-multimodal-synthesis.md).
+Audits all 36 tracked `SKILL.md` files on `main`: `1` Router, `23` Common, and `12` Platform across `7` hardware tracks (`cuda-nvidia`, `apple-silicon-metal`, `amd-rocm-hip`, `vulkan-intel-xpu-webgpu`, `mobile-npu-arm-cpu`, `host-os-storage-io`, and `x86-cpu`), alongside the [Wave 3 14-runtime synthesis](wave3-14-runtime-synthesis.md), [Wave 4 multi-agent & multi-model synthesis](multi-agent-and-multi-model-serving.md), [Wave 5 x86-64 CPU, MoE & multimodal synthesis](x86-cpu-moe-and-multimodal-synthesis.md), [Wave 6 Apple Silicon / Metal / MLX synthesis](mlx-metal-moe-and-multimodal-synthesis.md), and the [Wave 9 Missing-Guides Roadmap](missing-guides-roadmap.md).
 
 The 14 engine/family labels are TensorRT-Edge-LLM, TensorFold, llama.cpp, mlx-lm, MLX, LiteRT-LM, SGLang, vLLM, FlashInfer, ExecuTorch, uzu, Basalt, Strata/RustingStrata (one family), and Magnitude. This is an audit of the skill corpus, not fourteen independent reproductions.
 
@@ -30,8 +30,8 @@ The 14 engine/family labels are TensorRT-Edge-LLM, TensorFold, llama.cpp, mlx-lm
 |---|---:|---:|
 | 1 · Foundational / Expected | 0.0–4.4 | 2 |
 | 2 · Nuanced Crossovers | 4.5–6.4 | 3 |
-| 3 · Counterintuitive Traps | 6.5–8.2 | 11 |
-| 4 · Paradigm-Shifting / Folklore-Breaking | 8.3–10.0 | 12 |
+| 3 · Counterintuitive Traps | 6.5–8.2 | 14 |
+| 4 · Paradigm-Shifting / Folklore-Breaking | 8.3–10.0 | 17 |
 
 | Rank | Skill | Layer | Score | Tier | S1 | S2 | S3 | S4 | Flagship |
 |---:|---|---|---:|---:|---:|---:|---:|---:|---|
@@ -41,28 +41,36 @@ The 14 engine/family labels are TensorRT-Edge-LLM, TensorFold, llama.cpp, mlx-lm
 | 4 | [unified-memory-residency-and-command-encoders](#unified-memory-residency-and-command-encoders) | Platform | **9.2** | 4 | 10.0 | 9.8 | 6.3 | 9.8 | 56.3x from residency sharding |
 | 5 | [blackwell-sm100-vs-sm120-kernels](#blackwell-sm100-vs-sm120-kernels) | Platform | **9.1** | 4 | 9.3 | 10.0 | 7.5 | 9.3 | Blackwell splits at TMEM |
 | 6 | [kv-quantization-and-tail-accuracy](#kv-quantization-and-tail-accuracy) | Common | **9.0** | 4 | 9.6 | 8.1 | 9.6 | 8.6 | FP8 reverses by GPU |
-| 7 | [rdna-cdna-wmma-and-vgpr-discipline](#rdna-cdna-wmma-and-vgpr-discipline) | Platform | **8.9** | 4 | 9.3 | 9.1 | 7.5 | 9.1 | Exact INT8, drifting BF16 |
-| 8 | [tiered-nvme-uma-and-os-vm-streaming](#tiered-nvme-uma-and-os-vm-streaming) | Platform | **8.9** | 4 | 9.5 | 9.3 | 6.8 | 9.3 | Live VRAM budget beats startup |
-| 9 | [heterogeneous-npu-disaggregation-and-zero-copy](#heterogeneous-npu-disaggregation-and-zero-copy) | Platform | **8.8** | 4 | 9.4 | 9.0 | 6.8 | 9.4 | COW restores prime dimensions |
-| 10 | [x86-avx512-amx-numa-and-hybrid-moe](#x86-avx512-amx-numa-and-hybrid-moe) | Platform | **8.8** | 4 | 9.1 | 8.5 | 8.3 | 9.0 | Cold experts stay near RAM |
-| 11 | [vulkan-coopmat-command-batching-and-tp](#vulkan-coopmat-command-batching-and-tp) | Platform | **8.7** | 4 | 9.2 | 9.2 | 6.4 | 9.4 | Waste shared memory to go faster |
-| 12 | [liveness-safe-graph-fusion-and-arenas](#liveness-safe-graph-fusion-and-arenas) | Common | **8.5** | 4 | 9.3 | 7.6 | 7.5 | 9.3 | madvise reverts patch |
-| 13 | [arm-kleidiai-sme-sve-and-big-little-scheduling](#arm-kleidiai-sme-sve-and-big-little-scheduling) | Platform | **8.1** | 3 | 8.4 | 8.2 | 8.6 | 7.1 | More SME threads, less speed |
-| 14 | [memory-arbitration-elastic-kv-and-expert-tiering](#memory-arbitration-elastic-kv-and-expert-tiering) | Common | **8.1** | 3 | 8.6 | 6.5 | 9.4 | 8.0 | All layers share a VMM page |
-| 15 | [multi-model-residency-lora-and-sleep-wake](#multi-model-residency-lora-and-sleep-wake) | Common | **8.1** | 3 | 8.3 | 6.0 | 9.3 | 9.0 | Bridge once; heal exact KV |
-| 16 | [multi-agent-program-scheduling-and-tool-wait-kv](#multi-agent-program-scheduling-and-tool-wait-kv) | Common | **8.0** | 3 | 9.5 | 3.9 | 9.1 | 9.4 | Fairness can collapse goodput |
-| 17 | [multimodal-vision-audio-and-ple-disaggregation](#multimodal-vision-audio-and-ple-disaggregation) | Common | **7.9** | 3 | 8.4 | 6.2 | 8.5 | 8.6 | PLE != MoE; keep 3D-mRoPE coords |
-| 18 | [hybrid-recurrent-and-sparse-attention](#hybrid-recurrent-and-sparse-attention) | Common | **7.8** | 3 | 8.7 | 4.1 | 9.5 | 9.0 | Sparse softmax hurts retrieval |
-| 19 | [intel-xe2-sycl-and-webgpu-streaming](#intel-xe2-sycl-and-webgpu-streaming) | Platform | **7.8** | 3 | 8.0 | 8.5 | 7.0 | 7.2 | Grid order rescues KV reuse |
-| 20 | [moe-routing-and-out-of-core-streaming](#moe-routing-and-out-of-core-streaming) | Common | **7.8** | 3 | 8.7 | 5.6 | 7.6 | 9.1 | One ULP splits TP ranks |
-| 21 | [adaptive-speculative-decoding](#adaptive-speculative-decoding) | Common | **7.7** | 3 | 9.5 | 3.5 | 8.7 | 8.7 | Faster verify, slower decode |
-| 22 | [attention-kernel-scheduling-and-split-kv](#attention-kernel-scheduling-and-split-kv) | Common | **7.7** | 3 | 8.3 | 5.0 | 9.7 | 8.1 | Reverse K, zero V loads |
-| 23 | [determinism-batch-invariance-and-autotuning](#determinism-batch-invariance-and-autotuning) | Common | **6.9** | 3 | 7.1 | 4.5 | 7.9 | 8.3 | One kernel, exact Split-K |
-| 24 | [radix-kv-prefix-and-swa-caching](#radix-kv-prefix-and-swa-caching) | Common | **6.2** | 2 | 7.3 | 2.5 | 7.6 | 7.4 | Replay answer after `<think>` |
-| 25 | [zero-bubble-async-pipeline-and-sampling](#zero-bubble-async-pipeline-and-sampling) | Common | **5.9** | 2 | 6.3 | 4.0 | 6.2 | 7.3 | Skip final-block prompt work |
-| 26 | [m-regime-matmul-and-quant-ladders](#m-regime-matmul-and-quant-ladders) | Common | **5.7** | 2 | 6.3 | 3.6 | 6.4 | 6.5 | W4A4 loses at small M |
-| 27 | [five-gate-verification-and-negative-results](#five-gate-verification-and-negative-results) | Common | **4.0** | 1 | 3.5 | 2.5 | 3.8 | 6.8 | Cosine misses scale drift |
-| 28 | [router](#router) | Router | **1.0** | 1 | 1.5 | 0.5 | 0.5 | 1.3 | UMA label hides four paths |
+| 7 | [tiered-nvme-uma-and-os-vm-streaming](#tiered-nvme-uma-and-os-vm-streaming) | Platform | **8.9** | 4 | 9.5 | 9.3 | 6.8 | 9.3 | Live VRAM budget beats startup |
+| 8 | [positional-encoding-and-numerical-stability](#positional-encoding-and-numerical-stability) | Common | **8.9** | 4 | 9.4 | 8.4 | 8.6 | 9.0 | BF16 RoPE loses whole radians |
+| 9 | [rdna-cdna-wmma-and-vgpr-discipline](#rdna-cdna-wmma-and-vgpr-discipline) | Platform | **8.9** | 4 | 9.3 | 9.1 | 7.5 | 9.1 | Exact INT8, drifting BF16 |
+| 10 | [heterogeneous-npu-disaggregation-and-zero-copy](#heterogeneous-npu-disaggregation-and-zero-copy) | Platform | **8.8** | 4 | 9.4 | 9.0 | 6.8 | 9.4 | COW restores prime dimensions |
+| 11 | [x86-avx512-amx-numa-and-hybrid-moe](#x86-avx512-amx-numa-and-hybrid-moe) | Platform | **8.8** | 4 | 9.1 | 8.5 | 8.3 | 9.0 | Cold experts stay near RAM |
+| 12 | [vulkan-coopmat-command-batching-and-tp](#vulkan-coopmat-command-batching-and-tp) | Platform | **8.7** | 4 | 9.2 | 9.2 | 6.4 | 9.4 | Waste shared memory to go faster |
+| 13 | [tokenizer-template-and-streaming-text-io](#tokenizer-template-and-streaming-text-io) | Common | **8.6** | 4 | 9.2 | 7.6 | 8.2 | 9.2 | 69 pre-tokenizers + O(N^2) stops |
+| 14 | [liveness-safe-graph-fusion-and-arenas](#liveness-safe-graph-fusion-and-arenas) | Common | **8.5** | 4 | 9.3 | 7.6 | 7.5 | 9.3 | madvise reverts patch |
+| 15 | [cluster-pd-and-epd-disaggregation](#cluster-pd-and-epd-disaggregation) | Common | **8.5** | 4 | 9.2 | 7.8 | 8.2 | 8.6 | 512 MiB KV wire vs 114× MLA |
+| 16 | [new-model-bring-up-and-golden-parity](#new-model-bring-up-and-golden-parity) | Common | **8.4** | 4 | 9.0 | 7.0 | 8.0 | 9.5 | Shape-erased goldens lie |
+| 17 | [offline-quantization-and-calibration](#offline-quantization-and-calibration) | Common | **8.3** | 4 | 8.8 | 7.2 | 8.4 | 8.7 | English-only amax clips CJK/JSON |
+| 18 | [serving-loop-admission-and-request-lifetimes](#serving-loop-admission-and-request-lifetimes) | Common | **8.2** | 3 | 8.6 | 7.6 | 7.8 | 8.7 | Cancel without fence corrupts DMA |
+| 19 | [memory-arbitration-elastic-kv-and-expert-tiering](#memory-arbitration-elastic-kv-and-expert-tiering) | Common | **8.1** | 3 | 8.6 | 6.5 | 9.4 | 8.0 | All layers share a VMM page |
+| 20 | [arm-kleidiai-sme-sve-and-big-little-scheduling](#arm-kleidiai-sme-sve-and-big-little-scheduling) | Platform | **8.1** | 3 | 8.4 | 8.2 | 8.6 | 7.1 | More SME threads, less speed |
+| 21 | [constrained-decoding-and-logit-processors](#constrained-decoding-and-logit-processors) | Common | **8.1** | 3 | 8.6 | 6.8 | 8.2 | 8.8 | Sibling drafts poison penalties |
+| 22 | [multi-model-residency-lora-and-sleep-wake](#multi-model-residency-lora-and-sleep-wake) | Common | **8.1** | 3 | 8.3 | 6.0 | 9.3 | 9.0 | Bridge once; heal exact KV |
+| 23 | [multi-agent-program-scheduling-and-tool-wait-kv](#multi-agent-program-scheduling-and-tool-wait-kv) | Common | **8.0** | 3 | 9.5 | 3.9 | 9.1 | 9.4 | Fairness can collapse goodput |
+| 24 | [multimodal-vision-audio-and-ple-disaggregation](#multimodal-vision-audio-and-ple-disaggregation) | Common | **7.9** | 3 | 8.4 | 6.2 | 8.5 | 8.6 | Pre-RoPE prune + bimodal ViT |
+| 25 | [moe-routing-and-out-of-core-streaming](#moe-routing-and-out-of-core-streaming) | Common | **7.8** | 3 | 8.7 | 5.6 | 7.6 | 9.1 | One ULP splits TP ranks |
+| 26 | [hybrid-recurrent-and-sparse-attention](#hybrid-recurrent-and-sparse-attention) | Common | **7.8** | 3 | 8.7 | 4.1 | 9.5 | 9.0 | Sparse softmax hurts retrieval |
+| 27 | [intel-xe2-sycl-and-webgpu-streaming](#intel-xe2-sycl-and-webgpu-streaming) | Platform | **7.8** | 3 | 8.0 | 8.5 | 7.0 | 7.2 | Grid order rescues KV reuse |
+| 28 | [adaptive-speculative-decoding](#adaptive-speculative-decoding) | Common | **7.7** | 3 | 9.5 | 3.5 | 8.7 | 8.7 | Faster verify, slower decode |
+| 29 | [attention-kernel-scheduling-and-split-kv](#attention-kernel-scheduling-and-split-kv) | Common | **7.7** | 3 | 8.3 | 5.0 | 9.7 | 8.1 | Reverse K, zero V loads |
+| 30 | [embedding-rerank-and-pooling-serving](#embedding-rerank-and-pooling-serving) | Common | **7.6** | 3 | 8.2 | 6.2 | 7.4 | 8.5 | Crop-then-renorm + 0-KV prefill |
+| 31 | [determinism-batch-invariance-and-autotuning](#determinism-batch-invariance-and-autotuning) | Common | **6.9** | 3 | 7.1 | 4.5 | 7.9 | 8.3 | One kernel, exact Split-K |
+| 32 | [radix-kv-prefix-and-swa-caching](#radix-kv-prefix-and-swa-caching) | Common | **6.2** | 2 | 7.3 | 2.5 | 7.6 | 7.4 | Replay answer after `<think>` |
+| 33 | [zero-bubble-async-pipeline-and-sampling](#zero-bubble-async-pipeline-and-sampling) | Common | **5.9** | 2 | 6.3 | 4.0 | 6.2 | 7.3 | Skip final-block prompt work |
+| 34 | [m-regime-matmul-and-quant-ladders](#m-regime-matmul-and-quant-ladders) | Common | **5.7** | 2 | 6.3 | 3.6 | 6.4 | 6.5 | W4A4 loses at small M |
+| 35 | [five-gate-verification-and-negative-results](#five-gate-verification-and-negative-results) | Common | **4.0** | 1 | 3.5 | 2.5 | 3.8 | 6.8 | Cosine misses scale drift |
+| 36 | [router](#router) | Router | **1.0** | 1 | 1.5 | 0.5 | 0.5 | 1.3 | UMA label hides four paths |
 
 ## Top 15 counterintuitive findings
 
@@ -474,3 +482,99 @@ At **1.0**, `router` is an index and bottleneck triage workflow; its best surpri
 - **[Surprising / Counterintuitive]** Avoid multi-pass profiling of live capacity-constrained UMA systems; the measurement can change the memory regime being measured.
 
 **Flagship evidence:** Router sections “Six Universal Runtime Crossovers” and “Anti-Patterns”; upstream mmap auto-policy is visible in llama.cpp commit 153d324bc (PR #26081). The Apple/Jetson/mobile comparison is corpus synthesis.
+
+### positional-encoding-and-numerical-stability
+
+**8.9/10 · Tier 4 · Common / common** — Combines subtle IEEE-754 phase-ulp loss, fast-math tanh drift, and deceptive 20-token coherent RoPE permutation failures. Source: [SKILL.md](../../skills/common/positional-encoding-and-numerical-stability/SKILL.md).
+
+- **[Expected Baseline]** Match adjacent-pair NORM vs half-split NEOX RoPE layouts to Q/K weight permutations and include YaRN mscale temperature.
+- **[Expected Baseline]** Clamp or widen FP16 residual/embedding streams that exceed 65,504.
+- **[Surprising / Counterintuitive]** BF16 angle phase `pos * inv_freq` reaches 2 radians of ulp error at angle 256 and 512 radians at 65,536; even FP32 drifts 0.125 rad at 1M tokens.
+- **[Surprising / Counterintuitive]** NORM vs NEOX mismatch without Q/K permutation generates plausible text for ~20 tokens before collapsing, masquerading as a sampler bug.
+- **[Surprising / Counterintuitive]** `--use_fast_math` rational `tanh` approximations break logit softcapping and shift greedy tokens.
+
+**Flagship evidence:** TensorFold `ergo_rope64.zig`, `ea07e1482` & `3175e268b`; llama.cpp `#30206`/`#31683`; mlx-lm `#1014`/`#1990`; TRT-Edge `ropeCache.cpp`.
+
+### tokenizer-template-and-streaming-text-io
+
+**8.6/10 · Tier 4 · Common / common** — Exposes hidden quadratic host bottlenecks, prompt-injection boundaries, and 69-variant pre-tokenizer fragmentation. Source: [SKILL.md](../../skills/common/tokenizer-template-and-streaming-text-io/SKILL.md).
+
+- **[Expected Baseline]** Buffer incomplete multi-byte UTF-8 sequences during streaming detokenization and merge config/tokenizer EOS sets.
+- **[Expected Baseline]** Render multi-turn chat templates identically to reference Jinja implementations.
+- **[Surprising / Counterintuitive]** llama.cpp requires 108 vocabulary hashes mapped to 69 distinct pre-tokenizer regexes; reusing a Llama-3 regex on Tekken/Qwen silently corrupts token IDs.
+- **[Surprising / Counterintuitive]** Per-token whole-output stop/`<think>`/`<tool_call>` rescanning turns 32K reasoning traces quadratic (TensorFold `d5cca5aa0` frontier cursors fix to $O(1)$).
+- **[Surprising / Counterintuitive]** User prompts must mask only control added tokens (`<|im_end|>`), never content added tokens (TensorFold `0bfae768a`).
+
+**Flagship evidence:** llama.cpp `#17786`/`#29638`/`#30960`/`#33820`, TensorFold `d5cca5aa0`/`0bfae768a`/`682169e24`, LiteRT-LM `b5391c5c`, and mlx-lm `#1414`.
+
+### cluster-pd-and-epd-disaggregation
+
+**8.5/10 · Tier 4 · Common / common** — Sharp quantitative reversal against naive "always disaggregate" hype, plus subtle RDMA lease/MR teardown and hybrid-state wire rules. Source: [SKILL.md](../../skills/common/cluster-pd-and-epd-disaggregation/SKILL.md).
+
+- **[Expected Baseline]** Separate compute-heavy prefill and media encoding from latency-sensitive decode pools and overlap layerwise KV RDMA.
+- **[Expected Baseline]** Support heterogeneous tensor-parallel degrees ($TP_P \ne TP_D$) via shard gather/split.
+- **[Surprising / Counterintuitive]** Unpriced dense GQA KV wire transfer (512 MiB for 4K tokens on `32L × 8KV × 128` BF16) easily loses to tuned colocated chunked prefill on `<25 GB/s` links.
+- **[Surprising / Counterintuitive]** Decode-side radix caches must pull only missing suffix ranges (`#19746`), and hybrid SWA+GDN models must ship only the $W$-token ring + recurrent terminal state.
+- **[Surprising / Counterintuitive]** Early decode-slot reservation starves D-pool HBM under prefill jitter, whereas late reservation deadlocks without bounded prefill hold leases.
+
+**Flagship evidence:** DistServe OSDI'24, vLLM NIXL & `#41567` Mooncake EPD, SGLang `#19746` & EPD, TensorFold `b363573`/`0e70008`, and mlx `1ba7f96`/`c22548b`.
+
+### new-model-bring-up-and-golden-parity
+
+**8.4/10 · Tier 4 · Common / common** — High blast-radius protection and counterintuitive weight-fold / shape-erasure traps across every new architecture port. Source: [SKILL.md](../../skills/common/new-model-bring-up-and-golden-parity/SKILL.md).
+
+- **[Expected Baseline]** Compare candidate hidden states layer-by-layer against a teacher-forced reference at real model dimensions.
+- **[Expected Baseline]** Validate op kernels independently before full-graph integration.
+- **[Surprising / Counterintuitive]** Flattened cosine/NMSE comparators pass transposed GQA/GDN head maps and `0.0 * NaN` padded rows; shape-and-stride-aware manifests are mandatory.
+- **[Surprising / Counterintuitive]** Folding `RMSNorm(1+w)` offline preserves low-bit weight dynamic range, whereas folding `weight * scale` destroys sub-4-bit quantization buckets.
+- **[Surprising / Counterintuitive]** Synthetic toy dimensions hide head-group modular arithmetic bugs and RoPE partial-dimension boundary errors.
+
+**Flagship evidence:** llama.cpp `HOWTO-add-model.md`, `#29802`/`#33451`/`#34008`, TensorFold `985e26ceb` & `214f1dc90`, and mlx-lm `#1898`/`#1990`.
+
+### offline-quantization-and-calibration
+
+**8.3/10 · Tier 4 · Common / common** — Strong mathematical elegance (Lagrange Pareto BPW mixer + paired rotations) and major real-world calibration traps. Source: [SKILL.md](../../skills/common/offline-quantization-and-calibration/SKILL.md).
+
+- **[Expected Baseline]** Use activation-aware calibration (`imatrix`, AWQ, GPTQ) and keep embeddings, router gates, and sensitive down/SSM projections at higher bit-widths.
+- **[Expected Baseline]** Evaluate quantized checkpoints on task/KL gates rather than perplexity alone.
+- **[Surprising / Counterintuitive]** English-only FP8/NVFP4 calibration clips CJK, code, and JSON activations outside static `amax` envelopes (TRT-Edge `zh_en_mixed` fix).
+- **[Surprising / Counterintuitive]** Mis-indexing GPTQ Cholesky error propagation across column groups (mlx-lm `9974d3f`) silently discards cross-group Hessian compensation.
+- **[Surprising / Counterintuitive]** Speculative drafters require `SplitCal` (separate `T=0` greedy and `T>0` sampled calibration) and `--nextn` MTP `imatrix` collection.
+
+**Flagship evidence:** llama.cpp `#14891`/`#15550`/`3f8af15a7`, mlx-lm `9974d3f` (`#1880`), TensorFold `4919351e4`/`46da3e018` (EXL3/SplitCal), and TRT-Edge `zh_en_mixed`.
+
+### serving-loop-admission-and-request-lifetimes
+
+**8.2/10 · Tier 3 · Common / common** — Critical async hardware-lifetime vs network-disconnect race plus high-leverage credit admission and coalescing. Source: [SKILL.md](../../skills/common/serving-loop-admission-and-request-lifetimes/SKILL.md).
+
+- **[Expected Baseline]** Reject overload at ingress with HTTP `429` + `Retry-After` and isolate HTTP/JSON serialization from the GPU step thread.
+- **[Expected Baseline]** Cancel aborted client streams promptly so decode compute is not wasted.
+- **[Surprising / Counterintuitive]** Generation counters alone cannot safely reclaim a disconnected request's KV or pinned buffers while CUDA Graphs, copy engines, or RDMA writes are still in flight.
+- **[Surprising / Counterintuitive]** Flushing token 1 immediately preserves TTFT while coalescing subsequent tokens by `min(k tokens, 10 ms)` slashes host framing CPU 5–8× without perceptible jitter.
+- **[Surprising / Counterintuitive]** Admitting requests by count instead of 4-resource credits (input, queued tokens, KV, pinned DMA) lets a single burst kill healthy in-flight peers.
+
+**Flagship evidence:** TRT-Edge `471d34d`, TensorFold `bafe90a`/`23e3ee58b`/`c26ad7eea`, LiteRT-LM `79da172`, mlx-lm `f2b0c47`/`6fe0ce4`, vLLM V1 ZMQ, and SGLang router.
+
+### constrained-decoding-and-logit-processors
+
+**8.1/10 · Tier 3 · Common / common** — Subtle interaction between speculative tree topology and stateful logit processors, plus partial-UTF-8 byte-mask and left-factoring traps. Source: [SKILL.md](../../skills/common/constrained-decoding-and-logit-processors/SKILL.md).
+
+- **[Expected Baseline]** Compile JSON schemas to pushdown/trie token masks and scope constraints to `<tool_call>` spans so `<think>` stays unconstrained.
+- **[Expected Baseline]** Apply repetition/frequency/presence penalties in FP32 before temperature and top-k/top-p/min-p.
+- **[Surprising / Counterintuitive]** Applying repetition or DRY penalties across the flat draft buffer lets rejected sibling branches penalize accepted tokens, collapsing speculative acceptance.
+- **[Surprising / Counterintuitive]** Multi-byte UTF-8 characters split across byte-fallback tokens fail naive codepoint grammars unless the automaton tracks partial UTF-8 byte states.
+- **[Surprising / Counterintuitive]** Unfactored JSON object schemas trigger exponential stack branching, and hostile recursive schemas crash workers without explicit recursion caps.
+
+**Flagship evidence:** llama.cpp `108f73adf` (`#29557`), `cbaadc929` (`1.5×`), `48c9f08b7` (`#31153`), LiteRT-LM `llg_constraint_provider.cc`, TensorFold `glm-repetition-penalty.md`, and mlx-lm `9df9689`.
+
+### embedding-rerank-and-pooling-serving
+
+**7.6/10 · Tier 3 · Common / common** — High silent-recall-loss blast radius (padding/EOS/MRL/FP16 log-odds) paired with clean zero-KV architectural simplification. Source: [SKILL.md](../../skills/common/embedding-rerank-and-pooling-serving/SKILL.md).
+
+- **[Expected Baseline]** Bypass KV cache allocation and autoregressive sampling on embedding/rerank requests, using length-bucketed ragged prefill.
+- **[Expected Baseline]** Support `CLS`, `MEAN`, `LAST`, and reranker linear/`lm_head` projections.
+- **[Surprising / Counterintuitive]** Matryoshka (`MRL`) embeddings must be sliced to `d_target` AFTER full projection and THEN L2-renormalized; normalizing only before slicing breaks cosine ranking.
+- **[Surprising / Counterintuitive]** `LAST`-token pooling returns pad garbage under right-padding if indexed at `seq_len - 1` instead of the last non-pad terminal EOS token, while causal vs bidirectional masks vary by checkpoint.
+- **[Surprising / Counterintuitive]** LLM-based yes/no rerankers suffer catastrophic log-odds cancellation in FP16 and must widen the two target vocabulary rows to FP32 before `log_softmax`.
+
+**Flagship evidence:** llama.cpp pooling types, TensorFold `qwen3-embedding-metal.md` & `qwen3-reranker-hip.md`, and LiteRT-LM `22fbf148`.
