@@ -3,6 +3,8 @@ name: multi-model-residency-lora-and-sleep-wake
 description: Multiplex base models and LoRA adapters via rank-bucketed Multi-LoRA + Cake MoE binning, VA-preserving VMM sleep/wake, ski-rental residency, GDSF eviction, Green Context co-residency, and Scout-to-Reasoner Cache Bridge handoff.
 surprise_score: 8.1
 surprise_tier: 3
+effectiveness_score: 7.7
+effectiveness_tier: 3
 ---
 
 # Multi-Model Residency, Batched Multi-LoRA & VMM Sleep/Wake

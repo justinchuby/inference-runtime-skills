@@ -3,6 +3,8 @@ name: liveness-safe-graph-fusion-and-arenas
 description: Prevent 2-3x cold-start RSS spikes and silent view-aliasing corruption via 1.02x-RSS stream-repack-evict loading, compile-time view erasure, alloc_dep liveness edges, 4-quadrant UMA rules, and two-phase structural/runtime graph fusion.
 surprise_score: 8.5
 surprise_tier: 4
+effectiveness_score: 8.4
+effectiveness_tier: 4
 ---
 
 # Liveness-Safe Graph Fusion, Zero-Malloc Arenas & 4-Quadrant UMA

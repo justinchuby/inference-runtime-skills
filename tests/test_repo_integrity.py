@@ -31,6 +31,8 @@ def _valid_skill_markdown(
     pad_lines: int = 95,
     surprise_score: float = 7.5,
     surprise_tier: int = 3,
+    effectiveness_score: float = 8.0,
+    effectiveness_tier: int = 3,
 ) -> str:
     sections = "\n\n".join(
         f"## {title}\n\n"
@@ -46,6 +48,8 @@ def _valid_skill_markdown(
         f"description: Optimize demo kernel dispatch across memory-bandwidth and compute regimes.\n"
         f"surprise_score: {surprise_score:.1f}\n"
         f"surprise_tier: {surprise_tier}\n"
+        f"effectiveness_score: {effectiveness_score:.1f}\n"
+        f"effectiveness_tier: {effectiveness_tier}\n"
         f"---\n\n"
         f"# {slug}\n\n"
         f"{sections}\n"
@@ -70,13 +74,13 @@ def _seed_minimal_repo(root: pathlib.Path) -> None:
 
 def test_live_repository_passes_all_validation_checks() -> None:
     """The live repository must pass all frontmatter, section, link, token-budget, and script checks."""
-    errors, stats = validate_repo.validate_repository(REPO_ROOT, require_min_skills=26, run_scripts=True)
+    errors, stats = validate_repo.validate_repository(REPO_ROOT, require_min_skills=27, run_scripts=True)
     formatted = "\n\n".join(err.format(REPO_ROOT) for err in errors)
     assert not errors, f"Live repository failed validation:\n{formatted}"
-    assert stats["markdown_files"] >= 80
-    assert stats["skill_files"] == 26
+    assert stats["markdown_files"] >= 85
+    assert stats["skill_files"] == 27
     assert stats["repo_scripts"] >= 3
-    assert stats["skill_scripts"] >= 8
+    assert stats["skill_scripts"] >= 9
     agents_bytes = len((REPO_ROOT / "AGENTS.md").read_bytes())
     assert agents_bytes <= 8192, f"AGENTS.md exceeds 8 KB router budget ({agents_bytes} bytes > 8192)"
 
@@ -92,7 +96,7 @@ def test_install_skills_discovers_all_suite_skills_with_unique_slugs() -> None:
 
     found = installer.discover_skill_dirs(REPO_ROOT)
     slugs = [p.name for p in found]
-    assert len(found) == 26
+    assert len(found) == 27
     assert len(slugs) == len(set(slugs)), f"Duplicate skill slugs detected: {slugs}"
     for required_slug in (
         "router",
@@ -105,6 +109,7 @@ def test_install_skills_discovers_all_suite_skills_with_unique_slugs() -> None:
         "multi-model-residency-lora-and-sleep-wake",
         "tiered-nvme-uma-and-os-vm-streaming",
         "blackwell-sm100-vs-sm120-kernels",
+        "x86-avx512-amx-numa-and-hybrid-moe",
     ):
         assert required_slug in slugs
 
@@ -170,8 +175,84 @@ def test_programmatic_router_and_advisors_cover_opus_upgrades() -> None:
         assert expected_skill in w4_payload["common_skills"], f"{symptom} missing {expected_skill}"
         assert expected_skill in w4_payload["surprise_scores"], f"{symptom} missing surprise_score for {expected_skill}"
         assert 0.0 <= w4_payload["surprise_scores"][expected_skill] <= 10.0
+        assert expected_skill in w4_payload["effectiveness_scores"], (
+            f"{symptom} missing effectiveness_score for {expected_skill}"
+        )
+        assert 0.0 <= w4_payload["effectiveness_scores"][expected_skill] <= 10.0
         if expected_chimera:
             assert expected_chimera in w4_payload["chimera_blueprints"], f"{symptom} missing {expected_chimera}"
+
+    # 1c. Verify Wave-5 x86-64 CPU routing + discrete-GPU + x86-host hybrid MoE co-recommendation
+    x86_skill = "skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md"
+    for vendor in ("intel", "amd", "x86"):
+        x86_res = subprocess.run(
+            [
+                sys.executable,
+                str(REPO_ROOT / "scripts" / "route.py"),
+                "--vendor",
+                vendor,
+                "--driver",
+                "cpu",
+                "--model-features",
+                "moe",
+                "--symptom",
+                "decode",
+                "--json",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        x86_payload = json.loads(x86_res.stdout)
+        assert x86_skill in x86_payload["platform_skills"]
+        assert "D8: CCD-Tiled-Hybrid-Expert-Fabric" in x86_payload["chimera_blueprints"]
+        assert round(x86_payload["surprise_scores"][x86_skill], 1) == 8.8
+        assert round(x86_payload["effectiveness_scores"][x86_skill], 1) == 7.8
+
+    hybrid_res = subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / "scripts" / "route.py"),
+            "--vendor",
+            "nvidia",
+            "--driver",
+            "cuda",
+            "--os",
+            "linux",
+            "--model-features",
+            "moe",
+            "--symptom",
+            "capacity",
+            "--json",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    hybrid_payload = json.loads(hybrid_res.stdout)
+    assert "skills/platforms/cuda-nvidia/blackwell-sm100-vs-sm120-kernels/SKILL.md" in hybrid_payload["platform_skills"]
+    assert x86_skill in hybrid_payload["platform_skills"]
+    assert "skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md" in hybrid_payload[
+        "platform_skills"
+    ]
+    assert "D8: CCD-Tiled-Hybrid-Expert-Fabric" in hybrid_payload["chimera_blueprints"]
+
+    x86_advisor = (
+        REPO_ROOT
+        / "skills"
+        / "platforms"
+        / "x86-cpu"
+        / "x86-avx512-amx-numa-and-hybrid-moe"
+        / "scripts"
+        / "x86_cpu_moe_and_numa_advisor.py"
+    )
+    x86_adv_res = subprocess.run(
+        [sys.executable, str(x86_advisor), "--self-test"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert "PASS" in x86_adv_res.stdout
 
     # 2. Speculative advisor enforces MoE coupon-collector miss penalty U(m)
     spec_res = subprocess.run(
@@ -301,20 +382,27 @@ def test_excluded_frameworks_and_pure_mechanism_hygiene() -> None:
 
 
 def test_surprise_scores_registry_and_dashboard_integrity() -> None:
-    """Verify skills/surprise_scores.json, SVG dashboard, and frontmatter/mirror parity."""
+    """Verify skills/surprise_scores.json, SVG dashboards, checklists, and frontmatter/mirror parity."""
     import json
 
     registry_path = REPO_ROOT / "skills" / "surprise_scores.json"
     svg_path = REPO_ROOT / "docs" / "diagrams" / "skill-surprise-distribution.svg"
+    quadrant_svg_path = REPO_ROOT / "docs" / "diagrams" / "skill-surprise-vs-effectiveness.svg"
     analysis_path = REPO_ROOT / "docs" / "cross-pollination" / "skill-surprise-analysis.md"
+    eff_analysis_path = REPO_ROOT / "docs" / "cross-pollination" / "skill-effectiveness-and-quadrant-analysis.md"
     assert registry_path.is_file()
     assert svg_path.is_file()
+    assert quadrant_svg_path.is_file()
     assert analysis_path.is_file()
+    assert eff_analysis_path.is_file()
+    for checklist_doc in ("README.md", "by-device.md", "by-scenario.md"):
+        assert (REPO_ROOT / "docs" / "checklists" / checklist_doc).is_file()
 
     payload = json.loads(registry_path.read_text(encoding="utf-8"))
-    assert payload["summary"]["count"] == 26
-    assert len(payload["skills"]) == 26
+    assert payload["summary"]["count"] == 27
+    assert len(payload["skills"]) == 27
     svg_text = svg_path.read_text(encoding="utf-8")
+    quadrant_svg_text = quadrant_svg_path.read_text(encoding="utf-8")
 
     assert not (REPO_ROOT / ".github" / "skills").exists(), (
         ".github/skills must not be checked into this repository; keep only .agents/skills as the flat mirror"
@@ -325,15 +413,32 @@ def test_surprise_scores_registry_and_dashboard_integrity() -> None:
         slug = entry["skill_id"]
         score = entry["surprise_score"]
         tier = entry["surprise_tier"]
+        eff_score = entry["effectiveness_score"]
+        eff_tier = entry["effectiveness_tier"]
         assert 0.0 <= score <= 10.0
         assert tier in (1, 2, 3, 4)
+        assert 0.0 <= eff_score <= 10.0
+        assert eff_tier in (1, 2, 3, 4)
+        assert any(
+            str(entry.get("quadrant", "")).startswith(prefix)
+            for prefix in (
+                "Hidden Goldmines",
+                "Core Pillars",
+                "Subtle Traps & Guards",
+                "Foundations & Plumbing",
+            )
+        )
         assert f'id="rank-{slug}"' in svg_text
+        assert f'id="p-{slug}"' in quadrant_svg_text
+        assert f'id="e-{slug}"' in quadrant_svg_text
         mirror_md = mirror_root / slug / "SKILL.md"
         assert mirror_md.is_file(), f"Missing mirrored SKILL.md: {mirror_md}"
         fm, _, errs = validate_repo.parse_yaml_frontmatter(mirror_md, mirror_md.read_text(encoding="utf-8").splitlines())
         assert not errs
         assert round(float(fm["surprise_score"]), 1) == round(float(score), 1)
         assert int(fm["surprise_tier"]) == int(tier)
+        assert round(float(fm["effectiveness_score"]), 1) == round(float(eff_score), 1)
+        assert int(fm["effectiveness_tier"]) == int(eff_tier)
 
 
 def test_surprise_frontmatter_and_registry_mismatch_errors_are_actionable(tmp_path: pathlib.Path) -> None:
@@ -343,17 +448,18 @@ def test_surprise_frontmatter_and_registry_mismatch_errors_are_actionable(tmp_pa
     skill_dir = tmp_path / "skills" / "common" / "demo-skill"
     (skill_dir / "references").mkdir(parents=True)
     (skill_dir / "references" / "table.md").write_text("# Table\n", encoding="utf-8")
-    # Tier 1 contradicts score 9.1 (which requires Tier 4)
+    # Tier 1 contradicts score 9.1 (which requires Tier 4) and eff_tier 1 contradicts eff_score 8.8
     (skill_dir / "SKILL.md").write_text(
-        _valid_skill_markdown("demo-skill", surprise_score=9.1, surprise_tier=1),
+        _valid_skill_markdown("demo-skill", surprise_score=9.1, surprise_tier=1, effectiveness_score=8.8, effectiveness_tier=1),
         encoding="utf-8",
     )
     errors, _ = validate_repo.validate_repository(tmp_path, run_scripts=False)
     assert any(e.check == "frontmatter-surprise-tier" for e in errors)
+    assert any(e.check == "frontmatter-effectiveness-tier" for e in errors)
 
-    # Fix frontmatter tier, then plant a mismatching skills/surprise_scores.json
+    # Fix frontmatter tiers, then plant a mismatching skills/surprise_scores.json
     (skill_dir / "SKILL.md").write_text(
-        _valid_skill_markdown("demo-skill", surprise_score=9.1, surprise_tier=4),
+        _valid_skill_markdown("demo-skill", surprise_score=9.1, surprise_tier=4, effectiveness_score=8.8, effectiveness_tier=4),
         encoding="utf-8",
     )
     (tmp_path / "skills" / "surprise_scores.json").write_text(
@@ -363,8 +469,10 @@ def test_surprise_frontmatter_and_registry_mismatch_errors_are_actionable(tmp_pa
                 "skills": [
                     {
                         "skill_id": "demo-skill",
-                        "surprise_score": 5.5,
-                        "surprise_tier": 2,
+                        "surprise_score": 9.1,
+                        "surprise_tier": 4,
+                        "effectiveness_score": 5.5,
+                        "effectiveness_tier": 2,
                         "source_path": "skills/common/demo-skill/SKILL.md",
                     }
                 ],
@@ -469,13 +577,15 @@ def test_markdown_link_and_anchor_validation_ignores_code_fences(tmp_path: pathl
         "```\n\n"
         "Valid anchor [self](#guide-title).\n"
         "Broken file [missing](does-not-exist.md).\n"
-        "Broken anchor [bad anchor](../AGENTS.md#nonexistent-heading).\n",
+        "Broken anchor [bad anchor](../AGENTS.md#nonexistent-heading).\n\n"
+        "[ValidRef]: ../README.md\n"
+        "[BrokenRef]: missing-ref-target.md\n",
         encoding="utf-8",
     )
 
     errors, _ = validate_repo.validate_repository(tmp_path, run_scripts=False)
     checks = [e.check for e in errors]
-    assert checks.count("link-missing-target") == 1
+    assert checks.count("link-missing-target") == 2
     assert checks.count("link-missing-anchor") == 1
 
 

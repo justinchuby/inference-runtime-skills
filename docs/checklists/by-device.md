@@ -29,7 +29,7 @@
 
 - [ ] **D1.3 · P2 · Prove integer range and accumulation order** [Trap/Surprising] — **Gain:** 1.00× budgeted (silent-error guard). **Mechanism:** prove the `VPMADDUBSW` signed-i16 *pair sum* before relying on AVX2 `maddubs`/`madd`: `2*127*127=32,258` fits; a `+128` bias can yield `2*255*127=64,770` and saturate before correction. Handle `-128` signed-magnitude corners and prove full i32 bounds for VNNI. Keep route combine and repeat/verify numerics fixed as required. **Do not apply:** unproven offset tricks or unordered low-precision accumulation. **Gate:** compare extreme byte blocks and tail dimensions to i64 dots; test near-tie routes and solo/batch/verify parity.
 
-Skills: [Matmul], [MoE], [Attention], [Tuning], [Async].
+Skills: [x86 CPU], [Matmul], [MoE], [Attention], [Tuning], [Async].
 
 ## D2. Discrete PCIe GPU + x86-64 host (VRAM < model)
 
@@ -39,7 +39,7 @@ Skills: [Matmul], [MoE], [Attention], [Tuning], [Async].
 - [ ] **D2.4 · P1 · Keep PLE rows and ViT residency on separate budgets** [Expected] — **Gain:** Strata reports ~1.3 GB reclaimed on idle vision eviction and ~6–30× warm GPU vs CPU encode for the cited timings (~0.1–0.5 s vs ~3 s, excluding 1.2–1.4 s restart). **Mechanism:** keep the large PLE/n-gram table on host/SSD; gather unique rows and upload compact features, not the table. Give ViT a workspace lease; lend only evictable expert slots, release after use/idle and refill by predicted demand. **Do not apply:** evicting before outstanding encoder/projector reads finish or evicting a hot tower with no memory pressure. **Gate:** measure image TTFT, text-only TPOT, restored expert hit rates and peak combined residency on mixed turns.
 - [ ] **D2.5 · P2 · Clamp pageable/pinned tiers against live budgets** [Trap/Surprising] — **Gain:** avoids the corpus-reported ~10× WDDM paging cliff; 1.00× expected when already safely resident. **Mechanism:** read current local-memory budgets on growth, reserve an OS guard band, bound pinning by NUMA watermarks, and keep mapped/copy lifetimes explicit. **Do not apply:** treating startup free VRAM or nominal lane rates as a steady-state budget. **Gate:** introduce competing graphics load and idle/resume; require no demotions, leaks or blocking reclaim.
 
-Skills: [MoE], [OS I/O], [Memory], [Vulkan], [Arenas].
+Skills: [x86 CPU], [MoE], [OS I/O], [Memory], [Vulkan], [Arenas].
 
 ## D3. NVIDIA CUDA
 
@@ -111,4 +111,5 @@ Skills: [ARM kernels], [NPU], [Arenas], [KV].
 [Tuning]: ../../skills/common/determinism-batch-invariance-and-autotuning/SKILL.md
 [Verify]: ../../skills/common/five-gate-verification-and-negative-results/SKILL.md
 [Vulkan]: ../../skills/platforms/vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp/SKILL.md
+[x86 CPU]: ../../skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md
 [Xe2 and WebGPU]: ../../skills/platforms/vulkan-intel-xpu-webgpu/intel-xe2-sycl-and-webgpu-streaming/SKILL.md

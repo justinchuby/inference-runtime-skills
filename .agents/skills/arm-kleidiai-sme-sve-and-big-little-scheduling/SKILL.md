@@ -3,13 +3,15 @@ name: arm-kleidiai-sme-sve-and-big-little-scheduling
 description: Maximize ARM64/x86 CPU LLM inference via smidr_el1 physical SME SMCU thread capping, KleidiAI 8da4w + SpinQuant rational 408/577 FHT, SVE bit-split Q5_K, B>=32 gated L2-tiled GEMM, Highway SIMD Top-K, and big/prime core thread pinning.
 surprise_score: 8.1
 surprise_tier: 3
+effectiveness_score: 7.9
+effectiveness_tier: 3
 ---
 
 # ARM `KleidiAI`, `SME2`/`SVE` Matrix Units & `big.LITTLE` Scheduling
 
 ## When to Use
 
-Load this skill whenever optimizing ARM64 (`Apple M4/M5 CPU`, `Snapdragon Oryon`, `Cortex-X4/X925`, `AWS Graviton3/4`, `NVIDIA Grace`) or x86 (`AVX-512 VNNI/AMX`) CPU inference (`llama.cpp`, `ExecuTorch`, `LiteRT-LM`, or hybrid CPU+GPU MoE offload), paired with [m-regime-matmul-and-quant-ladders](../../../skills/common/m-regime-matmul-and-quant-ladders/SKILL.md) and [zero-bubble-async-pipeline-and-sampling](../../../skills/common/zero-bubble-async-pipeline-and-sampling/SKILL.md):
+Load this skill whenever optimizing ARM64 (`Apple M4/M5 CPU`, `Snapdragon Oryon`, `Cortex-X4/X925`, `AWS Graviton3/4`, `NVIDIA Grace`) CPU inference (`llama.cpp`, `ExecuTorch`, `LiteRT-LM`, or ARM host offload; for x86-64 `AVX-512`/`AMX`/CCD/NUMA & hybrid GPU+CPU MoE load [x86-avx512-amx-numa-and-hybrid-moe](../../../skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md)), paired with [m-regime-matmul-and-quant-ladders](../../../skills/common/m-regime-matmul-and-quant-ladders/SKILL.md) and [zero-bubble-async-pipeline-and-sampling](../../../skills/common/zero-bubble-async-pipeline-and-sampling/SKILL.md):
 
 - **Spawning `8–16` threads for ARM `SME` / `SME2` matmuls on Apple M4/M5 or Cortex-X925 *reduces* throughput by `20–45%`** compared to `2–4` threads!
 - **Per-group (`G=32/64`) 4-bit weights forfeit 2×–4× faster `KleidiAI` per-channel `8da4w` `i8mm`/`SME2` kernels** due to outlier degradation.

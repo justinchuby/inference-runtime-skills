@@ -3,6 +3,8 @@ name: router
 description: Classify LLM/VLM/audio inference bottlenecks, auto-detect hardware ISA and UMA memory quadrant, and dispatch to the exact Common + Platform optimization skill pair and Beyond-SOTA composite recipe.
 surprise_score: 1.0
 surprise_tier: 1
+effectiveness_score: 2.3
+effectiveness_tier: 1
 ---
 
 # router — Hardware, UMA Quadrant & Bottleneck Decision Router
@@ -11,9 +13,9 @@ surprise_tier: 1
 
 Load this skill **first** whenever optimizing, profiling, porting, or auditing an inference runtime across the **14-engine synthesis** (`TensorRT-Edge-LLM`, `TensorFold`, `llama.cpp`, `mlx-lm`, `mlx`, `LiteRT-LM`, `SGLang`, `vLLM`, `FlashInfer`, `ExecuTorch`, `trymirai/uzu`, `Basalt`, `Strata`/`RustingStrata`, and `magnitudedev/magnitude`) when the bottleneck class or `(vendor, driver, UMA, arch)` trap is not yet isolated.
 
-- Run `python scripts/route.py --vendor <v> --driver <d> --uma <u...> --arch <a> --model-features <f> --os <os> --symptom <s>` (or live host probe `python skills/router/scripts/detect_hardware_and_runtime.py --symptom <class>`) to emit the exact `skills/common/*` + `skills/platforms/*` load order across all **26 skills**.
-- Consult [references/beyond-sota-composites.md](references/beyond-sota-composites.md), [docs/cross-pollination/wave3-14-runtime-synthesis.md](../../../docs/cross-pollination/wave3-14-runtime-synthesis.md), and [docs/cross-pollination/multi-agent-and-multi-model-serving.md](../../../docs/cross-pollination/multi-agent-and-multi-model-serving.md) for cross-runtime composites and Chimera designs `D1..D7`.
-- Visual decision trees live in [docs/diagrams/README.md](../../../docs/diagrams/README.md) and canonical verification gates (`G1–G11`) in [master-negative-result-ledger.md](../../../skills/common/five-gate-verification-and-negative-results/references/master-negative-result-ledger.md).
+- Run `python scripts/route.py --vendor <v> --driver <d> --uma <u...> --arch <a> --model-features <f> --os <os> --symptom <s>` (or live host probe `python skills/router/scripts/detect_hardware_and_runtime.py --symptom <class>`) to emit the exact `skills/common/*` + `skills/platforms/*` load order across all **27 skills** (`1` Router + `14` Common + `12` Platform across `7` tracks), annotated with both `surprise_score` and `effectiveness_score`.
+- Consult [references/beyond-sota-composites.md](references/beyond-sota-composites.md), [docs/cross-pollination/wave3-14-runtime-synthesis.md](../../../docs/cross-pollination/wave3-14-runtime-synthesis.md), [docs/cross-pollination/multi-agent-and-multi-model-serving.md](../../../docs/cross-pollination/multi-agent-and-multi-model-serving.md), [docs/cross-pollination/x86-cpu-moe-and-multimodal-synthesis.md](../../../docs/cross-pollination/x86-cpu-moe-and-multimodal-synthesis.md), and [docs/checklists/README.md](../../../docs/checklists/README.md) for cross-runtime composites (`D1..D8`) and Device × Scenario checklists.
+- Visual decision trees live in [docs/diagrams/README.md](../../../docs/diagrams/README.md) and canonical verification gates (`G1–G12`) in [master-negative-result-ledger.md](../../../skills/common/five-gate-verification-and-negative-results/references/master-negative-result-ledger.md).
 
 ## Quantitative Crossovers & Equations
 
@@ -63,15 +65,16 @@ $$\text{GPU Busy} = \left|\bigcup_{s} [t_{\text{start}, s}, t_{\text{end}, s}]\r
    - 5-Gate contract + canonical `dual_accuracy_gate.py` tiers + `G9..G11`: [five-gate-verification-and-negative-results](../../../skills/common/five-gate-verification-and-negative-results/SKILL.md)
    - Multi-agent `PLAS` DAG scheduling, Soft-Hold/Offload KV, CoW + `Cascade`, `CacheBlend`: [multi-agent-program-scheduling-and-tool-wait-kv](../../../skills/common/multi-agent-program-scheduling-and-tool-wait-kv/SKILL.md)
    - Rank-bucketed Multi-LoRA, VA-preserving VMM sleep/wake, `GDSF`, `Bridge-then-Heal`: [multi-model-residency-lora-and-sleep-wake](../../../skills/common/multi-model-residency-lora-and-sleep-wake/SKILL.md)
-3. **Compose the Target Platform Skill (`skills/platforms/<track>/*` — 11 Skills across 6 Tracks)**:
+3. **Compose the Target Platform Skill (`skills/platforms/<track>/*` — 12 Skills across 7 Tracks)**:
    - **NVIDIA CUDA**: [blackwell-sm100-vs-sm120-kernels](../../../skills/platforms/cuda-nvidia/blackwell-sm100-vs-sm120-kernels/SKILL.md), [cuda-graphs-pdl-and-virtual-kv](../../../skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/SKILL.md), [sub-20us-pcie-roce-and-nvswitch-collectives](../../../skills/platforms/cuda-nvidia/sub-20us-pcie-roce-and-nvswitch-collectives/SKILL.md)
    - **Apple Silicon Metal**: [metal-simdgroup-nax-and-quant-kernels](../../../skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/SKILL.md), [unified-memory-residency-and-command-encoders](../../../skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md)
    - **AMD ROCm / HIP**: [rdna-cdna-wmma-and-vgpr-discipline](../../../skills/platforms/amd-rocm-hip/rdna-cdna-wmma-and-vgpr-discipline/SKILL.md)
    - **Vulkan / Intel Xe2 / WebGPU**: [vulkan-coopmat-command-batching-and-tp](../../../skills/platforms/vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp/SKILL.md), [intel-xe2-sycl-and-webgpu-streaming](../../../skills/platforms/vulkan-intel-xpu-webgpu/intel-xe2-sycl-and-webgpu-streaming/SKILL.md)
    - **Mobile NPU & ARM CPU**: [heterogeneous-npu-disaggregation-and-zero-copy](../../../skills/platforms/mobile-npu-arm-cpu/heterogeneous-npu-disaggregation-and-zero-copy/SKILL.md), [arm-kleidiai-sme-sve-and-big-little-scheduling](../../../skills/platforms/mobile-npu-arm-cpu/arm-kleidiai-sme-sve-and-big-little-scheduling/SKILL.md)
    - **Host OS & Storage I/O**: [tiered-nvme-uma-and-os-vm-streaming](../../../skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md)
+   - **x86-64 CPU, MoE & Multimodal**: [x86-avx512-amx-numa-and-hybrid-moe](../../../skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md)
 4. **Apply Cross-Runtime Composites & Verify**:
-   - Check [references/beyond-sota-composites.md](references/beyond-sota-composites.md) for synergistic server $\leftrightarrow$ edge combinations and Chimera `D1..D7`.
+   - Check [references/beyond-sota-composites.md](references/beyond-sota-composites.md) for synergistic server $\leftrightarrow$ edge combinations and Chimera `D1..D8`.
    - Enforce all 5 gates in [five-gate-verification-and-negative-results](../../../skills/common/five-gate-verification-and-negative-results/SKILL.md).
 
 ## Cross-Engine Evidence

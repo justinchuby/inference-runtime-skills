@@ -26,15 +26,15 @@ Read the skill set for the selected row and column. The device pages cover platf
 
 | Device | First skills | Scenario | First skills |
 |---|---|---|---|
-| [D1 · x86][D1] | [Matmul], [Tuning], [Attention] | [S1 · Decode][S1] | [Speculation], [Async], [Matmul] |
-| [D2 · PCIe + host][D2] | [MoE], [OS I/O], [Memory] | [S2 · MoE][S2] | [MoE], [Matmul], [OS I/O] |
+| [D1 · x86][D1] | [x86 CPU], [Matmul], [Tuning], [Attention] | [S1 · Decode][S1] | [Speculation], [Async], [Matmul] |
+| [D2 · PCIe + host][D2] | [x86 CPU], [MoE], [OS I/O], [Memory] | [S2 · MoE][S2] | [MoE], [Matmul], [OS I/O] |
 | [D3 · CUDA][D3] | [CUDA ISA], [CUDA graphs], [Collectives] | [S3 · Multimodal][S3] | [Arenas], [Prefix], [NPU] |
 | [D4 · Metal][D4] | [Metal kernels], [Metal residency], [KV] | [S4 · Long context][S4] | [Attention], [Recurrent], [KV] |
 | [D5 · HIP / Vulkan][D5] | [AMD kernels], [Vulkan], [KV] | [S5 · Agent work][S5] | [Agents], [Prefix], [Memory] |
 | [D6 · Xe2 / WebGPU][D6] | [Xe2 and WebGPU], [Attention], [Async] | [S6 · Models / LoRA][S6] | [Multi-model], [Memory], [Arenas] |
 | [D7 · NPU / ARM][D7] | [NPU], [ARM kernels], [Arenas] | All | [Verification] |
 
-**Compare like for like.** Record the target ISA and shipped codegen, cold microbench, teacher-forced cosine/norm/tail-KL, and cold/warm ABBA serving results at fixed quality and memory budget. Use TTFT (time to first token), TPOT (time per output token), throughput, and peak/backed bytes as separate metrics. Apply G9 for cache identity, G10 for tool-loop fairness, and G11 for sleep/wake and state bridging; see [Verification].
+**Compare like for like.** Record the target ISA and shipped codegen, cold microbench, teacher-forced cosine/norm/tail-KL, and cold/warm ABBA serving results at fixed quality and memory budget. Use TTFT (time to first token), TPOT (time per output token), throughput, and peak/backed bytes as separate metrics. Apply G9 for cache identity, G10 for tool-loop fairness, G11 for sleep/wake and state bridging, and G12 for x86-64 ISA/CCD/hybrid-MoE compliance; see [Verification].
 
 [D1]: by-device.md#d1-x86-64-cpus
 [D1a]: by-device.md#d1a-intel-xeon-amx-spr--emr--gnr
@@ -77,4 +77,5 @@ Read the skill set for the selected row and column. The device pages cover platf
 [Tuning]: ../../skills/common/determinism-batch-invariance-and-autotuning/SKILL.md
 [Verification]: ../../skills/common/five-gate-verification-and-negative-results/SKILL.md
 [Vulkan]: ../../skills/platforms/vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp/SKILL.md
+[x86 CPU]: ../../skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md
 [Xe2 and WebGPU]: ../../skills/platforms/vulkan-intel-xpu-webgpu/intel-xe2-sycl-and-webgpu-streaming/SKILL.md

@@ -3,6 +3,8 @@ name: hybrid-recurrent-and-sparse-attention
 description: Optimize hybrid GDN/Mamba2/KDA recurrent state alongside MLA and sparse/full attention using zero-clone ancestor-masked tree verification, fill(0) NaN-safe resets, [Pool,HV,V,K] layout, L==1 MLA absorption, and mass-share-guarded Skip-Softmax.
 surprise_score: 7.8
 surprise_tier: 3
+effectiveness_score: 7.9
+effectiveness_tier: 3
 ---
 
 # Hybrid Recurrent State & Sparse/Latent Attention

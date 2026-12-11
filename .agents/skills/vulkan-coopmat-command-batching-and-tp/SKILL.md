@@ -3,6 +3,8 @@ name: vulkan-coopmat-command-batching-and-tp
 description: Accelerate cross-vendor Vulkan 1.3/1.4 LLM runtimes via (vendor, driver, UMA, arch) register/occupancy rules, zero-ROCm RDNA3/Strix Halo coopmat + RADV/LLPC workarounds, WC MOVNTDQA + conditional-rendering TDR guards, Adreno QCOM coopmat, and 200 us spin TP.
 surprise_score: 8.7
 surprise_tier: 4
+effectiveness_score: 6.9
+effectiveness_tier: 3
 ---
 
 # Vulkan Cooperative Matrix, Driver Register Diets & Multi-GPU TP

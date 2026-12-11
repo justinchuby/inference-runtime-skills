@@ -1,14 +1,14 @@
 # What surprised an inference-runtime engineer?
 
-**26 skills, 1.0–9.8/10.** Mean **7.72**, median **8.1**, population SD **1.88**. Platform averaged **8.94** vs **7.24** for Common and **1.0** for the single Router. 9 of 11 Platform skills land in Tier 4. Common gets its highest scores from precision, lifecycle, and scheduling inversions rather than from hidden ISA behavior.
+**27 skills, 1.0–9.8/10.** Mean **7.76**, median **8.1**, population SD **1.86**. Platform averaged **8.93** vs **7.24** for Common and **1.0** for the single Router. 10 of 12 Platform skills land in Tier 4. Common gets its highest scores from precision, lifecycle, and scheduling inversions rather than from hidden ISA behavior.
 
-![26-Skill Surprise Distribution](../diagrams/skill-surprise-distribution.svg)
+![27-Skill Surprise Distribution](../diagrams/skill-surprise-distribution.svg)
 
-> **Canonical machine-readable dataset:** [`skills/surprise_scores.json`](../../skills/surprise_scores.json) (also persisted in every `SKILL.md` frontmatter via `surprise_score` and `surprise_tier`).
+> **Canonical machine-readable dataset:** [`skills/surprise_scores.json`](../../skills/surprise_scores.json) (also persisted in every `SKILL.md` frontmatter via `surprise_score`, `surprise_tier`, `effectiveness_score`, and `effectiveness_tier`). Companion effectiveness & 2×2 quadrant audit: [`skill-effectiveness-and-quadrant-analysis.md`](skill-effectiveness-and-quadrant-analysis.md).
 
 ## Scope, calibration, and evidence
 
-Audits all 26 tracked `SKILL.md` files on `main`: `1` Router, `14` Common, and `11` Platform across `6` hardware tracks (`cuda-nvidia`, `apple-silicon-metal`, `amd-rocm-hip`, `vulkan-intel-xpu-webgpu`, `mobile-npu-arm-cpu`, and `host-os-storage-io`), alongside the [Wave 3 14-runtime synthesis](wave3-14-runtime-synthesis.md) and [Wave 4 multi-agent & multi-model synthesis](multi-agent-and-multi-model-serving.md).
+Audits all 27 tracked `SKILL.md` files on `main`: `1` Router, `14` Common, and `12` Platform across `7` hardware tracks (`cuda-nvidia`, `apple-silicon-metal`, `amd-rocm-hip`, `vulkan-intel-xpu-webgpu`, `mobile-npu-arm-cpu`, `host-os-storage-io`, and `x86-cpu`), alongside the [Wave 3 14-runtime synthesis](wave3-14-runtime-synthesis.md), [Wave 4 multi-agent & multi-model synthesis](multi-agent-and-multi-model-serving.md), and [Wave 5 x86-64 CPU, MoE & multimodal synthesis](x86-cpu-moe-and-multimodal-synthesis.md).
 
 The 14 engine/family labels are TensorRT-Edge-LLM, TensorFold, llama.cpp, mlx-lm, MLX, LiteRT-LM, SGLang, vLLM, FlashInfer, ExecuTorch, uzu, Basalt, Strata/RustingStrata (one family), and Magnitude. This is an audit of the skill corpus, not fourteen independent reproductions.
 
@@ -31,7 +31,7 @@ The 14 engine/family labels are TensorRT-Edge-LLM, TensorFold, llama.cpp, mlx-lm
 | 1 · Foundational / Expected | 0.0–4.4 | 2 |
 | 2 · Nuanced Crossovers | 4.5–6.4 | 3 |
 | 3 · Counterintuitive Traps | 6.5–8.2 | 10 |
-| 4 · Paradigm-Shifting / Folklore-Breaking | 8.3–10.0 | 11 |
+| 4 · Paradigm-Shifting / Folklore-Breaking | 8.3–10.0 | 12 |
 
 | Rank | Skill | Layer | Score | Tier | S1 | S2 | S3 | S4 | Flagship |
 |---:|---|---|---:|---:|---:|---:|---:|---:|---|
@@ -44,23 +44,24 @@ The 14 engine/family labels are TensorRT-Edge-LLM, TensorFold, llama.cpp, mlx-lm
 | 7 | [rdna-cdna-wmma-and-vgpr-discipline](#rdna-cdna-wmma-and-vgpr-discipline) | Platform | **8.9** | 4 | 9.3 | 9.1 | 7.5 | 9.1 | Exact INT8, drifting BF16 |
 | 8 | [tiered-nvme-uma-and-os-vm-streaming](#tiered-nvme-uma-and-os-vm-streaming) | Platform | **8.9** | 4 | 9.5 | 9.3 | 6.8 | 9.3 | Live VRAM budget beats startup |
 | 9 | [heterogeneous-npu-disaggregation-and-zero-copy](#heterogeneous-npu-disaggregation-and-zero-copy) | Platform | **8.8** | 4 | 9.4 | 9.0 | 6.8 | 9.4 | COW restores prime dimensions |
-| 10 | [vulkan-coopmat-command-batching-and-tp](#vulkan-coopmat-command-batching-and-tp) | Platform | **8.7** | 4 | 9.2 | 9.2 | 6.4 | 9.4 | Waste shared memory to go faster |
-| 11 | [liveness-safe-graph-fusion-and-arenas](#liveness-safe-graph-fusion-and-arenas) | Common | **8.5** | 4 | 9.3 | 7.6 | 7.5 | 9.3 | madvise reverts patch |
-| 12 | [arm-kleidiai-sme-sve-and-big-little-scheduling](#arm-kleidiai-sme-sve-and-big-little-scheduling) | Platform | **8.1** | 3 | 8.4 | 8.2 | 8.6 | 7.1 | More SME threads, less speed |
-| 13 | [memory-arbitration-elastic-kv-and-expert-tiering](#memory-arbitration-elastic-kv-and-expert-tiering) | Common | **8.1** | 3 | 8.6 | 6.5 | 9.4 | 8.0 | All layers share a VMM page |
-| 14 | [multi-model-residency-lora-and-sleep-wake](#multi-model-residency-lora-and-sleep-wake) | Common | **8.1** | 3 | 8.3 | 6.0 | 9.3 | 9.0 | Bridge once; heal exact KV |
-| 15 | [multi-agent-program-scheduling-and-tool-wait-kv](#multi-agent-program-scheduling-and-tool-wait-kv) | Common | **8.0** | 3 | 9.5 | 3.9 | 9.1 | 9.4 | Fairness can collapse goodput |
-| 16 | [hybrid-recurrent-and-sparse-attention](#hybrid-recurrent-and-sparse-attention) | Common | **7.8** | 3 | 8.7 | 4.1 | 9.5 | 9.0 | Sparse softmax hurts retrieval |
-| 17 | [intel-xe2-sycl-and-webgpu-streaming](#intel-xe2-sycl-and-webgpu-streaming) | Platform | **7.8** | 3 | 8.0 | 8.5 | 7.0 | 7.2 | Grid order rescues KV reuse |
-| 18 | [moe-routing-and-out-of-core-streaming](#moe-routing-and-out-of-core-streaming) | Common | **7.8** | 3 | 8.7 | 5.6 | 7.6 | 9.1 | One ULP splits TP ranks |
-| 19 | [adaptive-speculative-decoding](#adaptive-speculative-decoding) | Common | **7.7** | 3 | 9.5 | 3.5 | 8.7 | 8.7 | Faster verify, slower decode |
-| 20 | [attention-kernel-scheduling-and-split-kv](#attention-kernel-scheduling-and-split-kv) | Common | **7.7** | 3 | 8.3 | 5.0 | 9.7 | 8.1 | Reverse K, zero V loads |
-| 21 | [determinism-batch-invariance-and-autotuning](#determinism-batch-invariance-and-autotuning) | Common | **6.9** | 3 | 7.1 | 4.5 | 7.9 | 8.3 | One kernel, exact Split-K |
-| 22 | [radix-kv-prefix-and-swa-caching](#radix-kv-prefix-and-swa-caching) | Common | **6.2** | 2 | 7.3 | 2.5 | 7.6 | 7.4 | Replay answer after `<think>` |
-| 23 | [zero-bubble-async-pipeline-and-sampling](#zero-bubble-async-pipeline-and-sampling) | Common | **5.9** | 2 | 6.3 | 4.0 | 6.2 | 7.3 | Skip final-block prompt work |
-| 24 | [m-regime-matmul-and-quant-ladders](#m-regime-matmul-and-quant-ladders) | Common | **5.7** | 2 | 6.3 | 3.6 | 6.4 | 6.5 | W4A4 loses at small M |
-| 25 | [five-gate-verification-and-negative-results](#five-gate-verification-and-negative-results) | Common | **4.0** | 1 | 3.5 | 2.5 | 3.8 | 6.8 | Cosine misses scale drift |
-| 26 | [router](#router) | Router | **1.0** | 1 | 1.5 | 0.5 | 0.5 | 1.3 | UMA label hides four paths |
+| 10 | [x86-avx512-amx-numa-and-hybrid-moe](#x86-avx512-amx-numa-and-hybrid-moe) | Platform | **8.8** | 4 | 9.1 | 8.5 | 8.3 | 9.0 | Cold experts stay near RAM |
+| 11 | [vulkan-coopmat-command-batching-and-tp](#vulkan-coopmat-command-batching-and-tp) | Platform | **8.7** | 4 | 9.2 | 9.2 | 6.4 | 9.4 | Waste shared memory to go faster |
+| 12 | [liveness-safe-graph-fusion-and-arenas](#liveness-safe-graph-fusion-and-arenas) | Common | **8.5** | 4 | 9.3 | 7.6 | 7.5 | 9.3 | madvise reverts patch |
+| 13 | [arm-kleidiai-sme-sve-and-big-little-scheduling](#arm-kleidiai-sme-sve-and-big-little-scheduling) | Platform | **8.1** | 3 | 8.4 | 8.2 | 8.6 | 7.1 | More SME threads, less speed |
+| 14 | [memory-arbitration-elastic-kv-and-expert-tiering](#memory-arbitration-elastic-kv-and-expert-tiering) | Common | **8.1** | 3 | 8.6 | 6.5 | 9.4 | 8.0 | All layers share a VMM page |
+| 15 | [multi-model-residency-lora-and-sleep-wake](#multi-model-residency-lora-and-sleep-wake) | Common | **8.1** | 3 | 8.3 | 6.0 | 9.3 | 9.0 | Bridge once; heal exact KV |
+| 16 | [multi-agent-program-scheduling-and-tool-wait-kv](#multi-agent-program-scheduling-and-tool-wait-kv) | Common | **8.0** | 3 | 9.5 | 3.9 | 9.1 | 9.4 | Fairness can collapse goodput |
+| 17 | [hybrid-recurrent-and-sparse-attention](#hybrid-recurrent-and-sparse-attention) | Common | **7.8** | 3 | 8.7 | 4.1 | 9.5 | 9.0 | Sparse softmax hurts retrieval |
+| 18 | [intel-xe2-sycl-and-webgpu-streaming](#intel-xe2-sycl-and-webgpu-streaming) | Platform | **7.8** | 3 | 8.0 | 8.5 | 7.0 | 7.2 | Grid order rescues KV reuse |
+| 19 | [moe-routing-and-out-of-core-streaming](#moe-routing-and-out-of-core-streaming) | Common | **7.8** | 3 | 8.7 | 5.6 | 7.6 | 9.1 | One ULP splits TP ranks |
+| 20 | [adaptive-speculative-decoding](#adaptive-speculative-decoding) | Common | **7.7** | 3 | 9.5 | 3.5 | 8.7 | 8.7 | Faster verify, slower decode |
+| 21 | [attention-kernel-scheduling-and-split-kv](#attention-kernel-scheduling-and-split-kv) | Common | **7.7** | 3 | 8.3 | 5.0 | 9.7 | 8.1 | Reverse K, zero V loads |
+| 22 | [determinism-batch-invariance-and-autotuning](#determinism-batch-invariance-and-autotuning) | Common | **6.9** | 3 | 7.1 | 4.5 | 7.9 | 8.3 | One kernel, exact Split-K |
+| 23 | [radix-kv-prefix-and-swa-caching](#radix-kv-prefix-and-swa-caching) | Common | **6.2** | 2 | 7.3 | 2.5 | 7.6 | 7.4 | Replay answer after `<think>` |
+| 24 | [zero-bubble-async-pipeline-and-sampling](#zero-bubble-async-pipeline-and-sampling) | Common | **5.9** | 2 | 6.3 | 4.0 | 6.2 | 7.3 | Skip final-block prompt work |
+| 25 | [m-regime-matmul-and-quant-ladders](#m-regime-matmul-and-quant-ladders) | Common | **5.7** | 2 | 6.3 | 3.6 | 6.4 | 6.5 | W4A4 loses at small M |
+| 26 | [five-gate-verification-and-negative-results](#five-gate-verification-and-negative-results) | Common | **4.0** | 1 | 3.5 | 2.5 | 3.8 | 6.8 | Cosine misses scale drift |
+| 27 | [router](#router) | Router | **1.0** | 1 | 1.5 | 0.5 | 0.5 | 1.3 | UMA label hides four paths |
 
 ## Top 15 counterintuitive findings
 
@@ -209,6 +210,19 @@ At **1.0**, `router` is an index and bottleneck triage workflow; its best surpri
 - **[Surprising / Counterintuitive]** Compute-heavy NPU prefill need not imply NPU decode; safe zero-copy handoff or a static multi-signature path changes the crossover.
 
 **Flagship evidence:** LiteRT-LM df33afed local diff disables original-buffer madvise when magic numbers are used; corpus 789428b7 and 258f40e6 provide shape and role-cache context.
+
+### x86-avx512-amx-numa-and-hybrid-moe
+
+**8.8/10 · Tier 4 · Platform / x86-cpu** — Measured cache-budget reversal between host-RAM cold-expert execution and PCIe weight DMA, plus silent `int16` dot saturation, Linux `XCOMP_PERM` tile gating, and `MOVNTDQA` WC BAR streaming. Source: [SKILL.md](../../skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md).
+
+- **[Expected Baseline]** Feature-gate kernels, prepack weights into VNNI tiles, and tune vector/GEMM dispatch by actual shape.
+- **[Expected Baseline]** Bind workers and pages independently, measure socket and link bandwidth, and keep immutable weights local.
+- **[Surprising / Counterintuitive]** When VRAM is tight, running cold experts in host RAM beats importing their weights over PCIe (`24.2 -> 47.6 tok/s` at `6,464 MiB` cache); increasing GPU cache capacity reverses the exact same CPU split (`65.5 -> 54.1 tok/s` at `19,392 MiB`).
+- **[Surprising / Counterintuitive]** A model-wide token count hides underfilled per-expert tiles (`128` tokens at top-8 across `256` experts averages `4` rows per expert), making `AMX` lose to `AVX-512 VNNI` unless gated on per-expert $M_e$.
+- **[Surprising / Counterintuitive]** `AMX` presence is neither required for `AVX-512 BF16` (Zen 4/5 achieve `2.64x` prefill without `AMX`) nor sufficient without OS `ARCH_REQ_XCOMP_PERM` and `_tile_release()`.
+- **[Surprising / Counterintuitive]** `VPMADDUBSW` (`u8 x s8 -> s16`) silently saturates `int16` (`> 32,767`) before `int32` widening, and `vpsignb` wraps `w = -128`.
+
+**Flagship evidence:** `llama.cpp #30966` (`1.97x` win at `6.4 GiB` cache reversing to `-17.4%` at `19.4 GiB`), `#24806` (`2.64x` Zen 4 `AVX-512 BF16` prefill), `#10714` (`AMX` backend), and `SGLang #11425` (`kt-kernel` hybrid MoE).
 
 ### vulkan-coopmat-command-batching-and-tp
 

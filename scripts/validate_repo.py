@@ -55,6 +55,7 @@ HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 FENCE_OPEN_RE = re.compile(r"^(\s*)(`{3,}|~{3,})")
 INLINE_CODE_RE = re.compile(r"(`+)(?:(?!\1).)*\1")
 MARKDOWN_LINK_RE = re.compile(r"!?\[([^\]]*)\]\(([^)\r\n]+)\)")
+REF_LINK_DEF_RE = re.compile(r"^\s*\[([^\]]+)\]:\s*(\S+)")
 
 
 def expected_surprise_tier(score: float) -> int:
@@ -354,6 +355,87 @@ def validate_skill_file(skill_path: pathlib.Path) -> list[ValidationError]:
                 )
             )
 
+    raw_eff_score = fields.get("effectiveness_score", "").strip()
+    parsed_eff_score: float | None = None
+    if not raw_eff_score:
+        errors.append(
+            ValidationError(
+                check="frontmatter-effectiveness-score",
+                path=skill_path,
+                line=1,
+                problem="Missing or empty 'effectiveness_score' field in YAML frontmatter.",
+                context=f"Found keys: {sorted(fields.keys())}.",
+                remediation=(
+                    "Add 'effectiveness_score: <0.0..10.0>' inside the YAML frontmatter block "
+                    "matching skills/surprise_scores.json."
+                ),
+            )
+        )
+    else:
+        try:
+            candidate_eff = float(raw_eff_score)
+            if not math.isfinite(candidate_eff) or candidate_eff < 0.0 or candidate_eff > 10.0:
+                raise ValueError("out of [0.0, 10.0] range")
+            parsed_eff_score = candidate_eff
+        except ValueError:
+            errors.append(
+                ValidationError(
+                    check="frontmatter-effectiveness-score",
+                    path=skill_path,
+                    line=1,
+                    problem="Invalid 'effectiveness_score' in YAML frontmatter (expected finite float in 0.0..10.0).",
+                    context=f"effectiveness_score={raw_eff_score!r}",
+                    remediation="Set 'effectiveness_score' to a numeric value between 0.0 and 10.0 (e.g. 'effectiveness_score: 7.8').",
+                )
+            )
+
+    raw_eff_tier = fields.get("effectiveness_tier", "").strip()
+    if not raw_eff_tier:
+        errors.append(
+            ValidationError(
+                check="frontmatter-effectiveness-tier",
+                path=skill_path,
+                line=1,
+                problem="Missing or empty 'effectiveness_tier' field in YAML frontmatter.",
+                context=f"Found keys: {sorted(fields.keys())}.",
+                remediation=(
+                    "Add 'effectiveness_tier: <1..4>' inside the YAML frontmatter block "
+                    "(<4.5->1, 4.5..6.4->2, 6.5..8.2->3, >=8.3->4)."
+                ),
+            )
+        )
+    else:
+        try:
+            parsed_eff_tier = int(raw_eff_tier)
+            if str(parsed_eff_tier) != raw_eff_tier or parsed_eff_tier not in (1, 2, 3, 4):
+                raise ValueError("not an integer in 1..4")
+            if parsed_eff_score is not None and parsed_eff_tier != expected_surprise_tier(parsed_eff_score):
+                exp_eff_tier = expected_surprise_tier(parsed_eff_score)
+                errors.append(
+                    ValidationError(
+                        check="frontmatter-effectiveness-tier",
+                        path=skill_path,
+                        line=1,
+                        problem="Frontmatter 'effectiveness_tier' does not match 'effectiveness_score' threshold band.",
+                        context=(
+                            f"effectiveness_score={parsed_eff_score:.1f}, "
+                            f"effectiveness_tier={parsed_eff_tier}, expected_tier={exp_eff_tier}."
+                        ),
+                        remediation=f"Set 'effectiveness_tier: {exp_eff_tier}' (bands: <4.5->1, 4.5..6.4->2, 6.5..8.2->3, >=8.3->4).",
+                    )
+                )
+        except ValueError:
+            errors.append(
+                ValidationError(
+                    check="frontmatter-effectiveness-tier",
+                    path=skill_path,
+                    line=1,
+                    problem="Invalid 'effectiveness_tier' in YAML frontmatter (expected integer 1, 2, 3, or 4).",
+                    context=f"effectiveness_tier={raw_eff_tier!r}",
+                    remediation="Set 'effectiveness_tier' to 1, 2, 3, or 4 matching the composite effectiveness_score band.",
+                )
+            )
+
     headings, _ = collect_markdown_headings(lines)
     h2_sections: list[tuple[int, str]] = [(line_no, title) for line_no, level, title in headings if level == 2]
     h2_by_title: dict[str, int] = {title: line_no for line_no, title in h2_sections}
@@ -511,8 +593,14 @@ def validate_markdown_links(
                 continue
 
             scrubbed = INLINE_CODE_RE.sub("CODE", raw_line)
-            for match in MARKDOWN_LINK_RE.finditer(scrubbed):
-                label, raw_target = match.group(1), match.group(2).strip()
+            candidates: list[tuple[str, str]] = [
+                (m.group(1), m.group(2).strip()) for m in MARKDOWN_LINK_RE.finditer(scrubbed)
+            ]
+            ref_def_match = REF_LINK_DEF_RE.match(scrubbed)
+            if ref_def_match:
+                candidates.append((ref_def_match.group(1), ref_def_match.group(2).strip()))
+
+            for label, raw_target in candidates:
                 # Strip optional Markdown link title: (path/to/file.md "Title")
                 if " " in raw_target and not raw_target.startswith("<"):
                     raw_target = raw_target.split(" ", 1)[0].strip()
@@ -692,23 +780,49 @@ def validate_surprise_registry(
         try:
             fm_score = round(float(fields.get("surprise_score", "")), 1)
             fm_tier = int(fields.get("surprise_tier", ""))
+            fm_eff_score = round(float(fields.get("effectiveness_score", "")), 1)
+            fm_eff_tier = int(fields.get("effectiveness_tier", ""))
             json_score = round(float(entry["surprise_score"]), 1)  # type: ignore[arg-type]
             json_tier = int(entry["surprise_tier"])  # type: ignore[arg-type]
+            json_eff_score = round(float(entry["effectiveness_score"]), 1)  # type: ignore[arg-type]
+            json_eff_tier = int(entry["effectiveness_tier"])  # type: ignore[arg-type]
         except (KeyError, TypeError, ValueError):
-            continue
-
-        if fm_name != json_id or fm_score != json_score or fm_tier != json_tier:
             errors.append(
                 ValidationError(
                     check="surprise-registry-mismatch",
                     path=sf,
                     line=1,
-                    problem="SKILL.md frontmatter surprise metadata diverges from skills/surprise_scores.json.",
-                    context=(
-                        f"SKILL.md=(name={fm_name!r}, score={fm_score}, tier={fm_tier}) vs "
-                        f"JSON=(skill_id={json_id!r}, score={json_score}, tier={json_tier})."
+                    problem="Missing or non-numeric surprise/effectiveness rating fields in skills/surprise_scores.json.",
+                    context=f"entry={entry!r}",
+                    remediation=(
+                        "Ensure every entry in skills/surprise_scores.json includes numeric "
+                        "'surprise_score', 'surprise_tier', 'effectiveness_score', and 'effectiveness_tier'."
                     ),
-                    remediation="Align SKILL.md 'surprise_score' and 'surprise_tier' with its entry in skills/surprise_scores.json.",
+                )
+            )
+            continue
+
+        if (
+            fm_name != json_id
+            or fm_score != json_score
+            or fm_tier != json_tier
+            or fm_eff_score != json_eff_score
+            or fm_eff_tier != json_eff_tier
+        ):
+            errors.append(
+                ValidationError(
+                    check="surprise-registry-mismatch",
+                    path=sf,
+                    line=1,
+                    problem="SKILL.md frontmatter surprise/effectiveness metadata diverges from skills/surprise_scores.json.",
+                    context=(
+                        f"SKILL.md=(name={fm_name!r}, surprise={fm_score}/T{fm_tier}, eff={fm_eff_score}/T{fm_eff_tier}) vs "
+                        f"JSON=(skill_id={json_id!r}, surprise={json_score}/T{json_tier}, eff={json_eff_score}/T{json_eff_tier})."
+                    ),
+                    remediation=(
+                        "Align SKILL.md 'surprise_score', 'surprise_tier', 'effectiveness_score', and "
+                        "'effectiveness_tier' with its entry in skills/surprise_scores.json."
+                    ),
                 )
             )
 
@@ -930,7 +1044,7 @@ def validate_repository(
         validate_surprise_registry(
             repo_root=repo_root,
             skill_files=skill_files,
-            require_registry=require_min_skills >= 26,
+            require_registry=require_min_skills >= 27,
         )
     )
     errors.extend(validate_agents_mirror(repo_root=repo_root, skill_files=skill_files))

@@ -3,6 +3,8 @@ name: intel-xe2-sycl-and-webgpu-streaming
 description: Optimize Intel Arc/Lunar Lake Xe2 SYCL/ESIMD kernels via (rows, heads, slices) L2-hot KV grids, 27-bit DPAS precision contracts, and 16-lane subgroup split-KV, plus browser/native WebGPU via 4 MiB offset-sorted weight streaming and direct EM_ASYNC_JS mapAsync.
 surprise_score: 7.8
 surprise_tier: 3
+effectiveness_score: 7.1
+effectiveness_tier: 3
 ---
 
 # Intel Xe2 (`SYCL`/`ESIMD`) Long-Context Kernels & WebGPU Streaming

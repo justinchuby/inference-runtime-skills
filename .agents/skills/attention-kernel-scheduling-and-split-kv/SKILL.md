@@ -3,6 +3,8 @@ name: attention-kernel-scheduling-and-split-kv
 description: Schedule decode and prefill attention across scalar/VEC vs Tensor-Core/coopmat paths, occupancy-aware Split-KV, byte-budget sparse/exact indexers (1xTF32->3xTF32, LSA, RadixTopK), and zero-V-load reverse-K MLA.
 surprise_score: 7.7
 surprise_tier: 3
+effectiveness_score: 8.1
+effectiveness_tier: 3
 ---
 
 # Attention Kernel Scheduling, Split-KV & Sparse/Exact Indexers

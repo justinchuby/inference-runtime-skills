@@ -127,9 +127,13 @@ class HardwareProfile:
     arch: str
     cpu_brand: str
     logical_cores: int
-    accelerator_track: str  # cuda-nvidia | apple-silicon-metal | amd-rocm-hip | vulkan-intel-xpu-webgpu | mobile-npu-arm-cpu
+    accelerator_track: str  # cuda-nvidia | apple-silicon-metal | amd-rocm-hip | vulkan-intel-xpu-webgpu | mobile-npu-arm-cpu | x86-cpu
     accelerator_detail: str
     uma_quadrant: str  # Discrete | Q1-Apple-UMA | Q2-Coherent-iGPU-UMA | Q3-NonCoherent-Tegra-UMA | Q4-Mobile-Hetero-UMA
+    x86_isa_flags: list[str] = field(default_factory=list)
+    numa_nodes: int = 1
+    llc_ccd_groups: int = 1
+    hybrid_pe_cores: bool = False
     key_warnings: list[str] = field(default_factory=list)
     recommended_common_skills: list[str] = field(default_factory=list)
     recommended_platform_skills: list[str] = field(default_factory=list)
@@ -155,6 +159,71 @@ def _run_probe(cmd: list[str], timeout: float = 3.0) -> str:
         return ""
 
 
+def _probe_x86_cpu_topology(os_name: str, arch: str, cpu_brand: str) -> tuple[list[str], int, int, bool]:
+    """Probe x86-64 ISA flags (AVX2/VNNI/AVX-512/AMX), NUMA nodes, LLC/CCD groups, and hybrid P/E cores."""
+    arch_low = arch.lower()
+    if "x86" not in arch_low and "amd64" not in arch_low:
+        return [], 1, 1, False
+
+    wanted_flags = (
+        "avx2",
+        "avx_vnni",
+        "avx512f",
+        "avx512_vnni",
+        "avx512_bf16",
+        "avx512_vbmi",
+        "avx512_vbmi2",
+        "amx_tile",
+        "amx_int8",
+        "amx_bf16",
+    )
+    found: set[str] = set()
+    numa_nodes = 1
+    llc_groups = 1
+    hybrid_pe = False
+
+    if os_name == "Linux":
+        try:
+            with open("/proc/cpuinfo", encoding="utf-8", errors="replace") as fh:
+                cpuinfo = fh.read().lower()
+            tokens = set(re.findall(r"[a-z0-9_]+", cpuinfo))
+            for f in wanted_flags:
+                if f in tokens:
+                    found.add(f)
+        except OSError:
+            pass
+        try:
+            node_dirs = [d for d in os.listdir("/sys/devices/system/node") if re.fullmatch(r"node\d+", d)]
+            if node_dirs:
+                numa_nodes = len(node_dirs)
+        except OSError:
+            pass
+        try:
+            l3_sets: set[str] = set()
+            cpu_root = "/sys/devices/system/cpu"
+            for entry in os.listdir(cpu_root):
+                if not re.fullmatch(r"cpu\d+", entry):
+                    continue
+                l3_path = os.path.join(cpu_root, entry, "cache", "index3", "shared_cpu_list")
+                if os.path.isfile(l3_path):
+                    with open(l3_path, encoding="utf-8", errors="replace") as fh:
+                        l3_sets.add(fh.read().strip())
+            if l3_sets:
+                llc_groups = len(l3_sets)
+        except OSError:
+            pass
+        hybrid_pe = os.path.isdir("/sys/devices/cpu_atom") and os.path.isdir("/sys/devices/cpu_core")
+    elif os_name == "Windows":
+        brand_low = cpu_brand.lower()
+        if any(k in brand_low for k in ("xeon", "epyc", "ryzen", "core", "intel", "amd")):
+            found.add("avx2")
+        if any(k in brand_low for k in ("12th", "13th", "14th", "core ultra")):
+            hybrid_pe = True
+            found.add("avx_vnni")
+
+    return sorted(found), max(1, numa_nodes), max(1, llc_groups), hybrid_pe
+
+
 def build_recommendations(
     os_name: str,
     arch: str,
@@ -165,13 +234,19 @@ def build_recommendations(
     rocm_archs: list[str],
     has_npu_hint: bool,
     symptom: str,
+    x86_isa_flags: list[str] | None = None,
+    numa_nodes: int = 1,
+    llc_ccd_groups: int = 1,
+    hybrid_pe_cores: bool = False,
 ) -> HardwareProfile:
     warnings: list[str] = []
     plat_skills: list[str] = []
     composites: list[str] = []
+    isa_flags = sorted(set(x86_isa_flags or []))
 
     arch_low = arch.lower()
     os_low = os_name.lower()
+    is_x86_host = ("x86" in arch_low) or ("amd64" in arch_low)
     joined_gpus = ", ".join(gpu_names)
     joined_gpus_low = joined_gpus.lower()
 
@@ -260,7 +335,26 @@ def build_recommendations(
         warnings.append("On Xe2 (Lunar Lake / Battlemage): use (rows, heads, slices) L2-hot KV grids and SIMD16 subgroup reductions.")
         composites = ["Fused-TQ4-DP4A", "Elastic-Quadrant-VMM"]
 
-    # 5. Mobile NPU / ARM CPU / Fallback CPU
+    # 5. x86-64 CPU (Xeon / EPYC / Ryzen / Core without discrete/iGPU accelerator)
+    elif is_x86_host and not has_npu_hint:
+        track = "x86-cpu"
+        uma = "Discrete"
+        isa_summary = ",".join(isa_flags) if isa_flags else "AVX2/AVX-512/AMX"
+        detail = f"{cpu_brand or arch} ({isa_summary}; NUMA={numa_nodes}, LLC/CCD={llc_ccd_groups})"
+        plat_skills = [
+            "skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md",
+        ]
+        if any(f.startswith("amx") for f in isa_flags):
+            warnings.append("Intel AMX detected: request ARCH_REQ_XCOMP_PERM once at init, gate AMX at M > M*_AMX, and issue TILERELEASE before thread yield.")
+        if "avx512_bf16" in isa_flags or "epyc" in (cpu_brand or "").lower() or "zen" in (cpu_brand or "").lower():
+            warnings.append("AMD Zen 4/5 or AVX-512 BF16: prefer VDPBF16PS + >= ceil(BW_DDR/BW_GMI) CCD span and 1.5 us hierarchical barriers (Gate G12).")
+        if hybrid_pe_cores:
+            warnings.append("Hybrid P/E-core x86 detected: exclude Atom E-cores from spin-barrier GEMM/MoE thread teams.")
+        if numa_nodes > 1:
+            warnings.append(f"Multi-socket NUMA ({numa_nodes} nodes): prefer sub-numa weight replication + shm_allreduce TP below 1 MiB payload.")
+        composites = ["D8: CCD-Tiled-Hybrid-Expert-Fabric", "D4: AssociativeSplitK-Trellis"]
+
+    # 6. Mobile NPU / ARM CPU / NPU-assisted CPU
     else:
         track = "mobile-npu-arm-cpu"
         uma = "Q4-Mobile-Hetero-UMA" if (has_npu_hint or "arm" in arch_low or "aarch64" in arch_low) else "Discrete"
@@ -268,6 +362,8 @@ def build_recommendations(
         plat_skills = [
             "skills/platforms/mobile-npu-arm-cpu/arm-kleidiai-sme-sve-and-big-little-scheduling/SKILL.md",
         ]
+        if is_x86_host:
+            plat_skills.append("skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md")
         if has_npu_hint or symptom == "cold-start":
             plat_skills.insert(
                 0,
@@ -277,6 +373,15 @@ def build_recommendations(
             warnings.append("ARMv9/big.LITTLE: cap SME threads to physical SMCU count (smidr_el1) and exclude little cores (A510/A520) from GEMM barriers.")
         warnings.append("Never call MADV_DONTNEED on dirty MAP_PRIVATE pages after prime-shape tensor patching (silent revert to disk bytes).")
         composites = ["PC-PMML", "Elastic-Quadrant-VMM"]
+
+    # Co-recommend x86-64 hybrid MoE skill on discrete GPU + x86_64 hosts when MoE / capacity / IO streaming is active
+    if is_x86_host and uma == "Discrete" and track != "x86-cpu" and symptom in ("capacity", "moe", "io-streaming"):
+        x86_skill = "skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md"
+        if x86_skill not in plat_skills:
+            plat_skills.append(x86_skill)
+        if "D8: CCD-Tiled-Hybrid-Expert-Fabric" not in composites:
+            composites.append("D8: CCD-Tiled-Hybrid-Expert-Fabric")
+        warnings.append("Discrete GPU + x86_64 host MoE: compute cold experts with M_e <= M_e* on pinned host P-cores rather than stalling PCIe.")
 
     common = list(SYMPTOM_TO_COMMON_SKILLS[symptom])
     if symptom in ("capacity", "cold-start", "moe", "io-streaming", "tool-wait", "multi-model") or uma != "Discrete" or os_low == "windows":
@@ -295,6 +400,10 @@ def build_recommendations(
         accelerator_track=track,
         accelerator_detail=detail,
         uma_quadrant=uma,
+        x86_isa_flags=isa_flags,
+        numa_nodes=numa_nodes,
+        llc_ccd_groups=llc_ccd_groups,
+        hybrid_pe_cores=hybrid_pe_cores,
         key_warnings=warnings,
         recommended_common_skills=common,
         recommended_platform_skills=plat_skills,
@@ -353,6 +462,34 @@ SIMULATION_PROFILES: dict[str, dict[str, object]] = {
         "rocm_archs": [],
         "has_npu_hint": True,
     },
+    "xeon-spr-amx": {
+        "os_name": "Linux",
+        "arch": "x86_64",
+        "cpu_brand": "Intel Xeon Platinum 8480+ (Sapphire Rapids)",
+        "logical_cores": 112,
+        "gpu_names": [],
+        "compute_caps": [],
+        "rocm_archs": [],
+        "has_npu_hint": False,
+        "x86_isa_flags": ["avx2", "avx512f", "avx512_vnni", "avx512_bf16", "amx_tile", "amx_int8", "amx_bf16"],
+        "numa_nodes": 2,
+        "llc_ccd_groups": 2,
+        "hybrid_pe_cores": False,
+    },
+    "epyc-genoa": {
+        "os_name": "Linux",
+        "arch": "x86_64",
+        "cpu_brand": "AMD EPYC 9654 96-Core Processor (Zen 4)",
+        "logical_cores": 192,
+        "gpu_names": [],
+        "compute_caps": [],
+        "rocm_archs": [],
+        "has_npu_hint": False,
+        "x86_isa_flags": ["avx2", "avx512f", "avx512_vnni", "avx512_bf16", "avx512_vbmi"],
+        "numa_nodes": 1,
+        "llc_ccd_groups": 12,
+        "hybrid_pe_cores": False,
+    },
 }
 
 
@@ -402,6 +539,7 @@ def detect_live_hardware(symptom: str) -> HardwareProfile:
     has_npu_hint = any(
         os.environ.get(k) for k in ("QNN_SDK_ROOT", "OPENVINO_LIB_PATHS", "NEUROPILOT_SDK_ROOT")
     )
+    x86_flags, numa_nodes, llc_groups, hybrid_pe = _probe_x86_cpu_topology(os_name, arch, cpu_brand)
     return build_recommendations(
         os_name=os_name,
         arch=arch,
@@ -412,6 +550,10 @@ def detect_live_hardware(symptom: str) -> HardwareProfile:
         rocm_archs=rocm_archs,
         has_npu_hint=has_npu_hint,
         symptom=symptom,
+        x86_isa_flags=x86_flags,
+        numa_nodes=numa_nodes,
+        llc_ccd_groups=llc_groups,
+        hybrid_pe_cores=hybrid_pe,
     )
 
 
@@ -421,6 +563,19 @@ def run_self_test() -> int:
     assert rtx.uma_quadrant == "Discrete"
     assert any("NO TMEM" in w for w in rtx.key_warnings)
     assert any("GeForce" in w for w in rtx.key_warnings)
+
+    rtx_moe = build_recommendations(symptom="moe", **SIMULATION_PROFILES["rtx5090"])  # type: ignore[arg-type]
+    assert "skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md" in rtx_moe.recommended_platform_skills
+    assert "D8: CCD-Tiled-Hybrid-Expert-Fabric" in rtx_moe.recommended_composites
+
+    spr = build_recommendations(symptom="moe", **SIMULATION_PROFILES["xeon-spr-amx"])  # type: ignore[arg-type]
+    assert spr.accelerator_track == "x86-cpu"
+    assert "skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md" in spr.recommended_platform_skills
+    assert any("AMX" in w for w in spr.key_warnings)
+
+    epyc = build_recommendations(symptom="bw", **SIMULATION_PROFILES["epyc-genoa"])  # type: ignore[arg-type]
+    assert epyc.accelerator_track == "x86-cpu"
+    assert any("CCD" in w for w in epyc.key_warnings)
 
     thor = build_recommendations(symptom="bw", **SIMULATION_PROFILES["jetson-thor"])  # type: ignore[arg-type]
     assert thor.uma_quadrant == "Q3-NonCoherent-Tegra-UMA"

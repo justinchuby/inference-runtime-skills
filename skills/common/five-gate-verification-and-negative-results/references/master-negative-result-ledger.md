@@ -1,6 +1,6 @@
 # Master Cross-Runtime Negative-Result & Reverted-Trap Ledger
 
-Every entry below looked theoretically sound, often won isolated microbenchmarks, and **failed or was reverted** in one or more of the 14 analyzed production runtimes (`docs/forensics/`). Check Section 1 **first** before proposing an optimization, and enforce the canonical falsifiable verification gates (`G1–G11`) in Section 2 before landing changes.
+Every entry below looked theoretically sound, often won isolated microbenchmarks, and **failed or was reverted** in one or more of the 14 analyzed production runtimes (`docs/forensics/`). Check Section 1 **first** before proposing an optimization, and enforce the canonical falsifiable verification gates (`G1–G12`) in Section 2 before landing changes.
 
 ## 1. Production Negative-Result & Reverted-Trap Catalog
 
@@ -18,8 +18,9 @@ Every entry below looked theoretically sound, often won isolated microbenchmarks
 | 10 | **Enable `mmap` on Linux/Windows unified iGPUs (`Strix Halo`, `Arc`)** | OS page cache + driver GTT allocate **2× physical RAM**, causing instant OOM | `llama.cpp #26081, #28604` | Auto-detect non-Metal integrated GPUs, disable `mmap`, stream into device heap |
 | 11 | **Call `madvise(MADV_DONTNEED)` on `MAP_PRIVATE` patched FlatBuffers** | Discards dirty COW pages, **silently reverting shapes to prime magic numbers (`4099`)** | `LiteRT-LM df33afed` | Only `MADV_DONTNEED` read-only weight regions, never COW-patched metadata |
 | 12 | **Split columns across Apple GPU + ANE during decode, or run `aarch64 nvcc` with ASLR** | IOSurface sync + ANE FP16 drift loses to pure Metal GPU; `ptxas` ASLR causes `8–18%` spill lottery | `TensorFold qwen35-ane-share, fad7e142` | Keep decode on Metal GPU; invoke `aarch64 nvcc` under `setarch -R` |
+| 13 | **Force Intel `AMX` at `M <= 4` without `TILERELEASE`, or pin EPYC decode to 1 CCD** | `AMX` 16-row `1,024 B` tile fill wastes `75–94%` MACs + `10 KB` dirty XSAVE traps; 1 CCD caps at `32 B/clk` GMI (`< 25%` of 12-ch DDR5) | `llama.cpp amx/mmq`, `SGLang kt-kernel` | Gate `AMX` at $M > M^*_{\text{AMX}}$, emit `TILERELEASE`, and span $\ge \lceil \text{BW}_{\text{DDR}} / \text{BW}_{\text{GMI}} \rceil$ CCDs |
 
-## 2. Canonical Falsifiable Verification Gates (`G1–G11`)
+## 2. Canonical Falsifiable Verification Gates (`G1–G12`)
 
 | Gate | Metric | Pass Threshold | Failure Signature Caught |
 | :--- | :--- | :--- | :--- |
@@ -34,4 +35,5 @@ Every entry below looked theoretically sound, often won isolated microbenchmarks
 | **`G9` Multi-Tenant & Epoch Isolation** | Identical prompt probes across distinct `cache_salt` tenants, reused `lora_id` slots, and post-wake `reload_weights()` | `0` cross-tenant/adapter/version hits across KV, `mm_hash`, coalescer & drafter; salted hit/miss TTFT indistinguishable under timing pad | Unsalted side caches, mutable `lora_id` KV poisoning (`vLLM #59335`), post-wake stale KV |
 | **`G10` Agentic Tool-Loop Goodput** | 64-workflow multi-turn DAG trace (`1–30 s` tool waits, 4-way fan-out, `10%` cold prefixes, `12` Zipf LoRAs, `32` JSON schemas) at `92%` HBM | `0` thrash collapse ($\rho_{\text{eff}} < 0.95$); cold-prefix & minority-LoRA `p99 TTFT <= 2.5×` median; decode `p99 TPOT <= 1.05×` SLO; grammar RSS `<= 1.1×` cap | `14×` tool-wait recompute thrash, greedy LPM `7×` starvation, `max_loras` head-of-line blocking, grammar cache leaks |
 | **`G11` Multi-Model Sleep/Wake & Bridge** | `20` cycles of VMM `sleep(L1/L2) -> wake + reload + graph + TP + drafter`; plus `>= 32K` Scout$\to$Reasoner `Cache Bridge` | Sleeping HBM residual `<= 64 MiB`; `0` NCCL/HIP/drafter errors; bridged top-20 `KL p99 <= 0.02`, RULER within `1 pt`, `0` unhealed 2-hop bridges | Graph scratch leaks (`#59909`), NCCL unmap crashes (`#54108`), stale FP8 scales (`#61240`), drafter NaNs (`#62405`), multi-hop bridge drift |
+| **`G12` x86-64 ISA, CCD/P-Core & Hybrid MoE** | `ARCH_GET_XCOMP_PERM` + `perf xsave`, `VPMADDUBSW` `(-128, 127)` adversarial test, CCD/P-core barrier `p99`, and hybrid `BS={1,8,32}` MoE makespan | `0` SIGILL / dirty-AMX XSAVE traps; `0` signed-wrap/sat diffs; `0` E-cores or GPU-submit threads in barrier (`p99 < 5 µs`); hybrid `tok/s >= 1.15× max(CPU, PCIe-stream)` | `AMX` SIGILL/`10 KB` XSAVE storms, `VPMADDUBSW` `-128` wrap (`llama.cpp 368a80a6f`), single-CCD `32 B/clk` cap, E-core stragglers, uncalibrated `n-cpu-moe` |
 

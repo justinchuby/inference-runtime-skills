@@ -1,5 +1,5 @@
 flowchart TD
-    Start["Beyond-SOTA Chimera<br/>Composite Blueprints (D1-D7)"] --> Cat{"Target System<br/>Bottleneck?"}
+    Start["Beyond-SOTA Chimera<br/>Composite Blueprints (D1-D8)"] --> Cat{"Target System<br/>Bottleneck?"}
 
     Cat -->|"Memory Pool Contention"| D1["D1: Value-Density s/B Arbiter<br/>PooledKv 16B Cells + 2MiB/64MiB VMM<br/>Observed-Turn KKT Shadow Price"]
     Cat -->|"Out-of-Core MoE Speculation"| D2["D2: Union-Aware Speculative MoE<br/>Confidence Tree - lambda*U(m) Penalty<br/>+ Mixed(1+K+F) Non-Stalling Foresight"]
@@ -8,5 +8,6 @@ flowchart TD
     Cat -->|"NVMe / RAM / UMA Streaming"| D5["D5: Geometric Direct-IO Pipeline<br/>r = BW_io*t_c Ramp + io_uring/IOCP<br/>+ 100ms Residency Renewal & WDDM Clamp"]
     Cat -->|"Multi-Model & LoRA Multiplex"| D6["D6: ShadowPriced-Residency-Ladder<br/>VA-Preserving VMM Sleep + Ski-Rental tau<br/>+ Cake (a,e) LoRA + G>1.12 GreenCtx"]
     Cat -->|"Multi-Agent Tool DAG & Handoff"| D7["D7: CriticalPath-Agent-Fabric<br/>Offload-First Tool-Wait + PLAS MLFQ<br/>+ P* Cascade + A*S*B Bridge-then-Heal"]
+    Cat -->|"x86-64 / Hybrid GPU+CPU MoE"| D8["D8: CCD-Tiled-Hybrid-Expert-Fabric<br/>M_e* + L/(L+kR) Split + WC MOVNTDQA<br/>+ L2 [BLOCK_M,I_t] AMX + 1.5us Barrier"]
 
-    D1 & D2 & D3 & D4 & D5 & D6 & D7 --> Verify["Gates G1-G11:<br/>SASS ACQBULK + Dual KL/Noise Tier<br/>+ Cold ABBA + Salted Multi-Tenant"]
+    D1 & D2 & D3 & D4 & D5 & D6 & D7 & D8 --> Verify["Gates G1-G12:<br/>SASS ACQBULK + Dual KL/Noise Tier<br/>+ Cold ABBA + Salted Multi-Tenant"]

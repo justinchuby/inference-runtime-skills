@@ -2,7 +2,7 @@
 
 **Track 4 of 4 — adversarial architect and microarchitectural audit (Claude Opus 5.5).**
 Scope: engine and kernel mechanisms only across all 14 tracked inference runtimes (see [`../forensics/x86-cpu-across-14-runtimes.md`](../forensics/x86-cpu-across-14-runtimes.md) and [`../forensics/llamacpp-x86-cpu-fastpath-and-effectiveness.md`](../forensics/llamacpp-x86-cpu-fastpath-and-effectiveness.md)).
-Companion advisor: `skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/scripts/x86_cpu_moe_and_numa_advisor.py` (stdlib, Python 3.10+; `--self-test` passes **41/41** checks).
+Companion advisor: [`x86_cpu_moe_and_numa_advisor.py`](../../skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/scripts/x86_cpu_moe_and_numa_advisor.py) (stdlib, Python 3.10+; `--self-test` passes **41/41** checks).
 
 Sources pinned (read-only):
 - llama.cpp `39e074877`, TensorFold `bc3a21e`, LiteRT-LM `71edb0e`, inference-runtime-skills `454e4d2`, plus MLX and MLX-LM (local).
@@ -510,7 +510,7 @@ On Zen 4/5 (no AMX), AVX-512 BF16 `vdpbf16ps` is the ceiling: Zen 4 has 2×256-b
 
 | Layer | Canonical Skill | Role in x86-64 CPU, Hybrid MoE & Multimodal Stack |
 | :--- | :--- | :--- |
-| **Platform (`x86-cpu`)** | `skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md` | Canonical 7th-track platform skill: `AVX2`/`AVX-VNNI`/`AVX-512`/`AMX` $M$-regime dispatch, `VPMADDUBSW` saturation & `TILERELEASE` guards, Zen 4/5 CCD `GMI` span & hierarchical `1.5 µs` barriers, 2-socket `shm_allreduce` TP > EP, $M_e^*$ + $L/(L+kR)$ hybrid GPU+x86 MoE with `MOVNTDQA` WC BAR vs cached mailboxes, and `AMX-BF16` `ViT` + host `PLE` gather (`x86_cpu_moe_and_numa_advisor.py`). |
+| **Platform (`x86-cpu`)** | [`x86-avx512-amx-numa-and-hybrid-moe`](../../skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md) | Canonical 7th-track platform skill: `AVX2`/`AVX-VNNI`/`AVX-512`/`AMX` $M$-regime dispatch, `VPMADDUBSW` saturation & `TILERELEASE` guards, Zen 4/5 CCD `GMI` span & hierarchical `1.5 µs` barriers, 2-socket `shm_allreduce` TP > EP, $M_e^*$ + $L/(L+kR)$ hybrid GPU+x86 MoE with `MOVNTDQA` WC BAR vs cached mailboxes, and `AMX-BF16` `ViT` + host `PLE` gather ([`x86_cpu_moe_and_numa_advisor.py`](../../skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/scripts/x86_cpu_moe_and_numa_advisor.py)). |
 | **Common** | [`m-regime-matmul-and-quant-ladders`](../../skills/common/m-regime-matmul-and-quant-ladders/SKILL.md) | 4-tier $M$-regime dispatch, `bsums` zero-point hoisting, and cold-LLC crossover calibration. |
 | **Common** | [`moe-routing-and-out-of-core-streaming`](../../skills/common/moe-routing-and-out-of-core-streaming/SKILL.md) | Counting-sort expert bucketing, quantize-once scatter, and `ClassLRU` / `CLOCK` expert residency. |
 | **Common** | [`memory-arbitration-elastic-kv-and-expert-tiering`](../../skills/common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md) | Marginal `s/B` shadow pricing across GPU `ExpertBank`, `KV`, and host DRAM tiers. |

@@ -3,6 +3,8 @@ name: determinism-batch-invariance-and-autotuning
 description: Enforce bitwise batch/speculative determinism via associative int32 split-K, fixed_split_size, and row-class canonical grids, calibrate cold-LLC autotuners (>3% gate, ROTATION_LAYERS>=4), and apply LUT-free ALU bit-unpacking.
 surprise_score: 6.9
 surprise_tier: 3
+effectiveness_score: 4.3
+effectiveness_tier: 1
 ---
 
 # Determinism by Construction, Cold-Cache Autotuning & ALU Bit-Unpack Cookbook

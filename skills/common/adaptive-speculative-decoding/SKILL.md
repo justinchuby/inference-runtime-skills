@@ -3,6 +3,8 @@ name: adaptive-speculative-decoding
 description: Select, compress, budget, graph-stitch, and circuit-break speculative decoding across EAGLE-3/4, 1-pass DFlash2/Domino block diffusion, GPU DDTree pruning, context- and batch-priced survival budgets, and closed-loop EMA gating.
 surprise_score: 7.7
 surprise_tier: 3
+effectiveness_score: 8.9
+effectiveness_tier: 4
 ---
 
 # Adaptive Speculative Decoding (`CAPE-Spec`)

@@ -3,6 +3,8 @@ name: tiered-nvme-uma-and-os-vm-streaming
 description: Maximize out-of-core NVMe/RAM/VRAM streaming and eliminate OS virtual-memory stalls via geometric chunk ramps, io_uring/IOCP direct I/O, APST keepalives, WDDM/RADV/WSL2 budget clamps, macOS 100ms residency renewal, and UMA BW_shared pricing.
 surprise_score: 8.9
 surprise_tier: 4
+effectiveness_score: 8.5
+effectiveness_tier: 4
 ---
 
 # Host OS, Storage I/O, UMA Contention & Virtual-Memory Streaming

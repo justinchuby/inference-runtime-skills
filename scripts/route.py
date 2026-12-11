@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Programmatic 26-skill router over (vendor, driver, uma, arch, model_features, os, symptom).
+"""Programmatic 27-skill router over (vendor, driver, uma, arch, model_features, os, symptom).
 
-Implements Opus D13 + Wave-4 B16..B31: maps structured hardware, driver, OS, UMA, model traits,
+Implements Opus D13 + Wave-4/5 B16..B32: maps structured hardware, driver, OS, UMA, model traits,
 and profiling symptoms directly to the minimal ordered set of `skills/common/*` and
-`skills/platforms/*` skills plus Chimera composite blueprints (`D1..D7`).
+`skills/platforms/*` skills plus Chimera composite blueprints (`D1..D8`).
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import pathlib
 import sys
 from typing import Sequence
 
-ALL_26_SKILLS: tuple[str, ...] = (
+ALL_27_SKILLS: tuple[str, ...] = (
     "skills/router/SKILL.md",
     "skills/common/m-regime-matmul-and-quant-ladders/SKILL.md",
     "skills/common/adaptive-speculative-decoding/SKILL.md",
@@ -41,13 +41,39 @@ ALL_26_SKILLS: tuple[str, ...] = (
     "skills/platforms/mobile-npu-arm-cpu/heterogeneous-npu-disaggregation-and-zero-copy/SKILL.md",
     "skills/platforms/mobile-npu-arm-cpu/arm-kleidiai-sme-sve-and-big-little-scheduling/SKILL.md",
     "skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md",
+    "skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md",
+)
+ALL_26_SKILLS = ALL_27_SKILLS
+
+X86_CPU_ARCH_HINTS = (
+    "x86",
+    "x86_64",
+    "amd64",
+    "spr",
+    "emr",
+    "gnr",
+    "icx",
+    "clx",
+    "skx",
+    "rpl",
+    "arl",
+    "zen4",
+    "zen5",
+    "epyc",
+    "xeon",
+    "ryzen",
+    "amx",
+    "avx512",
+    "vnni",
 )
 
-VALID_VENDORS = ("nvidia", "apple", "amd", "intel", "qualcomm", "arm", "webgpu", "auto")
+VALID_VENDORS = ("nvidia", "apple", "amd", "intel", "x86", "qualcomm", "arm", "webgpu", "auto")
 VALID_SYMPTOMS = (
     "bw",
+    "decode",
     "launch",
     "compute",
+    "prefill",
     "capacity",
     "cold-start",
     "speculative",
@@ -90,6 +116,9 @@ def _load_surprise_index() -> dict[str, dict[str, object]]:
         str(entry["source_path"]).replace("\\", "/"): {
             "surprise_score": float(entry["surprise_score"]),
             "surprise_tier": int(entry["surprise_tier"]),
+            "effectiveness_score": float(entry.get("effectiveness_score", 0.0)),
+            "effectiveness_tier": int(entry.get("effectiveness_tier", 1)),
+            "quadrant": str(entry.get("quadrant", "")),
             "flagship_callout": str(entry.get("flagship_callout", "")),
         }
         for entry in payload.get("skills", [])
@@ -130,14 +159,14 @@ def route_skills(
     chimeras: list[str] = []
 
     # 1. Symptom -> Common skills
-    if s == "bw":
+    if s in ("bw", "decode"):
         _add(common, "skills/common/m-regime-matmul-and-quant-ladders/SKILL.md")
         _add(common, "skills/common/kv-quantization-and-tail-accuracy/SKILL.md")
         _add(common, "skills/common/attention-kernel-scheduling-and-split-kv/SKILL.md")
     elif s == "launch":
         _add(common, "skills/common/zero-bubble-async-pipeline-and-sampling/SKILL.md")
         _add(common, "skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md")
-    elif s == "compute":
+    elif s in ("compute", "prefill"):
         _add(common, "skills/common/m-regime-matmul-and-quant-ladders/SKILL.md")
         _add(common, "skills/common/attention-kernel-scheduling-and-split-kv/SKILL.md")
     elif s == "capacity":
@@ -210,7 +239,27 @@ def route_skills(
         _add(chimeras, "D2: RotAbsorb-LazyFA4")
 
     # 3. Vendor / Driver / Arch / UMA -> Platform skills
-    if v == "apple" or d == "metal" or o in ("macos", "darwin", "ios"):
+    is_x86_cpu_target = (
+        v == "x86"
+        or (
+            d == "cpu"
+            and v in ("intel", "amd", "x86", "auto")
+            and not any(k in a for k in ("arm", "aarch64", "sve", "sme", "oryon", "neoverse"))
+        )
+        or (
+            v in ("intel", "amd", "auto")
+            and d not in ("cuda", "rocm", "hip", "sycl", "vulkan", "webgpu", "metal", "qnn", "npu")
+            and any(k in a for k in X86_CPU_ARCH_HINTS)
+        )
+    )
+
+    if is_x86_cpu_target:
+        _add(platform_skills, "skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md")
+        _add(chimeras, "D8: CCD-Tiled-Hybrid-Expert-Fabric")
+        guardrails.append(
+            "Gate AMX at M > M*_AMX with ARCH_REQ_XCOMP_PERM + TILERELEASE; span >= ceil(BW_DDR/BW_GMI) CCDs and exclude E-cores from barriers (Gate G12)."
+        )
+    elif v == "apple" or d == "metal" or o in ("macos", "darwin", "ios"):
         _add(platform_skills, "skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/SKILL.md")
         _add(platform_skills, "skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md")
         guardrails.append("Avoid FP8 KV on M-series (-12% vs FP16/RHT-INT8); keep <=32 MTLResidencySets + 100ms renewal thread.")
@@ -239,6 +288,25 @@ def route_skills(
         if d == "vulkan" or v == "qualcomm":
             _add(platform_skills, "skills/platforms/vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp/SKILL.md")
 
+    # Co-recommend x86-64 hybrid MoE / multimodal host skill on discrete GPU + x86 hosts when out-of-core MoE/capacity/PLE applies
+    is_non_x86_host = (
+        any(k in a for k in ("arm", "aarch64", "thor", "orin", "grace", "apple"))
+        or a.startswith(("m1", "m2", "m3", "m4", "m5", "m6"))
+        or o in ("macos", "darwin", "ios", "android")
+    )
+    if (
+        not is_x86_cpu_target
+        and not uma
+        and not is_non_x86_host
+        and v in ("nvidia", "amd", "intel", "x86", "auto")
+        and (s in ("capacity", "moe", "io-stream", "io-streaming") or bool(feats & {"moe", "out-of-core", "ple", "hybrid-moe", "vlm", "vit"}))
+    ):
+        _add(platform_skills, "skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md")
+        _add(chimeras, "D8: CCD-Tiled-Hybrid-Expert-Fabric")
+        guardrails.append(
+            "Hybrid GPU+x86 MoE law: execute experts with M_e <= M_e* on pinned P-cores (AMX/AVX-512) and stream only M_e > M_e* over PCIe (Gate G12)."
+        )
+
     if uma or s in ("capacity", "cold-start", "io-stream", "io-streaming", "moe", "tool-wait", "multi-model") or o in ("windows", "wsl2") or ("out-of-core" in feats):
         _add(platform_skills, "skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md")
         if uma:
@@ -259,6 +327,16 @@ def route_skills(
         for rel in selected
         if rel in surprise_idx
     }
+    effectiveness_scores = {
+        rel: surprise_idx[rel]["effectiveness_score"]
+        for rel in selected
+        if rel in surprise_idx
+    }
+    effectiveness_tiers = {
+        rel: surprise_idx[rel]["effectiveness_tier"]
+        for rel in selected
+        if rel in surprise_idx
+    }
 
     return {
         "query": {
@@ -274,6 +352,8 @@ def route_skills(
         "platform_skills": platform_skills,
         "surprise_scores": surprise_scores,
         "surprise_tiers": surprise_tiers,
+        "effectiveness_scores": effectiveness_scores,
+        "effectiveness_tiers": effectiveness_tiers,
         "chimera_blueprints": chimeras,
         "guardrails": guardrails,
     }
@@ -281,14 +361,14 @@ def route_skills(
 
 def run_self_test() -> int:
     repo_root = pathlib.Path(__file__).resolve().parent.parent
-    assert len(ALL_26_SKILLS) == 26
+    assert len(ALL_27_SKILLS) == 27
     surprise_idx = _load_surprise_index()
-    assert len(surprise_idx) == 26, f"Expected 26 entries in skills/surprise_scores.json, got {len(surprise_idx)}"
-    for rel in ALL_26_SKILLS:
+    assert len(surprise_idx) == 27, f"Expected 27 entries in skills/surprise_scores.json, got {len(surprise_idx)}"
+    for rel in ALL_27_SKILLS:
         assert (repo_root / rel).is_file(), f"Missing skill in catalog: {rel}"
         assert rel in surprise_idx, f"Missing surprise score for skill: {rel}"
 
-    # Verify every skill in ALL_26_SKILLS (except router itself) is reachable via routing queries
+    # Verify every skill in ALL_27_SKILLS (except router itself) is reachable via routing queries
     reached: set[str] = {"skills/router/SKILL.md"}
     sample_queries = [
         dict(vendor="nvidia", driver="cuda", uma=False, arch="sm120", model_features=["moe", "spec"], os_name="linux", symptom="speculative"),
@@ -300,6 +380,7 @@ def run_self_test() -> int:
         dict(vendor="intel", driver="sycl", uma=False, arch="xe2", model_features=["long-ctx"], os_name="linux", symptom="attention"),
         dict(vendor="qualcomm", driver="qnn", uma=True, arch="htp", model_features=[], os_name="linux", symptom="cold-start"),
         dict(vendor="nvidia", driver="cuda", uma=False, arch="sm90", model_features=[], os_name="linux", symptom="launch"),
+        dict(vendor="intel", driver="cpu", uma=False, arch="spr", model_features=["moe"], os_name="linux", symptom="moe"),
     ]
     for q in sample_queries:
         res = route_skills(**q)  # type: ignore[arg-type]
@@ -307,10 +388,22 @@ def run_self_test() -> int:
         reached.update(res["platform_skills"])  # type: ignore[arg-type]
         for s_rel in [*res["common_skills"], *res["platform_skills"]]:  # type: ignore[union-attr]
             assert s_rel in res["surprise_scores"]  # type: ignore[operator]
+            assert s_rel in res["effectiveness_scores"]  # type: ignore[operator]
 
-    missing = set(ALL_26_SKILLS) - reached
+    # Verify Intel/AMD CPU routing does not misroute to GPU tracks and hybrid GPU+x86 co-routes x86 skill
+    intel_cpu = route_skills(vendor="intel", driver="cpu", arch="spr", symptom="bw")
+    assert "skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md" in intel_cpu["platform_skills"]  # type: ignore[operator]
+    assert "skills/platforms/vulkan-intel-xpu-webgpu/intel-xe2-sycl-and-webgpu-streaming/SKILL.md" not in intel_cpu["platform_skills"]  # type: ignore[operator]
+    amd_cpu = route_skills(vendor="amd", driver="cpu", arch="zen5", symptom="moe")
+    assert "skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md" in amd_cpu["platform_skills"]  # type: ignore[operator]
+    assert "skills/platforms/amd-rocm-hip/rdna-cdna-wmma-and-vgpr-discipline/SKILL.md" not in amd_cpu["platform_skills"]  # type: ignore[operator]
+    hybrid_moe = route_skills(vendor="nvidia", driver="cuda", uma=False, arch="sm120", model_features=["moe", "out-of-core"], os_name="linux", symptom="moe")
+    assert "skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md" in hybrid_moe["platform_skills"]  # type: ignore[operator]
+    assert "D8: CCD-Tiled-Hybrid-Expert-Fabric" in hybrid_moe["chimera_blueprints"]  # type: ignore[operator]
+
+    missing = set(ALL_27_SKILLS) - reached
     assert not missing, f"Unreachable skills in route.py: {sorted(missing)}"
-    print("OK: route.py --self-test passed (all 26 skills reachable and verified on disk).")
+    print("OK: route.py --self-test passed (all 27 skills reachable and verified on disk).")
     return 0
 
 
@@ -322,12 +415,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--vendor", default="auto", help=f"Hardware vendor ({', '.join(VALID_VENDORS)}).")
     p.add_argument("--driver", default="auto", help="Backend/driver (cuda, metal, hip, vulkan, sycl, webgpu, qnn, cpu).")
     p.add_argument("--uma", action="store_true", help="Set when running on Unified Memory (Apple, Strix Halo, Spark, Tegra, SoC).")
-    p.add_argument("--arch", default="", help="Microarchitecture string (e.g. sm100, sm120, gfx1151, gfx1201, m5, xe2).")
-    p.add_argument("--model-features", default="", help="Comma-separated model traits (moe,gdn,mla,dsa,swa,think,agentic,lora,multi-model,out-of-core,spec,tp,kv-quant).")
+    p.add_argument("--arch", default="", help="Microarchitecture string (e.g. sm100, sm120, gfx1151, gfx1201, m5, xe2, spr, zen5).")
+    p.add_argument("--model-features", default="", help="Comma-separated model traits (moe,gdn,mla,dsa,swa,think,agentic,lora,multi-model,out-of-core,spec,tp,kv-quant,ple,vlm).")
     p.add_argument("--os", dest="os_name", default="linux", help="Target OS (linux, windows, wsl2, macos, ios, android).")
     p.add_argument("--symptom", default="bw", help=f"Primary profiling symptom ({', '.join(VALID_SYMPTOMS)}).")
     p.add_argument("--json", action="store_true", help="Emit JSON output.")
-    p.add_argument("--self-test", action="store_true", help="Verify all 26 skills exist and are reachable.")
+    p.add_argument("--self-test", action="store_true", help="Verify all 27 skills exist and are reachable.")
     return p
 
 
@@ -353,15 +446,25 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.json:
         print(json.dumps(plan, indent=2))
     else:
-        scores = plan["surprise_scores"]  # type: ignore[assignment]
-        tiers = plan["surprise_tiers"]  # type: ignore[assignment]
+        s_scores = plan["surprise_scores"]  # type: ignore[assignment]
+        s_tiers = plan["surprise_tiers"]  # type: ignore[assignment]
+        e_scores = plan["effectiveness_scores"]  # type: ignore[assignment]
+        e_tiers = plan["effectiveness_tiers"]  # type: ignore[assignment]
         print("Recommended Common Skills:")
         for s in plan["common_skills"]:  # type: ignore[union-attr]
-            tag = f" [surprise {scores[s]:.1f}/10 · T{tiers[s]}]" if s in scores else ""  # type: ignore[index]
+            tag = (
+                f" [surprise {s_scores[s]:.1f}/10 T{s_tiers[s]} · effectiveness {e_scores[s]:.1f}/10 T{e_tiers[s]}]"  # type: ignore[index]
+                if s in s_scores  # type: ignore[operator]
+                else ""
+            )
             print(f"  - {s}{tag}")
         print("Recommended Platform Skills:")
         for s in plan["platform_skills"]:  # type: ignore[union-attr]
-            tag = f" [surprise {scores[s]:.1f}/10 · T{tiers[s]}]" if s in scores else ""  # type: ignore[index]
+            tag = (
+                f" [surprise {s_scores[s]:.1f}/10 T{s_tiers[s]} · effectiveness {e_scores[s]:.1f}/10 T{e_tiers[s]}]"  # type: ignore[index]
+                if s in s_scores  # type: ignore[operator]
+                else ""
+            )
             print(f"  - {s}{tag}")
         if plan["guardrails"]:
             print("Critical Hardware/OS Guardrails:")

@@ -3,6 +3,8 @@ name: m-regime-matmul-and-quant-ladders
 description: Dispatch quantized linear projections across the 4-tier M-regime ladder (M=1 GEMV -> M=2..24 narrow streaming MMA -> medium-M tile/Split-K -> large-M W4A4/W8A8 GEMM), hoist zero-points via activation bsums, compress scales into palettes, and guard selective FP16 outlier layers.
 surprise_score: 5.7
 surprise_tier: 2
+effectiveness_score: 9.1
+effectiveness_tier: 4
 ---
 
 # M-Regime Matmul & Quantization Ladders

@@ -3,6 +3,8 @@ name: kv-quantization-and-tail-accuracy
 description: Compress KV caches safely to 2..8 bits via orthogonal Walsh-Hadamard rotation, asymmetric K8V4/K8V5 layouts, log2(v_scale) integer PV folding, vendor-gated FP8 dispatch, and long-context tail-KL accuracy gates.
 surprise_score: 9.0
 surprise_tier: 4
+effectiveness_score: 8.3
+effectiveness_tier: 4
 ---
 
 # KV Cache Quantization, Orthogonal Rotation & Tail Accuracy

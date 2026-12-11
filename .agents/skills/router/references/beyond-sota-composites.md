@@ -53,9 +53,9 @@ Unifies `ExecuTorch` (`TurboQuant` `TQ4` Walsh-Hadamard codebook KV), `llama.cpp
 
 ---
 
-## Wave 3–4 Chimera Designs (`D1..D7` across 14 Engines)
+## Wave 3–5 Chimera Designs (`D1..D8` across 14 Engines)
 
-Synthesized from [wave3-14-runtime-synthesis.md](../../../../docs/cross-pollination/wave3-14-runtime-synthesis.md), [multi-agent-and-multi-model-serving.md](../../../../docs/cross-pollination/multi-agent-and-multi-model-serving.md), [master-negative-result-ledger.md](../../../../skills/common/five-gate-verification-and-negative-results/references/master-negative-result-ledger.md), and [chimera-beyond-sota-architectures.mmd](../../../../docs/diagrams/chimera-beyond-sota-architectures.mmd):
+Synthesized from [wave3-14-runtime-synthesis.md](../../../../docs/cross-pollination/wave3-14-runtime-synthesis.md), [multi-agent-and-multi-model-serving.md](../../../../docs/cross-pollination/multi-agent-and-multi-model-serving.md), [x86-cpu-moe-and-multimodal-synthesis.md](../../../../docs/cross-pollination/x86-cpu-moe-and-multimodal-synthesis.md), [master-negative-result-ledger.md](../../../../skills/common/five-gate-verification-and-negative-results/references/master-negative-result-ledger.md), and [chimera-beyond-sota-architectures.mmd](../../../../docs/diagrams/chimera-beyond-sota-architectures.mmd):
 
 1. **`D1: ShadowHeap-MoE-Spec` (`Magnitude` + `Strata` + `Basalt` + `TRT-Edge`)**:
    - Couples `Magnitude` KKT `s/B` shadow-price VRAM arbitration (`ExpertBank <-> KV <-> PrefixCache <-> Draft`), `Strata` `KvElastic` 2 MiB VMM donation + `RouterLookahead v2`, and the MoE coupon-collector speculative tree width clamp $U(m) = E(1 - (1 - k/E)^m)$ so speculative trees shrink automatically when expert PCIe/NVMe miss cost rises.
@@ -71,3 +71,6 @@ Synthesized from [wave3-14-runtime-synthesis.md](../../../../docs/cross-pollinat
    - Unifies KKT `s/B` shadow pricing across `ActiveKV`, `ToolWaitKV`, `ExpertBank`, `PrefixCache`, `SleepingModel` ($\lambda_m T_{\text{wake}}/W$), and rank-bucketed `AdapterSlots`, paired with VA-preserving L1/L2 VMM sleep/wake (`cudagraph_scratch` release + quiescent TP barriers), `GDSF` clock eviction, `LoRADrainer` + Cake MoE `(adapter, expert)` binning, and 8-SM Green Context spatial co-residency ($G > 1.12$).
 7. **`D7: CriticalPath-Agent-Fabric` (`SGLang` + `vLLM` + `FlashInfer` + `Basalt` + `Strata`)**:
    - Couples `PLAS` critical-path MLFQ + bounded-window (`W=64`) LPM + monotone newest-evict/oldest-restore swap, Soft-Hold + async host KV offload ($\rho < 1$, stabilizing $\rho_{\text{eff}} = \rho(1 + m\kappa) < 1$), TPOT-safe canonical-grid prefill chunking ($C^*$), refcounted CoW + `Cascade Attention` ($P > P^*$), `CacheBlend` non-prefix selective recompute, and `Gate G11-B` single-hop `Bridge-then-Heal` Scout$\to$Reasoner escalation.
+8. **`D8: CCD-Tiled-Hybrid-Expert-Fabric` (`SGLang kt-kernel` + `llama.cpp` + `vLLM` + `Strata` + `RustingStrata` + `Magnitude`)**:
+   - Partitions large MoE + multimodal models across discrete GPU VRAM and x86-64 host DDR using the token-density crossover $M_e^* = b_w / [2 \cdot \text{BW}_{\text{PCIe}}(1/F_{\text{CPU}} - 1/F_{\text{GPU}})]$: cold experts with $M_e \le M_e^*$ execute on P-core-pinned CCD/NUMA worker pools (`M <= M*_AMX` packed `AVX-512 VNNI`/`VBMl` `VPSHUFB` GEMV; `M > M*_AMX` `AMX-INT8`/`AMX-BF16` with `TILERELEASE`; `>= ceil(BW_DDR/BW_GMI)` CCD span + `1.5 µs` hierarchical barriers), dense experts ($M_e > M_e^*$) stream over PCIe overlapped with shared experts, `MOVNTDQA + _mm_mfence()` guards WC Vulkan BARs while cached host mailboxes drive CUDA pinned rings, and compute-bound `AMX-BF16` ViT prefill + host `PLE` row gather run concurrently off VRAM, enforced by Gate `G12`.
+
