@@ -1,5 +1,11 @@
 # Opus 5.5 Second-Opinion Critique & Synthesis — Cross-Runtime Inference Optimization Skills
 
+> **[ARCHIVED REVIEW ARTIFACT]**: This document is a point-in-time `Claude Opus 5.5` adversarial critique of the early `e037661` 18-skill / 10-engine snapshot. Every finding recorded here—including defects `D1–D14`, missing skills `N1–N5`, validator checks, unintegrated Wave-3/Wave-4 runtimes, Gates `G1–G11`, and Chimera designs `D1–D7`—has been integrated into the live 26-skill, 14-runtime suite. For current canonical specifications, see:
+> - [`skills/router/references/beyond-sota-composites.md`](../skills/router/references/beyond-sota-composites.md) (Chimera architectures `D1–D7` + Composites `1–8`)
+> - [`skills/common/five-gate-verification-and-negative-results/references/master-negative-result-ledger.md`](../skills/common/five-gate-verification-and-negative-results/references/master-negative-result-ledger.md) (14-engine negative-result ledger + canonical Gates `G1–G11`)
+> - [`docs/cross-pollination/wave3-14-runtime-synthesis.md`](../docs/cross-pollination/wave3-14-runtime-synthesis.md) (Wave-3 14-runtime synthesis)
+> - [`docs/cross-pollination/multi-agent-and-multi-model-serving.md`](../docs/cross-pollination/multi-agent-and-multi-model-serving.md) (Wave-4 multi-agent & multi-model synthesis)
+
 **Reviewer:** Claude Opus 5.5 (independent, adversarial). **Mode:** read-only. Nothing was written under `repos\*`.
 
 **What was reviewed**
@@ -371,7 +377,7 @@ Required section order. The validator should enforce it.
 | G10 Agentic tool-loop goodput & fairness | 64-workflow multi-turn DAG trace (1–30s tool waits, 4-way fan-out, 10% cold prefixes, 12 Zipf LoRAs, 32 JSON schemas) at 92% HBM | `0` thrash collapse ($\rho_{\text{eff}} < 0.95$); cold-prefix & minority-LoRA p99 TTFT $\le 2.5\times$ median; decode p99 TPOT $\le 1.05\times$ SLO; grammar RSS $\le 1.1\times$ cap | `14×` recompute thrash (`B16`), greedy LPM `7×` starvation (`B17`), `max_loras` starvation (`B25`), grammar RSS leak (`B24`) |
 | G11 Multi-model sleep/wake & bridge | 20 cycles of VMM sleep(L1/L2)$\to$wake+reload+graph+TP+drafter; plus `>=32K` Scout$\to$Reasoner `Cache Bridge` handoff | Sleeping HBM residual $\le 64\text{ MiB}$; `0` NCCL/HIP/drafter errors; bridged top-20 KL p99 $\le 0.02$, RULER within `1 pt`, `0` unhealed 2-hop bridges | Graph scratch leak (`#59909`), NCCL unmap crash (`#54108`), stale FP8 scales (`#61240`), drafter NaNs (`#62405`), bridge drift (`B27–B31`) |
 
-> **Wave-4 Multi-Agent & Multi-Model Extension**: Full blind-spot derivations (`B16–B31`), Laws `1–9`, Gates `G9–G11`, and Chimera architectures `D6` (`ShadowPriced-Residency-Ladder`) & `D7` (`CriticalPath-Agent-Fabric`) are detailed in [`multi-agent-and-multi-model-serving.md`](multi-agent-and-multi-model-serving.md).
+> **Wave-4 Multi-Agent & Multi-Model Extension**: Full blind-spot derivations (`B16–B31`), Laws `1–9`, Gates `G9–G11`, and Chimera architectures `D6` (`ShadowPriced-Residency-Ladder`) & `D7` (`CriticalPath-Agent-Fabric`) are detailed in [`multi-agent-and-multi-model-serving.md`](../docs/cross-pollination/multi-agent-and-multi-model-serving.md).
 
 ---
 

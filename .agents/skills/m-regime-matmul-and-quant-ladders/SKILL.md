@@ -63,12 +63,14 @@ Let $M$ be token rows, $K$ reduction dim, $N$ output cols, $N_{\text{CU}}$ physi
 ```cpp
 // 4-regime M-dispatch + symmetric integer MMA with hoisted zero-point bsums
 Kernel select_qlinear_kernel(int M, int N, int K, int num_cus, bool fused_act_quant) {
-  const int m_act_crossover = fused_act_quant ? 1 : 4;
+  const int m_w4a8_crossover = fused_act_quant ? 1 : 6;
+  const int m_w4a4_crossover = 1024; // Ban W4A4 below M=1024 (+50% decode KLD)
   if (M == 1) return Kernel::QMV_Vector_W4A16;                        // Regime I: pure BW floor
   if (M <= 16 && (int64_t)N * K >= (1LL << 18)) return Kernel::QMV_Narrow_MMA_16x8; // Regime II: streaming MMA
   const int grid_128 = ((M + 127) / 128) * ((N + 127) / 128);
   if (grid_128 <= num_cus / 2) return (M <= 32) ? Kernel::GEMM_16x128_SplitK : Kernel::GEMM_32x64_SplitK; // Regime III
-  return (M > m_act_crossover) ? Kernel::GEMM_W4A4_SharedWeight : Kernel::GEMM_W4A16_LargeTile;          // Regime IV
+  if (M >= m_w4a4_crossover) return Kernel::GEMM_W4A4_SharedWeight;   // Regime IVa: compute-bound W4A4 prefill
+  return (M > m_w4a8_crossover) ? Kernel::GEMM_W4A8_SharedWeight : Kernel::GEMM_W4A16_LargeTile; // Regime IVb
 }
 
 // Post-FP32-MMA super-block scale + hoisted zero-point epilogue (1 MAC per 32 weights)

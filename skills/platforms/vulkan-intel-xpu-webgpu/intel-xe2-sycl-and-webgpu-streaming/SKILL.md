@@ -19,10 +19,10 @@ Deep-dive reference: [references/xe2-sycl-and-webgpu-matrix.md](references/xe2-s
 
 ## Quantitative Crossovers & Equations
 
-1. **The L2-Cache-First `(rows, heads, slices)` Grid-Ordering Law (`TensorFold #1496`)**:
-   On GPUs with `8–32 MB` L2 (`Arc B580`: `18 MB`), multi-row speculative verify (`M_verify = 4..16`) reading `128K` KV (`> L2`) obeys:
-   - **Standard `(slices, rows, heads)`**: Dispatches all KV slices of row `0` first $\implies$ evicts 100% of L2 before row `1` runs (`M_verify ×` DRAM reads!).
-   - **Optimal `(rows, heads, slices)` (`blockIdx.x = row`, `blockIdx.y = kv_head`, `blockIdx.z = kv_slice`)**: Co-schedules all `M_verify` rows and `GQA` heads of **one KV slice simultaneously across Xe-cores**, reading DRAM **once** and hitting L2 (`+41.7%` at `121K` ctx, **1.42×**!).
+1. **The L2-Cache-First `(rows, heads, slices)` Grid-Ordering & 16-Subgroup Split-KV Merge Law (`TensorFold 9952ca533 / #2595`, `8a1302e10 / e8acff2b1`)**:
+   On GPUs with `8–32 MB` L2 (`Arc B580`: `18 MB`, `Arc Pro B70`), multi-row speculative verify (`M_verify = 4..16`) reading `128K` KV (`> L2`) obeys:
+   - **Standard `(slices, heads, rows)`**: Dispatches all KV slices of row `0` first $\implies$ evicts 100% of L2 before row `1` runs (`M_verify ×` DRAM reads!).
+   - **Optimal `(rows, heads, slices)` (`blockIdx.x = row`, `blockIdx.y = kv_head`, `blockIdx.z = kv_slice`, `9952ca533` / `#2595`)**: Co-schedules all `M_verify` rows for **one KV slice consecutively across Xe-cores**, reading DRAM **once** and hitting L2 (`+23%` at `32K` and `+33%` at `131K` ctx on `Xe2`). Pair with **16 cooperating subgroups per head** in deterministic slice-order `attn_merge` (`8a1302e10` / `e8acff2b1`, `+39.8% BF16 KV` and `+42.2% INT8 KV` at `121K` plain decode).
 
 2. **Intel `Xe2` `DPAS` `27-Bit` Internal Accumulator Contract (`TensorFold`)**:
    `Xe2` Systolic `DPAS` (`8×16`) accumulates `FP16`/`BF16` products with **27-bit mantissa internal precision** (between FP32 `24-bit` and exact wide accumulators, with flushed subnormals). Periodically re-accumulate long-$K$ (`K >= 4096`) or high-outlier chunks into explicit architectural `float` GRF registers every `256–512` $K$-elements to prevent scale drift.
@@ -33,11 +33,11 @@ Deep-dive reference: [references/xe2-sycl-and-webgpu-matrix.md](references/xe2-s
 
 ## Step-by-Step Optimization Recipe
 
-1. **Intel `Xe2` (`SYCL` / `ESIMD`): Reorder Split-KV Grids, Plane-Disjoint SOA Weights & Dual-`dpas` `Q2_K` (`TensorFold #1496`, `llama.cpp ggml-sycl`)**:
-   - Launch split-KV FlashDecode with `nd_range` ordered `(rows_in_verify_batch, kv_heads, kv_slices)` so concurrent workgroups on the GPU hit the same L2 KV slice!
+1. **Intel `Xe2` (`SYCL` / `ESIMD`): Reorder Split-KV Grids, 16-Subgroup Merge, Plane-Disjoint SOA Weights & Dual-`dpas` `Q2_K` (`TensorFold 9952ca533 / #2595`, `8a1302e10 / e8acff2b1`, `38a69cd74`, `llama.cpp ggml-sycl`)**:
+   - Launch split-KV FlashDecode with `nd_range` ordered `(rows_in_verify_batch, kv_heads, kv_slices)` so consecutive workgroups hit the same L2 KV slice (`#2595`), and widen `attn_merge` from `1` to `16` cooperating subgroups per `(head, row)` merging slices in ascending index order (`8a1302e10` / `e8acff2b1`)!
    - Repack AoS `GGUF` super-blocks at load time into **3 plane-disjoint SOA arrays** (`[qs | scales | d_dm]`, `ggml-sycl/reorder.hpp`) so `SIMD16` subgroup loads fetch pure quantized payloads with zero header strides, and select `128` vs `256` large-GRF mode (`-ze-opt-large-register-file`) per kernel occupancy!
    - Keep `Q2_K` 100% inside integer XMX `dpas` (never FP16-unpack!) using **dual `int8` `dpas`**: `scl(4b) * q(2b) <= 15 * 3 = 45 < 127` fits lossless signed `int8` (`dpas #1`), paired with `-min(4b) * 1` against pre-ones-filled `int8` (`dpas #2`), applying `d * d8` once in FP32 epilogue (`ggml-sycl/dpas.hpp`).
-   - Annotate kernels with `[[sycl::reqd_sub_group_size(16)]]` on `Xe2`, compute `exp2` across all `16` lanes in parallel, and disable `mmap` on integrated Intel `Lunar Lake` / `Arrow Lake` GPUs (`Quadrant 2 UMA`).
+   - Annotate kernels with `[[sycl::reqd_sub_group_size(16)]]` on `Xe2`, pack GQA `exp` across `SIMD16` subgroup lanes (`38a69cd74`), and disable `mmap` on integrated Intel `Lunar Lake` / `Arrow Lake` GPUs (`Quadrant 2 UMA`).
 2. **WebGPU / Wasm: Implement `4 MiB` Offset-Sorted Streaming Loader (`LiteRT-LM 60bcb0a9, 35b09b18`)**:
    - Parse model header metadata only (`< 2 MiB`), sort all tensor descriptors by `file_offset` ascending, and stream sequential `4 MiB` chunks directly into target `GPUBuffer`s (dropping temporary staging slices immediately so Wasm linear memory never holds full weights).
    - Respect `device.limits.maxStorageBufferBindingSize` (often `128 MiB – 1 GiB` in browsers): shard giant weight arenas or KV caches across multiple `GPUBuffer` bindings at layer-group boundaries.
@@ -72,13 +72,13 @@ EM_ASYNC_JS(int32_t, webgpu_await_sampled_token_i32, (int buf_handle), {
 
 | Runtime | Commit / PR | Mechanism | Measured Result |
 | :--- | :--- | :--- | :--- |
-| `TensorFold` | `#1496`, `Xe2 ESIMD` | `(rows, heads, slices)` L2 grid + 16-lane subgroup `exp` + 27b DPAS flush | **+41.7% (`1.42×`)** `121K`-context verify on Intel `Xe2` (`Arc Pro B60`) |
+| `TensorFold` | `9952ca533` (`#2595`), `8a1302e10` / `e8acff2b1`, `38a69cd74` | `(rows, heads, slices)` L2 grid + 16-subgroup Split-KV merge + SIMD16 `exp` + 27b DPAS | **`+23% @ 32K, +33% @ 131K`** verify (`#2595`) & **`+39.8%–42.2% @ 121K`** Split-KV merge on Intel `Xe2` (`Arc Pro B70`) |
 | `LiteRT-LM` | `60bcb0a9`, `35b09b18`, `fd03d1c3` | `4 MiB` offset-sorted stream + direct `EM_ASYNC_JS` `mapAsync` | Loads `4B–9B` models in `<64 MB` Wasm heap; **-4.0 ms/tok** decode |
 | `llama.cpp` | `ggml-sycl`, `ggml-webgpu` | `SIMD16` `oneDNN`/SYCL reorder + batched WebGPU command encoders | **1.8–2.5×** Intel Arc SYCL decode |
 
 ## Anti-Patterns & Reverted Traps
 
-- **Launching Split-KV as `(kv_slices, q_rows, heads)` on `16–24 MB` L2 GPUs (`TensorFold #1496`)**: Turns L2 into a FIFO thrash buffer whenever `KV_bytes > L2_bytes` and `M_verify > 1`.
+- **Launching Split-KV as `(slices, heads, rows)` on `16–24 MB` L2 GPUs (`TensorFold 9952ca533 / #2595`)**: Turns L2 into a FIFO thrash buffer whenever `KV_bytes > L2_bytes` and `M_verify > 1`.
 - **Polling WebGPU fences/callbacks with `emscripten_sleep(1)` or `setTimeout(0)` (`LiteRT-LM fd03d1c3`)**: HTML5 spec clamps nested timers (`depth >= 5`) to **`>= 4 ms`**, capping `100 tok/s`-capable GPUs below `140–200 tok/s`!
 - **Reading Entire `.litertlm` / `.gguf` into `Uint8Array` / Wasm Heap before WebGPU Upload (`LiteRT-LM 60bcb0a9`)**: Instantly crashes Chrome/Safari above `2 GB` (`ArrayBuffer` / `wasm32` ceiling).
 

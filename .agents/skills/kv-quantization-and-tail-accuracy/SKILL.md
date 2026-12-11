@@ -16,7 +16,7 @@ Load this skill whenever enabling sub-FP16 KV caches (`FP8`, `INT8`, `K8V4`, `K8
 - **Per-block KV dequantization inside FlashAttention burns ALU/FMA pipes** or forces per-tile online-softmax rescaling overhead on every KV block.
 - **Speculative rollback or chunked prefill corrupts quantized KV rings** when quantization lag $L_{\text{lag}} \le W_{\text{verify}}$.
 
-Deep-dive reference: [`references/kv-quant-rotation-and-tail-gates.md`](references/kv-quant-rotation-and-tail-gates.md), [`docs/cross-pollination/wave3-14-runtime-synthesis.md`](../../../docs/cross-pollination/wave3-14-runtime-synthesis.md), and [`docs/cross-pollination/opus-second-opinion-audit.md`](../../../docs/cross-pollination/opus-second-opinion-audit.md).
+Deep-dive reference: [`references/kv-quant-rotation-and-tail-gates.md`](references/kv-quant-rotation-and-tail-gates.md), [`docs/cross-pollination/wave3-14-runtime-synthesis.md`](../../../docs/cross-pollination/wave3-14-runtime-synthesis.md), and [`beyond-sota-composites.md`](../../../skills/router/references/beyond-sota-composites.md).
 
 ## Quantitative Crossovers & Equations
 

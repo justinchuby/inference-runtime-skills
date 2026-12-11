@@ -6,27 +6,24 @@ Compact Mermaid decision diagrams (~12–15 nodes each) summarizing how bottlene
 
 ```mermaid
 flowchart TD
-    Start["Profile Served Runtime<br/>(Roofline + Stream Union)"] --> Bound{"Primary Bottleneck?"}
+    Start["Profile Served Runtime<br/>(Roofline + Stream Union)"] --> Bound{"Bottleneck Regime (A–F)?"}
 
-    Bound -->|"DRAM / SRAM BW"| Matmul["Common: M-Regime Matmul<br/>& Quant Ladders"]
-    Bound -->|"Decode Latency / Low Batch"| Spec["Common: Adaptive Speculative<br/>Decoding + Async Pipeline"]
-    Bound -->|"Long Context / KV RAM"| KV["Common: Radix KV, SWA<br/>& Hybrid Recurrent State"]
-    Bound -->|"MoE / Model > VRAM"| Stream["Common: MoE Sort Gate<br/>& Direct-IO Slot Cache"]
-    Bound -->|"Launch / Cold Start"| Graph["Common: Liveness Fusion<br/>& Zero-Copy Arena Repack"]
+    Bound -->|"A: Memory-BW / Decode"| Matmul["Common: M-Regime Matmul,<br/>KV Quant & Spec Decode"]
+    Bound -->|"B/E: Launch & Cold-Start"| Graph["Common: Zero-Bubble Loop,<br/>Liveness Fusion & Arenas"]
+    Bound -->|"C: Compute / Long Context"| KV["Common: Split-KV, Radix<br/>& Hybrid Recurrent State"]
+    Bound -->|"D: Capacity / MoE > VRAM"| Stream["Common: s/B Arbiter &<br/>Out-of-Core MoE Streaming"]
+    Bound -->|"F: Multi-Agent / Model"| Agent["Common: Tool-Wait KV,<br/>Multi-LoRA & VMM Sleep"]
 
-    Matmul --> Plat{"Target Platform Path"}
-    Spec --> Plat
-    KV --> Plat
-    Stream --> Plat
-    Graph --> Plat
+    Matmul & Graph & KV & Stream & Agent --> Plat{"Target Platform Track (6)"}
 
     Plat -->|"NVIDIA GPU"| CUDA["platforms/cuda-nvidia<br/>SM100 UMMA vs SM120 MMA, PDL, cuMemMap"]
     Plat -->|"Apple Silicon"| Metal["platforms/apple-silicon-metal<br/>NAX/qmv_mma, <=32 Residency Sets, TB5"]
     Plat -->|"AMD Instinct / Radeon"| ROCm["platforms/amd-rocm-hip<br/>0-Bit INT8 WMMA, Multi-Row KV, VGPR Gate"]
-    Plat -->|"Vulkan / Xe2 / Browser"| VK["platforms/vulkan-intel-xpu-webgpu<br/>128-Op Batch, 27b DPAS, 4MiB Stream"]
+    Plat -->|"Vulkan / Xe2 / Browser"| VK["platforms/vulkan-intel-xpu-webgpu<br/>128-Op Batch, Xe2 L2 Grid, 4MiB Stream"]
     Plat -->|"Phone / SoC / CPU"| Edge["platforms/mobile-npu-arm-cpu<br/>NPU Disagg, KleidiAI/SME Cap, DMA-BUF"]
+    Plat -->|"NVMe / OS VM / UMA"| HostIO["platforms/host-os-storage-io<br/>Direct I/O, WDDM/UMA Clamps, 100ms Renew"]
 
-    CUDA & Metal & ROCm & VK & Edge --> Verify["Common: 5-Gate Contract<br/>+ Dual Cosine/Norm + Cold ABBA"]
+    CUDA & Metal & ROCm & VK & Edge & HostIO --> Verify["Common: 5-Gate Contract (G1–G11)<br/>+ Dual Cosine/Norm + Cold ABBA"]
 ```
 
 ## 2. Speculative Decoding & Hybrid State Decision Tree ([`speculative-and-hybrid-decision-tree.mmd`](speculative-and-hybrid-decision-tree.mmd))

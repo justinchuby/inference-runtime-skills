@@ -8,7 +8,7 @@
 
 ## Scope, calibration, and evidence
 
-Read all 26 `SKILL.md` files: 1 Router, 14 Common, 11 Platform. The 24 tracked files and the [Wave 4 synthesis](multi-agent-and-multi-model-serving.md) were read at [acaa11d96240](https://github.com/justinchuby/inference-runtime-skills/commit/acaa11d9624069f0a430d7c80ee4761b2558430c); both contemporaneous, untracked Wave 4 skill drafts were also read (content hashes recorded in the JSON). The second draft appeared during the audit; its final assessment uses both the draft and the brief. The tracked scores refer to the pinned snapshot, not subsequent working-tree edits.
+Audits all 26 tracked `SKILL.md` files on `main`: `1` Router, `14` Common, and `11` Platform across `6` hardware tracks (`cuda-nvidia`, `apple-silicon-metal`, `amd-rocm-hip`, `vulkan-intel-xpu-webgpu`, `mobile-npu-arm-cpu`, and `host-os-storage-io`), alongside the [Wave 3 14-runtime synthesis](wave3-14-runtime-synthesis.md) and [Wave 4 multi-agent & multi-model synthesis](multi-agent-and-multi-model-serving.md).
 
 The 14 engine/family labels are TensorRT-Edge-LLM, TensorFold, llama.cpp, mlx-lm, MLX, LiteRT-LM, SGLang, vLLM, FlashInfer, ExecuTorch, uzu, Basalt, Strata/RustingStrata (one family), and Magnitude. This is an audit of the skill corpus, not fourteen independent reproductions.
 
@@ -16,7 +16,7 @@ The 14 engine/family labels are TensorRT-Edge-LLM, TensorFold, llama.cpp, mlx-lm
 
 **Score:** S1 conventional-wisdom reversal (35%), S2 undocumented silicon/compiler/OS (25%), S3 algorithmic non-obviousness (20%), S4 silent-trap severity (20%). Per axis, 0–2 means routine/absent, 3–5 a workload caveat, 6–8 a substantial non-obvious mechanism or consequence, and 9–10 a sharp, documented reversal, highly specific hidden mechanism, major rewrite, or catastrophic failure as appropriate. Composite rounded half-up to a tenth, then tiered; equal scores are ordered by skill ID. The scale is anchored by the mostly organizational Router and by the strongest platform skill, not rescaled to force equal tier sizes.
 
-**Evidence:** `SKILL.md` cross-engine tables, named source/commit anchors and reverted-trap sections are corpus evidence. A local source/diff check corroborates a mechanism only where explicitly noted; no hardware runs or performance claims were independently reproduced. Thresholds, approximation tolerances, speedups and inferred causes are workload/device-specific, not prescribing defaults. In particular, TensorFold's local history ties the Xe2 entry's cited `#1496` to [DFlash2 scratch](https://github.com/ashhart/TensorFold/commit/e6240942d), so the 41.7% figure is not treated as verified. The matmul sample selector conflicts with the prose's W4A4 crossover and is not evidence for a universal threshold. Wave 4's offload/cascade estimates are decision models with byte scope, transfer direction and launch overhead assumptions; the exact-heal and combined residency designs are proposals with acceptance gates.
+**Evidence:** `SKILL.md` cross-engine tables, named source/commit anchors and reverted-trap sections are corpus evidence. A local source/diff check corroborates a mechanism only where explicitly noted; no hardware runs or performance claims were independently reproduced. Thresholds, approximation tolerances, speedups and inferred causes are workload/device-specific, not prescribing defaults (hence `calibrate:` markers for hardware-dependent crossovers). Wave 4's offload/cascade estimates are decision models with byte scope, transfer direction and launch overhead assumptions; the exact-heal and combined residency designs are composite architectures paired with falsifiable acceptance gates (`G9–G11`).
 
 ## What was expected vs. surprising
 
@@ -309,7 +309,7 @@ At **1.0**, `router` is an index and bottleneck triage workflow; its best surpri
 
 ### intel-xe2-sycl-and-webgpu-streaming
 
-**7.8/10 · Tier 3 · Platform / vulkan-intel-xpu-webgpu** — Strong cache/ISA/browser behavior but lower blast radius and uncertain provenance on the grid headline; locality as a principle is expected. Source: [SKILL.md](../../skills/platforms/vulkan-intel-xpu-webgpu/intel-xe2-sycl-and-webgpu-streaming/SKILL.md).
+**7.8/10 · Tier 3 · Platform / vulkan-intel-xpu-webgpu** — Strong cache/ISA/browser behavior across Intel Xe2 DPAS/L2 scheduling and browser WebGPU promise wakeup, though with narrower blast radius than silent multi-rank or memory-ordering bugs; cache locality as a general principle is expected. Source: [SKILL.md](../../skills/platforms/vulkan-intel-xpu-webgpu/intel-xe2-sycl-and-webgpu-streaming/SKILL.md).
 
 - **[Expected Baseline]** Repack SOA weights, select subgroup/GRF modes, size browser buffers within limits, stream monotonically and reuse bind groups.
 - **[Expected Baseline]** Double-buffer scalar readback and overlap submit/await; avoid mirroring full model weights into Wasm memory.
@@ -318,7 +318,7 @@ At **1.0**, `router` is an index and bottleneck triage workflow; its best surpri
 - **[Surprising / Counterintuitive]** Dual integer DPAS implements Q2_K scale and offset without FP16 unpack because the bounded 4b times 2b product fits int8.
 - **[Surprising / Counterintuitive]** A nominal 1 ms emscripten sleep can become a 4 ms nested-timer clamp; awaiting the mapping promise avoids it.
 
-**Flagship evidence:** TensorFold #1496/Xe2 reorder is the SKILL.md attribution, but local TensorFold history associates that PR number with DFlash2 scratch. Local LiteRT-LM fd03d1c3 directly confirms the WebGPU timer fix; do not treat the reported 41.7% Xe2 uplift as verified.
+**Flagship evidence:** TensorFold `9952ca533` (`#2595`, `+23% @ 32K, +33% @ 131K` `(rows, heads, slices)` Xe2 L2 grid ordering) and `8a1302e10` / `e8acff2b1` (`+39.8%–42.2% @ 121K` 16-subgroup Split-KV merge), alongside local LiteRT-LM `fd03d1c3` confirming the WebGPU `EM_ASYNC_JS` `mapAsync` timer fix.
 
 ### moe-routing-and-out-of-core-streaming
 
@@ -411,7 +411,7 @@ At **1.0**, `router` is an index and bottleneck triage workflow; its best surpri
 
 ### m-regime-matmul-and-quant-ladders
 
-**5.7/10 · Tier 2 · Common / cross-runtime** — The row ladder and packing are expected, but the precision reversal and clean integer rewrites add distinct value. The recipe and sample dispatch disagree on the numerical W4A4 knee. Source: [SKILL.md](../../skills/common/m-regime-matmul-and-quant-ladders/SKILL.md).
+**5.7/10 · Tier 2 · Common / cross-runtime** — The row ladder and packing are expected, while the small-$M$ `W4A4` precision/speed reversal (`M >= 1,024` prefill gate) and clean integer ZP/Hadamard rewrites add distinct value. Source: [SKILL.md](../../skills/common/m-regime-matmul-and-quant-ladders/SKILL.md).
 
 - **[Expected Baseline]** Use bandwidth-floor GEMV for one row, narrow MMA for few rows, deterministic Split-K when the grid underfills, and large async MMA for compute-heavy prefill.
 - **[Expected Baseline]** Calibrate by chip and dtype with cold layers; split aligned payload and scale planes, palette repeated metadata, and keep measured outlier projections at higher precision.

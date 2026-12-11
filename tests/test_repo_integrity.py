@@ -521,3 +521,54 @@ def test_progressive_disclosure_and_line_budget_enforced(tmp_path: pathlib.Path)
     assert "skill-line-budget" in checks
     assert "skill-token-budget" in checks
     assert "skill-progressive-disclosure" in checks
+
+
+def test_archived_links_agents_mirror_parity_and_github_skills_ban(tmp_path: pathlib.Path) -> None:
+    """Verify archived/ and .agents/skills/ link checks, .agents/skills parity, and .github/skills ban."""
+    # 1. Live repo includes archived/README.md, archived/opus-second-opinion-audit.md, and .agents/skills/README.md
+    live_mds = {p.relative_to(REPO_ROOT).as_posix() for p in validate_repo.discover_markdown_files(REPO_ROOT)}
+    assert "archived/README.md" in live_mds
+    assert "archived/opus-second-opinion-audit.md" in live_mds
+    assert ".agents/skills/README.md" in live_mds
+
+    # 2. Synthetic repo catches forbidden .github/skills, missing/drifted .agents/skills/<slug>, and broken archived/ links
+    _seed_minimal_repo(tmp_path)
+    skill_dir = tmp_path / "skills" / "common" / "demo-skill"
+    (skill_dir / "references").mkdir(parents=True)
+    (skill_dir / "references" / "table.md").write_text("# Table\n", encoding="utf-8")
+    (skill_dir / "SKILL.md").write_text(_valid_skill_markdown("demo-skill"), encoding="utf-8")
+
+    (tmp_path / ".github" / "skills").mkdir(parents=True)
+    (tmp_path / ".agents" / "skills").mkdir(parents=True)
+    (tmp_path / ".agents" / "skills" / "README.md").write_text(
+        "# Mirror\n\nBroken [link](missing-doc.md).\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "archived").mkdir()
+    (tmp_path / "archived" / "old-review.md").write_text(
+        "# Archived\n\nBroken [target](../docs/nonexistent.md).\n",
+        encoding="utf-8",
+    )
+
+    errors, _ = validate_repo.validate_repository(tmp_path, run_scripts=False)
+    checks = [e.check for e in errors]
+    assert "forbidden-github-skills-mirror" in checks
+    assert "agents-mirror-missing" in checks
+    assert checks.count("link-missing-target") == 2
+
+    # Remove .github, plant drifted .agents/skills/demo-skill/SKILL.md -> caught by agents-mirror-mismatch
+    (tmp_path / ".github" / "skills").rmdir()
+    (tmp_path / ".github").rmdir()
+    (tmp_path / ".agents" / "skills" / "README.md").write_text("# Mirror\n", encoding="utf-8")
+    (tmp_path / "archived" / "old-review.md").write_text("# Archived\n\nSee [Root](../README.md).\n", encoding="utf-8")
+    mirror_skill_dir = tmp_path / ".agents" / "skills" / "demo-skill"
+    (mirror_skill_dir / "references").mkdir(parents=True)
+    (mirror_skill_dir / "references" / "table.md").write_text("# Table\n", encoding="utf-8")
+    (mirror_skill_dir / "SKILL.md").write_text(
+        _valid_skill_markdown("demo-skill", surprise_score=6.8, surprise_tier=3),
+        encoding="utf-8",
+    )
+
+    errors2, _ = validate_repo.validate_repository(tmp_path, run_scripts=False)
+    assert [e.check for e in errors2] == ["agents-mirror-mismatch"]
+

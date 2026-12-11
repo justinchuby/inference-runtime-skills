@@ -53,9 +53,9 @@ Unifies `ExecuTorch` (`TurboQuant` `TQ4` Walsh-Hadamard codebook KV), `llama.cpp
 
 ---
 
-## Wave 3–4 + `Claude Opus 5.5` Chimera Designs (`D1..D7` across 14 Engines)
+## Wave 3–4 Chimera Designs (`D1..D7` across 14 Engines)
 
-Synthesized from [wave3-14-runtime-synthesis.md](../../../docs/cross-pollination/wave3-14-runtime-synthesis.md), [multi-agent-and-multi-model-serving.md](../../../docs/cross-pollination/multi-agent-and-multi-model-serving.md), [opus-second-opinion-audit.md](../../../docs/cross-pollination/opus-second-opinion-audit.md), and [chimera-beyond-sota-architectures.mmd](../../../docs/diagrams/chimera-beyond-sota-architectures.mmd):
+Synthesized from [wave3-14-runtime-synthesis.md](../../../docs/cross-pollination/wave3-14-runtime-synthesis.md), [multi-agent-and-multi-model-serving.md](../../../docs/cross-pollination/multi-agent-and-multi-model-serving.md), [master-negative-result-ledger.md](../../common/five-gate-verification-and-negative-results/references/master-negative-result-ledger.md), and [chimera-beyond-sota-architectures.mmd](../../../docs/diagrams/chimera-beyond-sota-architectures.mmd):
 
 1. **`D1: ShadowHeap-MoE-Spec` (`Magnitude` + `Strata` + `Basalt` + `TRT-Edge`)**:
    - Couples `Magnitude` KKT `s/B` shadow-price VRAM arbitration (`ExpertBank <-> KV <-> PrefixCache <-> Draft`), `Strata` `KvElastic` 2 MiB VMM donation + `RouterLookahead v2`, and the MoE coupon-collector speculative tree width clamp $U(m) = E(1 - (1 - k/E)^m)$ so speculative trees shrink automatically when expert PCIe/NVMe miss cost rises.

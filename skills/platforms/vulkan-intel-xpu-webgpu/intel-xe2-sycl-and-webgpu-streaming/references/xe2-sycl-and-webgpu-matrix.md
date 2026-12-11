@@ -9,7 +9,7 @@ Distilled from [docs/forensics/tensorfold.md](../../../../../docs/forensics/tens
 | **Native EU SIMD Width** | `SIMD8` / `SIMD16` | **`SIMD16`** | Always specify `[[sycl::reqd_sub_group_size(16)]]` on `Xe2` |
 | **LSC 2D Block Load** | Optional | Hardware `lsc_load_2d` + VNNI transform | Use 2D block loads for Q/K/V and weight tiles |
 | **XMX `DPAS` Precision** | FP32 acc | **27-bit internal mantissa** + subnormal flush | Flush/accumulate into `float` GRF every `256–512` $K$-steps |
-| **Long-Context Verify Grid** | `(rows, heads, slices)` | **`(rows, heads, slices)`** | Keeps active KV slice resident across `18 MB` L2 (`+41.7%` `#1496`) |
+| **Long-Context Verify Grid & Merge** | `(rows, heads, slices)` + 16-subgroup merge | **`(rows, heads, slices)` + 16-subgroup merge** | Keeps active KV slice resident across `18 MB` L2 (`+23% @ 32K, +33% @ 131K` in `9952ca533` / `#2595`) + 16-subgroup Split-KV merge (`+39.8%–42.2% @ 121K` in `8a1302e10` / `e8acff2b1`) |
 
 ## 2. Browser / Native `WebGPU` Limits & Workarounds
 

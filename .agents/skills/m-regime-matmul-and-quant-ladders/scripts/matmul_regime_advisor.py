@@ -33,12 +33,13 @@ def recommend_matmul_regime(
         )
 
     act_crossover = 1 if fused_act_quant else 6
-    use_lowbit_act = weight_bits <= 8.0 and m > act_crossover
-    act_path = (
-        f"W{int(round(weight_bits))}A4/A8 (dynamic companion quant + bsums)"
-        if use_lowbit_act
-        else f"W{int(round(weight_bits))}A16 (register/SRAM weight dequant, skip act-quant launch)"
-    )
+    w_bits_int = int(round(weight_bits))
+    if weight_bits <= 4.0 and m >= 1024:
+        act_path = f"W{w_bits_int}A4/A8 (compute-bound prefill M>=1024 dynamic FP4/INT8 companion quant + bsums)"
+    elif weight_bits <= 8.0 and m > act_crossover:
+        act_path = f"W{w_bits_int}A8 (dynamic INT8/FP8 companion quant + bsums; W4A4 banned for M<1024)"
+    else:
+        act_path = f"W{w_bits_int}A16 (register/SRAM weight dequant, skip act-quant launch)"
 
     large_bm, large_bn = 128, 128
     grid_128 = math.ceil(m / large_bm) * math.ceil(n / large_bn)
@@ -96,13 +97,13 @@ def run_self_test() -> int:
     assert r1["regime"].startswith("Regime I") and "A16" in r1["activation_path"]
 
     r2 = recommend_matmul_regime(m=8, n=4096, k=4096, num_cus=128, weight_bits=4, fused_act_quant=False)
-    assert r2["regime"].startswith("Regime II") and "A4/A8" in r2["activation_path"]
+    assert r2["regime"].startswith("Regime II") and "A8" in r2["activation_path"]
 
     r3 = recommend_matmul_regime(m=32, n=4096, k=4096, num_cus=148, weight_bits=4, fused_act_quant=True)
     assert r3["regime"].startswith("Regime III") and r3["recommended_tile_bm_bn"][0] in (16, 32)
 
     r4 = recommend_matmul_regime(m=1024, n=4096, k=4096, num_cus=128, weight_bits=4, fused_act_quant=True)
-    assert r4["regime"].startswith("Regime IV") and r4["split_k"] == 1
+    assert r4["regime"].startswith("Regime IV") and r4["split_k"] == 1 and "A4/A8" in r4["activation_path"]
 
     narrow = recommend_matmul_regime(m=64, n=192, k=4096, num_cus=64, weight_bits=4)
     assert narrow["recommended_tile_bm_bn"][1] == 64

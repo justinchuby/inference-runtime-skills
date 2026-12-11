@@ -12,8 +12,8 @@ surprise_tier: 1
 Load this skill **first** whenever optimizing, profiling, porting, or auditing an inference runtime across the **14-engine synthesis** (`TensorRT-Edge-LLM`, `TensorFold`, `llama.cpp`, `mlx-lm`, `mlx`, `LiteRT-LM`, `SGLang`, `vLLM`, `FlashInfer`, `ExecuTorch`, `trymirai/uzu`, `Basalt`, `Strata`/`RustingStrata`, and `magnitudedev/magnitude`) when the bottleneck class or `(vendor, driver, UMA, arch)` trap is not yet isolated.
 
 - Run `python scripts/route.py --vendor <v> --driver <d> --uma <u...> --arch <a> --model-features <f> --os <os> --symptom <s>` (or live host probe `python skills/router/scripts/detect_hardware_and_runtime.py --symptom <class>`) to emit the exact `skills/common/*` + `skills/platforms/*` load order across all **26 skills**.
-- Consult [references/beyond-sota-composites.md](references/beyond-sota-composites.md), [docs/cross-pollination/multi-agent-and-multi-model-serving.md](../../docs/cross-pollination/multi-agent-and-multi-model-serving.md), and [docs/cross-pollination/opus-second-opinion-audit.md](../../docs/cross-pollination/opus-second-opinion-audit.md) for cross-runtime composites and Chimera designs `D1..D7`.
-- Visual decision trees live in [docs/diagrams/README.md](../../docs/diagrams/README.md) and the 14-engine synthesis in [docs/cross-pollination/wave3-14-runtime-synthesis.md](../../docs/cross-pollination/wave3-14-runtime-synthesis.md).
+- Consult [references/beyond-sota-composites.md](references/beyond-sota-composites.md), [docs/cross-pollination/wave3-14-runtime-synthesis.md](../../docs/cross-pollination/wave3-14-runtime-synthesis.md), and [docs/cross-pollination/multi-agent-and-multi-model-serving.md](../../docs/cross-pollination/multi-agent-and-multi-model-serving.md) for cross-runtime composites and Chimera designs `D1..D7`.
+- Visual decision trees live in [docs/diagrams/README.md](../../docs/diagrams/README.md) and canonical verification gates (`G1–G11`) in [master-negative-result-ledger.md](../common/five-gate-verification-and-negative-results/references/master-negative-result-ledger.md).
 
 ## Quantitative Crossovers & Equations
 

@@ -9,13 +9,13 @@ surprise_tier: 1
 
 ## When to Use
 
-Load this skill **before** attempting risky low-level optimizations (to avoid known dead-ends across 10 production engines) and **mandatorily before declaring any kernel, quantization, graph, or speculative optimization complete**:
+Load this skill **before** attempting risky low-level optimizations (to avoid known dead-ends across 14 production engines) and **mandatorily before declaring any kernel, quantization, graph, or speculative optimization complete**:
 
 - Validating a new CUDA/PTX/CuTe, Metal/NAX, HIP/WMMA, Vulkan/SPIR-V, SYCL, or ARM/NPU kernel.
 - Checking numerical parity when quantized/recurrent errors compound across 30–100 layers or cancel out in cosine similarity alone.
 - Auditing whether a warm microbenchmark speedup actually survives cold-DRAM multi-layer, multi-stream serving.
 
-Deep-dive ledger: [`references/master-negative-result-ledger.md`](references/master-negative-result-ledger.md), [`docs/forensics/tensorfold.md`](../../../docs/forensics/tensorfold.md), and [`docs/cross-pollination/master-blueprint.md`](../../../docs/cross-pollination/master-blueprint.md).
+Deep-dive ledger: [`references/master-negative-result-ledger.md`](references/master-negative-result-ledger.md), [`docs/forensics/tensorfold.md`](../../../docs/forensics/tensorfold.md), and [`docs/cross-pollination/multi-agent-and-multi-model-serving.md`](../../../docs/cross-pollination/multi-agent-and-multi-model-serving.md).
 
 ## Quantitative Crossovers & Equations
 
@@ -51,7 +51,7 @@ Execute all **5 Gates** in strict order — **stop immediately if any gate fails
    - Run interleaved `ABBA` full-model serving across `BS=1` and `BS=8..32` at both short (`4K`) and long (`32K–128K`) contexts. If speculative decoding is active, verify adaptive depth controllers did not shift into a slower operating point (`TensorFold #3305`).
 5. **Gate 5 — Reproducible Receipt, Extended Serving Gates (`G9–G11`) & Negative-Result Recording**:
    - Record commit SHA, exact hardware SKU (`SM120` vs `SM100`, `M2` vs `M5`, `gfx1151` vs `gfx1201`), compiler version, Gate 1–4 metrics, and log failed/reverted hypotheses.
-   - When touching prefix/KV caches, agent schedulers, Multi-LoRA, or VMM sleep/wake, also enforce [`docs/cross-pollination/opus-second-opinion-audit.md`](../../../docs/cross-pollination/opus-second-opinion-audit.md) **Gates `G9` (Multi-Tenant & Adapter/Epoch Key Isolation)**, **`G10` (Agentic Tool-Loop Goodput & Fairness)**, and **`G11` (20-Cycle Sleep/Wake & Single-Hop Cache Bridge Integrity)**.
+   - When touching prefix/KV caches, agent schedulers, Multi-LoRA, or VMM sleep/wake, also enforce canonical **Gates `G9` (Multi-Tenant & Adapter/Epoch Key Isolation)**, **`G10` (Agentic Tool-Loop Goodput & Fairness)**, and **`G11` (20-Cycle Sleep/Wake & Single-Hop Cache Bridge Integrity)** in [`references/master-negative-result-ledger.md`](references/master-negative-result-ledger.md) and [`docs/cross-pollination/multi-agent-and-multi-model-serving.md`](../../../docs/cross-pollination/multi-agent-and-multi-model-serving.md).
 
 ### Reference 5-Gate Execution Checklist
 
@@ -63,7 +63,7 @@ python skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/scripts/audit
 # Gate 2: Cold-L2 (rotating >= 2*L2 buffer) + Warm-L2 isolated kernel sweep across M={1,4,8,16,64,256}
 # Gate 3: Teacher-forced 4-layer + full-model Dual Accuracy Gate (Cosine AND L2 Norm Ratio)
 python skills/common/five-gate-verification-and-negative-results/scripts/dual_accuracy_gate.py \
-  --ref-json artifacts/ref_4layer.json --cand-json artifacts/cand_4layer.json --mode quantized
+  --ref-json artifacts/ref_4layer.json --cand-json artifacts/cand_4layer.json --tier quantized
 
 # Gate 4: Interleaved A-B-B-A cold-weight multi-stream E2E serve + token_sha256 determinism check
 # Gate 5: Commit receipt (SHA, GPU SKU, compiler, spill=0, cosine/norm, ABBA median speedup)

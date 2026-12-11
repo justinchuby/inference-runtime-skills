@@ -1,6 +1,6 @@
 # Master Cross-Runtime Synthesis & Beyond-SOTA Skill Blueprint
 
-> **Wave 3 & Tip-of-`main` Update (14 Runtimes + Opus 5.5 Second Opinion)**: For the full 14-engine expansion adding **`trymirai/uzu`**, **`Basalt`** (`jesdga95/basalt` + `aesoteric-labs/basalt`), **`Strata`** (`Niko1221/Strata` + `RustingStudio/RustingStrata`), and **`magnitudedev/magnitude`**, plus the 5-part tip-of-`main` silent-baseline audit and `Claude Opus 5.5` adversarial critique (`B1..B15`, `N1..N5`, `G1..G8`, `D1..D5`), read [`wave3-14-runtime-synthesis.md`](wave3-14-runtime-synthesis.md) and [`opus-second-opinion-audit.md`](opus-second-opinion-audit.md) alongside this foundational 10-runtime blueprint.
+> **Wave 3 & Wave 4 Update (14 Runtimes · 26 Skills · 6 Platform Tracks)**: Section 3 of this blueprint reflects the live **26-skill** (`1` Router + `14` Common + `11` Platform across `6` tracks + `.agents/skills` mirror) repository architecture. For the Wave-3 expansion adding **`trymirai/uzu`**, **`Basalt`** (`jesdga95/basalt` + `aesoteric-labs/basalt`), **`Strata`** (`Niko1221/Strata` + `RustingStudio/RustingStrata`), and **`magnitudedev/magnitude`**, plus the Wave-4 multi-agent & multi-model synthesis (`B16–B31`, `G9–G11`, Chimeras `D1–D7`), read [`wave3-14-runtime-synthesis.md`](wave3-14-runtime-synthesis.md), [`multi-agent-and-multi-model-serving.md`](multi-agent-and-multi-model-serving.md), and [`beyond-sota-composites.md`](../../skills/router/references/beyond-sota-composites.md) alongside the foundational 10-runtime synthesis in Sections 1–2.
 
 **Scope:** Phase 2 Cross-Pollination & Architecture Synthesis across **10 Core Production Inference Runtimes & Kernel Libraries** (expanded to 14 in [`wave3-14-runtime-synthesis.md`](wave3-14-runtime-synthesis.md)):
 1. **`NVIDIA/TensorRT-Edge-LLM`** (Jetson Thor `SM110`, DGX/RTX Spark `SM121` GB10, RTX 50 `SM120`, Orin `SM87`)
@@ -160,188 +160,124 @@
 ## 3. Cohesive Two-Tier Skill Suite Architecture for `inference-runtime-skills`
 
 ### 3.1 Architectural Design Principles
-1. **Strict Two-Tier Separation (`Common` vs `Platforms`)**:
-   - **`skills/common/<skill>/`** owns **hardware-agnostic physical laws, algorithms, state machines, mathematical transforms, memory/I/O architectures, and verification contracts**. Common skills never dump 500 lines of vendor-specific PTX, Metal Shading Language, or AMDGPU intrinsics inline—instead, they expose explicit **Platform Dispatch Hooks** pointing to exact sections in `skills/platforms/<platform>/SKILL.md`.
-   - **`skills/platforms/<platform>/`** owns **ISA/microarchitecture tile rules, compiler/driver bugs, hardware intrinsics, OS/IOMMU unified-memory quirks, and collective transport primitives** for five mutually exclusive hardware families:
-     1. `cuda-nvidia`
-     2. `apple-silicon-metal`
-     3. `amd-rocm-hip`
-     4. `vulkan-intel-xpu-webgpu`
-     5. `mobile-npu-arm-cpu`
-2. **MECE Zero-Overlap Boundaries**: Every commit-backed lesson from all 10 runtimes maps to **exactly one** canonical skill home.
-3. **Progressive Context Disclosure**: Every `SKILL.md` stays concise (`~200–350` lines: *When to Trigger, Diagnostic Signals, Core Procedures, Lethal Pitfalls, Platform Dispatch Table*), backed by deep `references/*.md` specs and executable standalone Python/shell diagnostic `scripts/*.py`.
+1. **Strict Two-Tier Separation (`Router` + `Common` + `Platforms`)**:
+   - **`skills/router/` (`1` skill)** classifies runtime bottlenecks (`Regimes A–F`), probes hardware ISA & UMA memory quadrants (`Q1–Q4`), and dispatches to the minimal `Common + Platform` skill pair (`scripts/route.py`).
+   - **`skills/common/<skill>/` (`14` skills)** owns **hardware-agnostic physical laws, mathematical crossovers, state machines, memory/KV/agent schedulers, and verification contracts**, linking into `skills/platforms/` for vendor-specific lowering.
+   - **`skills/platforms/<track>/<skill>/` (`11` skills across `6` mutually exclusive tracks)** owns **ISA/microarchitecture tile rules, compiler/driver traps, hardware intrinsics, OS/IOMMU virtual-memory physics, and collective transport primitives** across:
+     1. `cuda-nvidia` (`3` skills)
+     2. `apple-silicon-metal` (`2` skills)
+     3. `amd-rocm-hip` (`1` skill)
+     4. `vulkan-intel-xpu-webgpu` (`2` skills)
+     5. `mobile-npu-arm-cpu` (`2` skills)
+     6. `host-os-storage-io` (`1` skill)
+2. **Checked-In Flat Agent Mirror (`.agents/skills/`)**: All `26` canonical skills under `skills/` are mirrored 1:1 into `.agents/skills/<slug>/` via `python scripts/install_skills.py --target-repo . --agent codex --mode copy` for zero-config discovery.
+3. **Progressive Context Disclosure**: Every `SKILL.md` stays strictly within `50–320` lines (`<= 3,500` est tokens) with 6 required `##` sections, pure-mechanism guidance (zero user-facing framework CLI flags), `surprise_score` / `surprise_tier` metadata, on-demand `references/*.md` matrices, and stdlib-only Python 3.10+ `scripts/*.py`.
 
 ---
 
-### 3.2 Complete Repository Directory Layout (`inference-runtime-skills`)
+### 3.2 Complete Live Repository Directory Layout (`26` Skills · `14` Engines)
 
 ```text
 inference-runtime-skills/
-├── README.md                                        # Suite overview, 10-runtime provenance & quickstart
-├── skills/
-│   ├── router/
-│   │   ├── SKILL.md                                 # Entrypoint triage: bottleneck -> common + platform skills
-│   │   └── scripts/
-│   │       └── detect_hardware_and_runtime.py       # Probes GPU/CPU/NPU SKU, SM/arch, RAM/VRAM, OS IOMMU/page size
-│   │
-│   ├── common/                                      # TIER 1: Universal Algorithmic, Runtime & Verification Skills (10)
-│   │   ├── roofline-and-validation-discipline/
-│   │   │   ├── SKILL.md                             # Roofline union-of-intervals, 5-Gate Contract, ABBA, 4-layer gate
-│   │   │   ├── references/
-│   │   │   │   ├── five-gate-contract-spec.md       # Gates 1-5 + planted red controls + Higham gamma + 0xFF NaN poison
-│   │   │   │   └── negative-results-catalog.md      # 25+ proven dead-ends across TensorFold, llama.cpp, vLLM, MLX
-│   │   │   └── scripts/
-│   │   │       ├── roofline_interval_audit.py       # Computes overlapped stream busy-union & Amdahl ceiling from trace JSON
-│   │   │       ├── few_layer_quant_validator.py     # <60s teacher-forced cosine + norm_ratio + KV/state drift validator
-│   │   │       └── abba_benchmark_harness.py        # Interleaved M1-B1-B2-M2 thermal/noise gate + token_sha256 verifier
-│   │   │
-│   │   ├── zero-bubble-host-device-overlap/
-│   │   │   ├── SKILL.md                             # FutureMap token relay, diff-only block tables, async_eval, TTFT drain
-│   │   │   └── references/
-│   │   │       └── stream-hazards-and-gc.md         # WAR pool fences, record_stream, logprob sync traps, Python GC freeze
-│   │   │
-│   │   ├── matmul-m-regime-and-quant-codesign/
-│   │   │   ├── SKILL.md                             # 4-tier M-regime ladder, bsums, scale-bias palette, SpinQuant FHT
-│   │   │   ├── references/
-│   │   │   │   ├── quant-formats-and-palettes.md    # NVFP4/NZ5, MXFP4, IQ1-4/E8, TQ1_0, 16-bit palette, outlier escapes
-│   │   │   │   └── spinquant-integer-fht.md         # Cayley R1/R2 fusion + exact int32 FHT (408/577) without scale folding
-│   │   │   └── scripts/
-│   │   │       └── palette_redundancy_analyzer.py   # Audits unique (scale, bias) pairs & simulates 16-bit index RAM savings
-│   │   │
-│   │   ├── attention-mla-and-calibrated-sparsity/
-│   │   │   ├── SKILL.md                             # GQA M-folding, MLA weight absorption, Cascade/POD, KV quant, Skip-Softmax
-│   │   │   ├── references/
-│   │   │   │   ├── mla-and-cascade-math.md          # W_UK/W_UV absorption crossover + base-2 online LSE tree merge
-│   │   │   │   └── kv-quant-and-sparse-guards.md    # Hadamard rotation, TQ4 codebook, fused RoPE+FP8, r=m/s<0.3 gate
-│   │   │   └── scripts/
-│   │   │       └── softmax_mass_share_advisor.py    # Offline calibration gating skip-softmax on hybrid vs pure-attn models
-│   │   │
-│   │   ├── hybrid-kv-and-recurrent-state-arena/
-│   │   │   ├── SKILL.md                             # Unified LCM/Chain arena, VMM KV, [N,HV,V,K] GDN, <think> KV lifecycle
-│   │   │   └── references/
-│   │   │       └── prefix-tries-and-checkpoints.md  # Bidirectional PromptTrie, COW Mamba Radix, dead-half ping-pong, NaN zeroing
-│   │   │
-│   │   ├── adaptive-speculative-decoding/
-│   │   │   ├── SKILL.md                             # EAGLE-4 vs DFlash2 routing, DDTree, tok/ms+ctx gating, GDN replay, UVA CFG
-│   │   │   ├── references/
-│   │   │   │   ├── dflash2-ddtree-and-gating.md     # Bilinear chain selector, DDTree pruning, EMA survival budget, anti-flap
-│   │   │   │   └── grammar-bitmasks-and-grafting.md # XGrammar/llguidance UVA read-once masks, rollback safety, token grafting
-│   │   │   └── scripts/
-│   │   │       └── spec_crossover_simulator.py      # Plots tok/ms across concurrency & context length from profile curves
-│   │   │
-│   │   ├── moe-routing-and-distributed-overlap/
-│   │   │   ├── SKILL.md                             # Fused router, broadcast quant-scatter, N72/N80, SBO vs TBO, EPLB, TP/EP
-│   │   │   └── references/
-│   │   │       └── deterministic-moe-and-fabric.md  # FP32 ordered expert sum, wire-format local rounding, row reduce-scatter
-│   │   │
-│   │   ├── graph-fusion-and-static-memory-planning/
-│   │   │   ├── SKILL.md                             # STRUCTURAL vs try_fuse, alloc_dep, AOT greedy arena, nop-view erasure
-│   │   │   ├── references/
-│   │   │   │   └── chunk-cropping-and-magic-primes.md # Unread non-final chunk last-layer skip + prime-factor shape rewrite
-│   │   │   └── scripts/
-│   │   │       └── liveness_arena_simulator.py      # Greedy-by-size SharedObject packer + fusion alias/lifetime verifier
-│   │   │
-│   │   ├── out-of-core-streaming-and-memory-tiers/
-│   │   │   ├── SKILL.md                             # CLOCK/ClassLRU + router forecast, cpu-share, O_DIRECT/io_uring, 16KB mmap
-│   │   │   └── references/
-│   │   │       └── direct-io-and-container-spec.md  # 8MiB span rules, >1.2x RAM switch, SHA-256 weight dedup, slop buffer cache
-│   │   │
-│   │   └── multimodal-encoder-and-token-pruning/
-│   │       ├── SKILL.md                             # mRoPE-preserving DART pruning, EPD disaggregation, lazy load-batch-evict
-│   │       └── references/
-│   │           └── conditional-heads-and-external-io.md # Per-head TTS/MTP signatures, external GPU buffers, PLE offload
-│   │
-│   └── platforms/                                   # TIER 2: Hardware-Backend Execution Skills (5)
-│       ├── cuda-nvidia/
-│       │   ├── SKILL.md                             # SM80/86/89/90/100/110/120/121/GB10/Thor kernels, PDL, Graphs, VMM, MegaMoE
-│       │   ├── references/
-│       │   │   ├── sm-arch-matrix-and-cutedsl.md    # tcgen05/TMEM vs mma.sync, 99KiB SM86/89 trap, NVML FP32-acc, .o JITLink
-│       │   │   └── pdl-vmm-megamoe-and-pcie-tp.md   # PDL SASS rules, cuMemMap, Green Contexts, GIN/NVLS MegaMoE, PCIe AllReduce
-│       │   └── scripts/
-│       │       ├── check_pdl_sass_hazards.py        # Audits nvdisasm/cuobjdump for griddepcontrol.wait & hoisted ld.global.nc
-│       │       └── audit_cubin_resources.py         # Parses ELF .nv.info for reg spills, SMEM limits & ASLR SASS determinism
-│       │
-│       ├── apple-silicon-metal/
-│       │   ├── SKILL.md                             # M1-M6 (g13-g17 NAX), Steel/qmv_mma, untracked encoder, sharded ResidencySet
-│       │   ├── references/
-│       │   │   ├── metal-isa-and-nax-guards.md      # M1/M2 threadgroup cliff, M3+ Dynamic Caching, M5 NAX partial-sum & 10b P*V
-│       │   │   └── metal-encoder-residency-rdma.md  # 256-entry F8 LUT, FP16 65504 guard, LDAXR/WFE wait, TB5 RDMA QoS, ANE limits
-│       │   └── scripts/
-│       │       └── audit_metal_threadgroup_limits.py # Compiles .metal across g13-g17 targets checking regs & maxThreadsPerTG
-│       │
-│       ├── amd-rocm-hip/
-│       │   ├── SKILL.md                             # CDNA3 MFMA vs RDNA3/4 WMMA, 0-bit IU8 WMMA, Strix Halo iGPU & proxy TP
-│       │   ├── references/
-│       │   │   └── hip-wmma-apu-and-stream-traps.md # gfx1201 BF16 1-ULP drift, shared KV verify walk, mmap/integrated traps
-│       │   └── scripts/
-│       │       └── audit_hsaco_vgpr_occupancy.py    # Parses AMDGPU .note metadata for VGPR/SGPR spills & CU occupancy deltas
-│       │
-│       ├── vulkan-intel-xpu-webgpu/
-│       │   ├── SKILL.md                             # Vulkan coopmat1/2 + 128-batch, Intel Xe2 SIMD8/SIMD16/DPAS, WebGPU async
-│       │   ├── references/
-│       │   │   ├── vulkan-coopmat-and-spirv-rules.md # GQA folding, 32-col Q4 repack, spec-constant spill, RADV 1D, 200us spin TP
-│       │   │   └── intel-xe2-sycl-and-webgpu.md     # Xe2 27b DPAS model, L2 KV slice order, OpenVINO NPUW, WebGPU 4MiB/EM_ASYNC
-│       │   └── scripts/
-│       │       └── audit_zeinfo_and_spirv.py        # Inspects Intel .ze_info GRF spills & SPIR-V local-array scalarization
-│       │
-│       └── mobile-npu-arm-cpu/
-│           ├── SKILL.md                             # QNN HTP, Hexagon HVX/HMX, NeuroPilot/EdgeTPU, ARM KleidiAI/SME, SoC QoS
-│           ├── references/
-│           │   ├── npu-boundary-and-vtcm-dma.md     # Metadata-gated HW PLE/KV/RoPE, 16MB QNN cap, VTCM ping-pong, F8 max-448
-│           │   └── arm-kleidiai-sme-and-soc-qos.md  # smidr_el1 SMCU cap, SVE Q5_K, big.LITTLE/EcoQoS, fdinfo+PFNMAP RAM
-│           └── scripts/
-│               └── android_edge_mem_profiler.py     # Samples /proc/pid/fdinfo DMA-BUF + KGSL/Mali PFNMAP without smaps stalls
+├── README.md                                                                # Architecture, 14-engine coverage, surprise dashboard & quickstart
+├── AGENTS.md                                                                # Fast 6-regime router (A-F), 7 optimization laws & 26-skill map
+├── .agents/skills/                                                          # Checked-in flat 26-skill discovery mirror + catalog README.md
+├── archived/                                                                # Superseded point-in-time review snapshots (archived/README.md)
+├── scripts/
+│   ├── route.py                                                             # Deterministic JSON skill router (--vendor/--uma/--symptom)
+│   ├── validate_repo.py                                                     # Frontmatter, section, link, surprise-score, mirror & script gate
+│   └── install_skills.py                                                    # Installer/syncer (--target-repo, --agent, --mode copy)
+└── skills/
+    ├── surprise_scores.json                                                 # Canonical 26-skill expected-vs-surprising dataset (S1-S4)
+    ├── router/
+    │   ├── SKILL.md                                                         # Hardware, UMA quadrant & bottleneck decision router
+    │   ├── references/beyond-sota-composites.md                             # Composites 1-8 + Wave 3-4 Chimera designs D1-D7
+    │   └── scripts/detect_hardware_and_runtime.py                           # Host GPU/CPU/NPU/OS topology probe -> route.py
+    │
+    ├── common/                                                              # TIER 1: Universal Runtime, State, Scheduling & Verification (14)
+    │   ├── m-regime-matmul-and-quant-ladders/                               # 4-tier M-dispatch, W4A4>=1024 gate, bsums, scale palettes + advisor
+    │   ├── adaptive-speculative-decoding/                                   # EAGLE-3/4 vs DFlash2, DDTree, (B,L_kv) survival + EMA breaker + advisor
+    │   ├── hybrid-recurrent-and-sparse-attention/                           # Read-only ancestor GDN/SSM verify, fill(0) law, MLA absorb, r=m/s<0.3
+    │   ├── radix-kv-prefix-and-swa-caching/                                 # Bidirectional radix trim, 3-phase <think> KV, SWA rings, mRoPE DART
+    │   ├── memory-arbitration-elastic-kv-and-expert-tiering/                # Marginal s/B shadow pricing, PooledKv VMM cells, 2MiB donation + advisor
+    │   ├── kv-quantization-and-tail-accuracy/                               # Walsh-Hadamard SealKV/TQ4, K8V4, log2(v_scale) int PV, vendor FP8 gate
+    │   ├── attention-kernel-scheduling-and-split-kv/                        # VEC vs MMA decode, Split-KV, 1xTF32->3xTF32 & LSA indexers, reverse-K MLA
+    │   ├── zero-bubble-async-pipeline-and-sampling/                         # Step t+1 FutureMap/async_eval, non-final chunk peel, O(V) radix top-k
+    │   ├── moe-routing-and-out-of-core-streaming/                           # 3-regime Zipf sort gate, N24/48/72/80 tiles, T_wire FP32, CLOCK/ClassLRU
+    │   ├── liveness-safe-graph-fusion-and-arenas/                           # 1.02x-RSS stream-repack-evict, view erasure, alloc_dep, 4-quadrant UMA
+    │   ├── determinism-batch-invariance-and-autotuning/                     # Associative int32 Split-K, fixed_split_size, ROTATION_LAYERS>=4, ALU unpack
+    │   ├── five-gate-verification-and-negative-results/                     # 5-Gate contract, Gates G1-G11, negative-result ledger + dual_accuracy_gate.py
+    │   ├── multi-agent-program-scheduling-and-tool-wait-kv/                 # 4-regime tool-wait KV, Offload-First, PLAS/ATLAS DAG, Cascade fan-out + advisor
+    │   └── multi-model-residency-lora-and-sleep-wake/                       # Rank-bucketed LoRA, Cake MoE, VMM sleep/wake, GDSF, Cache Bridge + advisor
+    │
+    └── platforms/                                                           # TIER 2: Hardware, ISA, Driver & OS Lowering Skills (11 across 6 tracks)
+        ├── cuda-nvidia/
+        │   ├── blackwell-sm100-vs-sm120-kernels/                            # SM100/110 tcgen05+TMEM vs SM120/121 mma.sync, NVML FP32-acc, lop3 W4A16
+        │   ├── cuda-graphs-pdl-and-virtual-kv/                              # 512-node graphs, SASS ACQBULK PDL audit, cuMemMap KV + audit_ptx_pdl_and_spills.py
+        │   └── sub-20us-pcie-roce-and-nvswitch-collectives/                 # 64B PCIe BAR1 flags, 4-chunk CE ring, NVLS multimem.red + Lamport, RoCE FP4
+        ├── apple-silicon-metal/
+        │   ├── metal-simdgroup-nax-and-quant-kernels/                       # qmv_mma/qmv_nax, 512B F8 LUT, 2-pass GQA qmul, Neumann GDN, M1/M2 vs M3-M5
+        │   └── unified-memory-residency-and-command-encoders/               # <=32 sharded MTLResidencySets, untracked encoders, LDAXR/WFE, TB5 jaccl RDMA
+        ├── amd-rocm-hip/
+        │   └── rdna-cdna-wmma-and-vgpr-discipline/                          # gfx1151/gfx1201/CDNA3-4: 0-bit IU8 WMMA, RDNA4 BF16 1-ULP guard, 0-spill gate
+        ├── vulkan-intel-xpu-webgpu/
+        │   ├── vulkan-coopmat-command-batching-and-tp/                      # Vulkan 1.3/1.4 coopmat, 128-dispatch batch, RADV/WC workarounds, 200us spin TP
+        │   └── intel-xe2-sycl-and-webgpu-streaming/                         # Xe2 (rows,heads,slices) L2 grid + 16-subgroup merge, 27b DPAS, WebGPU 4MiB/mapAsync
+        ├── mobile-npu-arm-cpu/
+        │   ├── heterogeneous-npu-disaggregation-and-zero-copy/              # NPU prefill + GPU/CPU decode, 30x cache, prime shapes, AHardwareBuffer, COW guard
+        │   └── arm-kleidiai-sme-sve-and-big-little-scheduling/              # smidr_el1 SMCU cap, KleidiAI 8da4w + 408/577 FHT, SVE Q5_K, big/prime pinning
+        └── host-os-storage-io/
+            └── tiered-nvme-uma-and-os-vm-streaming/                         # Geometric NVMe ramp, io_uring/IOCP, APST, WDDM/RADV clamps, 100ms residency, UMA BW
 ```
 
 ---
 
-### 3.3 How `Common` Skills Dispatch Into `Platform-Specific` Execution Paths
-
-Every `skills/common/<skill>/SKILL.md` ends with a structured **Platform Dispatch Contract** table so an agent or engineer first locks in the universal algorithmic design, then loads **only** the matching target platform skill(s) for hardware realization:
+### 3.3 How `Common` Skills Dispatch Into `Platform` Execution Tracks
 
 ```mermaid
 flowchart TD
-    Router["skills/router/SKILL.md\n(Trace + Hardware Triage)"]
-    Gate["skills/common/roofline-and-validation-discipline\n(>=3% Amdahl Gate + 5-Gate Contract + ABBA)"]
-    Common["Target Common Skill(s)\ne.g. matmul-m-regime-and-quant-codesign\nor zero-bubble-host-device-overlap"]
-    CUDA["platforms/cuda-nvidia\n(SM80-121, PDL, VMM, CuTe-DSL)"]
-    MTL["platforms/apple-silicon-metal\n(M1-M6 NAX, Untracked Encoder, ResidencySet)"]
-    HIP["platforms/amd-rocm-hip\n(CDNA/RDNA4, IU8 WMMA, Strix Halo)"]
-    VKX["platforms/vulkan-intel-xpu-webgpu\n(coopmat, Xe2 DPAS/SIMD16, WebGPU)"]
-    MOB["platforms/mobile-npu-arm-cpu\n(QNN/Hexagon, KleidiAI/SME, big.LITTLE)"]
+    Router["skills/router/SKILL.md\n(Regimes A-F + UMA Quadrant Triage)"]
+    Common["14 Common Skills (skills/common/*)\nMatmul, Spec, Attention, KV/Radix, Hybrid, MoE,\nArbiter, Async, Graph, Determinism, Multi-Agent/Model"]
+    CUDA["platforms/cuda-nvidia (3)\nSM100 vs SM120, PDL/VMM, Sub-20us TP"]
+    MTL["platforms/apple-silicon-metal (2)\nNAX/qmv_mma, <=32 ResidencySets, TB5"]
+    HIP["platforms/amd-rocm-hip (1)\nIU8 WMMA, RDNA4 1-ULP, 0-Spill Gate"]
+    VKX["platforms/vulkan-intel-xpu-webgpu (2)\ncoopmat, Xe2 L2 Grid/DPAS, WebGPU"]
+    MOB["platforms/mobile-npu-arm-cpu (2)\nNPU Disagg, KleidiAI/SME Cap, DMA-BUF"]
+    OSIO["platforms/host-os-storage-io (1)\nDirect I/O, WDDM/UMA Clamps, NVMe"]
+    Gate["five-gate-verification-and-negative-results\n(Gates G1-G11 + dual_accuracy_gate.py + ABBA)"]
 
-    Router --> Gate --> Common
-    Common -->|"NVIDIA GPU / Jetson / Spark"| CUDA
-    Common -->|"macOS / iOS Apple Silicon"| MTL
-    Common -->|"AMD Instinct / Radeon / APU"| HIP
-    Common -->|"Cross-Vendor Vulkan / Arc / Browser"| VKX
-    Common -->|"Android / Snapdragon / ARM CPU"| MOB
+    Router --> Common
+    Common --> CUDA & MTL & HIP & VKX & MOB & OSIO
+    CUDA & MTL & HIP & VKX & MOB & OSIO --> Gate
 ```
 
-#### Concrete Common $\rightarrow$ Platform Dispatch Mapping Across All 10 Domains
+#### Concrete Common $\rightarrow$ Platform Dispatch Mapping Across All 26 Live Skills
 
-| Common Skill (`skills/common/...`) | Universal Invariant Owned by Common | `cuda-nvidia` Dispatch | `apple-silicon-metal` Dispatch | `amd-rocm-hip` Dispatch | `vulkan-intel-xpu-webgpu` Dispatch | `mobile-npu-arm-cpu` Dispatch |
-|---|---|---|---|---|---|---|
-| **`zero-bubble-host-device-overlap`** | Encode step $t+1$ before $t$ host readback; `FutureMap` device token slot; drain TTFT between consecutive prefills | Dual CUDA streams + 512-node chunked CUDA Graphs + PDL (`griddepcontrol.wait` SASS check) + `Worker` thread | Untracked `MTLBuffer` + persistent `MTLComputeCommandEncoder` (`20–50` ops) + `LDAXR/WFE` completion wait | HIP multi-stream fork/join + stream-cancellation early drain (`#76aafcf2`) + pinned event sync | Vulkan 128-dispatch open command buffer (`2.35x`); WebGPU `EM_ASYNC_JS` `mapAsync` + prep-depth (`2` solo, `0` shared) | Zero-malloc pre-linked C++ chain (`Method::execute`) + `AHardwareBuffer`/`FastRPC` zero-copy handle aliasing |
-| **`matmul-m-regime-and-quant-codesign`** | 4-tier $M$ ladder (`1`, `2..32`, `17..256`, `>256`); companion `bsums`; 16-bit palette; SpinQuant FHT (`408/577`); outlier escapes | `MMVQ` (`dp4a`) -> `MMQ-few` / `16x128` SM-gated -> `Stream-K` -> `tcgen05` (`SM100/110`) vs `mma.sync` (`SM120`) + NVML GeForce FP32-acc gate | `qmv_fast` -> `qmv_mma`/`qmv_nax` (`M=3..16`) -> `qmm_splitk` -> `Steel`; 256-entry `F8_E4M3` LUT (`75x`); M5 NAX partial-sum bound | `v_dot4` -> `MMQ-few` (`ne11>=4` Vega/RDNA) -> 0-bit `16x16x16` `IU8` WMMA (`+45%` PP); avoid `gfx1201` BF16 WMMA on 1-row decode | Vulkan 32-col Q4 repack + 4-row tile (avoid 8-row spill) + `coopmat1/2`; Intel `Xe2` SIMD8 K-quant (`1.72x`) + ESIMD DPAS (`B=2..80`) | ARM KleidiAI `8da4w` (`i8mm`/`dotprod`) + SVE bit-split `Q5_K` + `smidr_el1` physical SME `SMCU` cap; QNN `LPBQ` + Hexagon VTCM `dma_queue` |
-| **`attention-mla-and-calibrated-sparsity`** | Fold $g=H_Q/H_{KV}$ into $M$; decode-only MLA weight absorption; Cascade LSE merge; POD co-scheduling; $r=m/s<0.3$ sparse gate | SM80 `4/4/2/8` warp split (`DV=512`), SM90 2-CTA DSMEM (`2.82 TB/s`), Blackwell `skip_cubin`+`dense_cubin`, fused RoPE+FP8 (`5.7x`) | `g13/g14` vs `g15+` SDPA vector/2-pass split + `TQ4` 4-bit codebook Metal kernels + route M5 `P*V` to FP32 FMA (`10b` trap) | HIP GQA folding + shared 2Q-key / 4Q-value walk across drafted verify rows (`d=256`, `>=16K` ctx) | Vulkan `coopmat1` GQA-folded MLA (`3.68x`, `split_k=1` for `DV>=512`); `Xe2` SIMD16 cross-head `exp` (`12x` SFU cut) + L2 `(rows,heads,slices)` grid | Metadata-gated NEON `HWKVCacheUpdate` ring writes (`vst1q`) + OpenCL `Texture2D` weights (Adreno/Mali) + `fp16_fp32_accum` |
-| **`hybrid-kv-and-recurrent-state-arena`** | Single `LCM`/byte arena; `[N,HV,V,K]` GDN layout; `<think>` checkpoint+refill; **mandatory `0`-fill** on pool recycle | `cuMemAddressReserve`/`cuMemMap` extensible KV; `bf16_hi+bf16_lo` 3-MMA GDN prefill; `frost` persistent GDN megakernel | `PromptTrie` $O(1)$ trim + `ArraysCache` checkpoints; simdgroup register-resident GDN (`+25%`) | Unified pool with explicit `memset` scrub; separate bounded SWA ring pool | Vulkan `coopmat2` `SSM_SCAN`; OpenVINO stateful dual-head `NPUW_WEIGHTS_BANK`; clamp all-`-inf` SWA mask tiles | `CacheRegistry` off-graph session handles + lazy first-context-group NPU warmup (`1K` before `4K`) |
-| **`adaptive-speculative-decoding`** | Entropy-based `EAGLE-4` vs `DFlash2`; `DDTree` pruning; `tok/ms` + ctx tree budget; read-only GDN verify; UVA bitmasks + CFG grafting | 3-graph `[Draft->Verify->Extend]` w/ in-graph metadata hooks + `gdnTreeChunkKernels.cu` + host pinned `UvaBufferPool` + `top_k_first` | Unified-memory zero-copy bitmasks + `async_eval` draft/verify overlap + `M<=15` affine INT4 scaling (`+31.6%`) | In-graph `rs_replay` + shared-KV multi-row verify walk; audit kernel speedups against draft-controller coupling (`#3305`) | Device-side 2-stage `topk_part`+`topk_merge` (`Xe2`) + static multi-output GPU sampling | Closed-loop `MtpGatingPolicy` (5% deadband + anti-flap) + split `MtpStep` / `head_<i>` signatures (`3x`) |
-| **`moe-routing-and-distributed-overlap`** | Fused router; quantize-once scatter $k$; non-PoT `N72/N80` wave-fit tiles; `SBO` per-tile atomic pipeline; FP32 ordered expert sum | Persistent MegaMoE (NCCL GIN RDMA + LSA + NVLS `multimem.red`, `-48%`) on NVSwitch; 8-CTA cache-line PCIe AllReduce (`+17.5%`) on PCIe | Parallel simdgroup router + expert dedup (`+8%` `#5471`); TB5 RDMA UC-QP mesh w/ `QOS_CLASS_USER_INTERACTIVE` (`+61.5%`) | Row-sharded MoE reduce-scatter (`-41%` bytes) + dedicated HIP proxy stream for `>=16 KiB` host-staged collectives | SYCL/Vulkan device-side token binning (`1.73x` `#30156`) + 200 µs bounded spin-wait Vulkan TP (`+54%` `#34027`) | Shared-expert/dense on NPU + sparse LUT/PLE on NEON CPU (`FastRPC` / `DMA-BUF` zero-copy) |
-| **`out-of-core-streaming-and-memory-tiers`** | `CLOCK`/`ClassLRU` + window union leases + next-layer router forecast; `>1.2x` RAM `O_DIRECT` 8 MiB spans; 16 KB aligned lazy container | In-graph GPU `ClassLRU` DMA (`#33963`) + PCIe-socket NUMA host pool binding (`#11028`) + strict host/device `BufferCache` tags (`80x` `#4868`); **ban `cudaMallocManaged` on Tegra/Thor** | Sharded `MTLResidencySet` (`<=32 x 5%`, `56.3x`) excluding `mmap`; immediate `MADV_DONTNEED` post-`mmap` | Disable `mmap` (`--load-mode auto`) & `prop.integrated` zero-copy on Linux/Win unified APUs (`Strix Halo` `#26081`, `#28604`) | WebGPU 4 MiB offset-sorted `ReadAndDiscard` + 20 MB network tee ring; OpenVINO post-import `MADV_DONTNEED` (`-43%` RSS) | 16 MB QNN HTP context-stream cap; `MAP_SHARED` read-only (`df33afedd2` COW fix); Android `fdinfo` + `PFNMAP` RAM monitor; big.LITTLE/EcoQoS + `CL_QUEUE_PRIORITY_LOW_KHR` |
-| **`roofline-and-validation-discipline`** | Union-of-intervals ceiling `>=3%`; 5-Gate planted red controls; 4-layer `cos+norm_ratio`; fresh-boot/locked-clock `ABBA` `token_sha256` | `nsys --cuda-graph-trace=node` (never live `ncu` on unified RAM); `setarch -R` `nvcc` builds; `check_pdl_sass_hazards.py`; `edgellm_cuda_check` Nth-call fault injection | `xcrun metal` offline `g13–g17` threadgroup ceiling gate (`Gate 5`) | `.hsaco` `.note` VGPR/SGPR/scratch & CU occupancy regression gate (`#32365`) | Intel `.ze_info` GRF spill gate + bit-exact `Xe2` 27-bit DPAS simulator (`17` fault controls) + SPIR-V scalarization check | Bare-metal `nano.specs` zero-malloc link check (`#21587`) + model-metadata attestation gate before enabling handwritten NEON ops (`fd79fb1592`) |
+| Common Skill (`skills/common/...`) | Universal Invariant Owned by Common | Primary Platform Counterparts (`skills/platforms/...`) |
+|---|---|---|
+| [`m-regime-matmul-and-quant-ladders`](../../skills/common/m-regime-matmul-and-quant-ladders/SKILL.md) | 4-tier $M$ ladder (`1`, `2..24`, `17..256`, `>256`), `W4A4` banned `<1024`, `bsums`, 16-bit palette | [`blackwell-sm100-vs-sm120-kernels`](../../skills/platforms/cuda-nvidia/blackwell-sm100-vs-sm120-kernels/SKILL.md), [`metal-simdgroup-nax-and-quant-kernels`](../../skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/SKILL.md), [`rdna-cdna-wmma-and-vgpr-discipline`](../../skills/platforms/amd-rocm-hip/rdna-cdna-wmma-and-vgpr-discipline/SKILL.md), [`vulkan-coopmat-command-batching-and-tp`](../../skills/platforms/vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp/SKILL.md), [`arm-kleidiai-sme-sve-and-big-little-scheduling`](../../skills/platforms/mobile-npu-arm-cpu/arm-kleidiai-sme-sve-and-big-little-scheduling/SKILL.md) |
+| [`adaptive-speculative-decoding`](../../skills/common/adaptive-speculative-decoding/SKILL.md) | EAGLE-3/4 vs 1-pass `DFlash2`, `DDTree`, $(B, L_{\text{kv}}, U(m))$ pricing, EMA breaker | [`cuda-graphs-pdl-and-virtual-kv`](../../skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/SKILL.md), [`intel-xe2-sycl-and-webgpu-streaming`](../../skills/platforms/vulkan-intel-xpu-webgpu/intel-xe2-sycl-and-webgpu-streaming/SKILL.md), [`heterogeneous-npu-disaggregation-and-zero-copy`](../../skills/platforms/mobile-npu-arm-cpu/heterogeneous-npu-disaggregation-and-zero-copy/SKILL.md) |
+| [`hybrid-recurrent-and-sparse-attention`](../../skills/common/hybrid-recurrent-and-sparse-attention/SKILL.md) | Read-only ancestor GDN/Mamba verify, `fill(0)` reset, `L==1` MLA absorb, $r=m/s<0.30$ | [`metal-simdgroup-nax-and-quant-kernels`](../../skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/SKILL.md), [`rdna-cdna-wmma-and-vgpr-discipline`](../../skills/platforms/amd-rocm-hip/rdna-cdna-wmma-and-vgpr-discipline/SKILL.md), [`cuda-graphs-pdl-and-virtual-kv`](../../skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/SKILL.md) |
+| [`radix-kv-prefix-and-swa-caching`](../../skills/common/radix-kv-prefix-and-swa-caching/SKILL.md) & [`kv-quantization-and-tail-accuracy`](../../skills/common/kv-quantization-and-tail-accuracy/SKILL.md) | Bidirectional radix trim, 3-phase `<think>` KV, Hadamard `SealKV`/`TQ4`/`K8V4`, `log2(v_scale)` PV, vendor FP8 gate | [`cuda-graphs-pdl-and-virtual-kv`](../../skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/SKILL.md), [`metal-simdgroup-nax-and-quant-kernels`](../../skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/SKILL.md), [`rdna-cdna-wmma-and-vgpr-discipline`](../../skills/platforms/amd-rocm-hip/rdna-cdna-wmma-and-vgpr-discipline/SKILL.md) |
+| [`attention-kernel-scheduling-and-split-kv`](../../skills/common/attention-kernel-scheduling-and-split-kv/SKILL.md) | Scalar/VEC vs MMA decode, occupancy Split-KV, `1xTF32->3xTF32` & `LSA` indexers, zero-$V$ reverse-$K$ MLA | [`blackwell-sm100-vs-sm120-kernels`](../../skills/platforms/cuda-nvidia/blackwell-sm100-vs-sm120-kernels/SKILL.md), [`intel-xe2-sycl-and-webgpu-streaming`](../../skills/platforms/vulkan-intel-xpu-webgpu/intel-xe2-sycl-and-webgpu-streaming/SKILL.md), [`metal-simdgroup-nax-and-quant-kernels`](../../skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/SKILL.md) |
+| [`memory-arbitration-elastic-kv-and-expert-tiering`](../../skills/common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md) & [`moe-routing-and-out-of-core-streaming`](../../skills/common/moe-routing-and-out-of-core-streaming/SKILL.md) | Marginal `s/B` shadow pricing, `PooledKv` VMM cells, 3-regime MoE sort, `N24/48/72/80`, `T_wire` FP32, `CLOCK`/`ClassLRU` | [`tiered-nvme-uma-and-os-vm-streaming`](../../skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md), [`sub-20us-pcie-roce-and-nvswitch-collectives`](../../skills/platforms/cuda-nvidia/sub-20us-pcie-roce-and-nvswitch-collectives/SKILL.md), [`unified-memory-residency-and-command-encoders`](../../skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md) |
+| [`zero-bubble-async-pipeline-and-sampling`](../../skills/common/zero-bubble-async-pipeline-and-sampling/SKILL.md) & [`liveness-safe-graph-fusion-and-arenas`](../../skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md) | Step $t+1$ before $t$ readback, non-final chunk peel, `1.02x`-RSS repack, `alloc_dep`, 4-quadrant UMA | [`cuda-graphs-pdl-and-virtual-kv`](../../skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/SKILL.md), [`unified-memory-residency-and-command-encoders`](../../skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md), [`vulkan-coopmat-command-batching-and-tp`](../../skills/platforms/vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp/SKILL.md), [`heterogeneous-npu-disaggregation-and-zero-copy`](../../skills/platforms/mobile-npu-arm-cpu/heterogeneous-npu-disaggregation-and-zero-copy/SKILL.md) |
+| [`determinism-batch-invariance-and-autotuning`](../../skills/common/determinism-batch-invariance-and-autotuning/SKILL.md) & [`five-gate-verification-and-negative-results`](../../skills/common/five-gate-verification-and-negative-results/SKILL.md) | Associative `int32` Split-K, `ROTATION_LAYERS >= 4`, ALU bit-unpack, 5-Gate Contract + `G1–G11` | [`cuda-graphs-pdl-and-virtual-kv`](../../skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/SKILL.md) (`audit_ptx_pdl_and_spills.py`), [`rdna-cdna-wmma-and-vgpr-discipline`](../../skills/platforms/amd-rocm-hip/rdna-cdna-wmma-and-vgpr-discipline/SKILL.md) |
+| [`multi-agent-program-scheduling-and-tool-wait-kv`](../../skills/common/multi-agent-program-scheduling-and-tool-wait-kv/SKILL.md) & [`multi-model-residency-lora-and-sleep-wake`](../../skills/common/multi-model-residency-lora-and-sleep-wake/SKILL.md) | Tool-wait Soft-Hold + async offload ($\rho_{\text{eff}}<1$), `PLAS` DAG, salted keys (`G9`), Multi-LoRA, VMM sleep/wake, `Cache Bridge` | [`cuda-graphs-pdl-and-virtual-kv`](../../skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/SKILL.md), [`tiered-nvme-uma-and-os-vm-streaming`](../../skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md), [`unified-memory-residency-and-command-encoders`](../../skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md) |
 
 ---
 
-### 3.4 Canonical Reusable Scripts Suite (`scripts/`)
+### 3.4 Canonical Stdlib CLI Scripts (`scripts/` & `skills/**/scripts/`)
 
-To make `inference-runtime-skills` immediately operational for autonomous coding agents rather than passive prose, eight dependency-light Python CLI scripts anchor the skills:
+All bundled diagnostic, routing, and verification tools use **Python 3.10+ standard library only** and support `--help` and `--self-test`:
 
-1. `skills/router/scripts/detect_hardware_and_runtime.py`: Inspects accelerator topology (CUDA `SM` + opt-in SMEM + NVML brand + Tegra/GB10 unified flag, Metal `g13–g17` + NAX + wired limit, ROCm `gfx` + APU GTT flag, Vulkan `coopmat` + subgroup sizes, ARM `smidr_el1` SMCU + big.LITTLE core masks, OS page size) and outputs the exact `common` + `platforms` skill load list.
-2. `skills/common/roofline-and-validation-discipline/scripts/roofline_interval_audit.py`: Parses Chrome/Nsight/rocprof/Metal JSON traces, computes true GPU busy time via **interval union** across concurrent streams, calculates achieved GB/s & TFLOPs/s per op family, and flags `<3%` Amdahl-ceiling distractions.
-3. `skills/common/roofline-and-validation-discipline/scripts/few_layer_quant_validator.py`: Runs 2–4 transformer layers teacher-forced against FP16/BF16 reference states in `<60s`, gating on **both** `cosine_similarity` and `norm_ratio` plus recurrent/KV state drift.
-4. `skills/common/roofline-and-validation-discipline/scripts/abba_benchmark_harness.py`: Runs paired `M1-B1-B2-M2` interleaved trials with clock/thermal drift checks, foreign-process noise counters, and greedy `token_sha256` verification.
-5. `skills/common/matmul-m-regime-and-quant-codesign/scripts/palette_redundancy_analyzer.py`: Scans safetensors/GGUF quantized checkpoints to measure unique `(scale, bias)` pair counts and exact GiB savings from 16-bit palette indexing.
-6. `skills/common/attention-mla-and-calibrated-sparsity/scripts/softmax_mass_share_advisor.py`: Evaluates per-layer attention concentration ratio $r = m/s$ on calibration prompts to safely enable or block skip-softmax tile sparsity (`r < 0.3` hybrid guard).
-7. `skills/common/adaptive-speculative-decoding/scripts/spec_crossover_simulator.py`: Takes empirical `T_verify(tokens, ctx_len)` and survival-rate curves to generate optimal adaptive draft-depth / tree-width lookup tables.
-8. **Platform Binary Contract Auditors** (`check_pdl_sass_hazards.py`, `audit_cubin_resources.py`, `audit_metal_threadgroup_limits.py`, `audit_hsaco_vgpr_occupancy.py`, `audit_zeinfo_and_spirv.py`, `android_edge_mem_profiler.py`): Offline static binary & runtime contract verifiers enforcing Gate 5 (0 unintended spills, valid M1/M2 threadgroup caps, `griddepcontrol.wait` present, and 0 `ld.global.nc` loads hoisted above `wait`).
+1. `scripts/route.py` & `skills/router/scripts/detect_hardware_and_runtime.py`: Deterministic `(vendor, driver, uma, arch, model_features, os, symptom)` JSON router (including `surprise_score` / `surprise_tier`) and live host GPU/CPU/NPU/OS topology probe.
+2. `scripts/validate_repo.py` & `scripts/install_skills.py`: Repository validator (enforcing frontmatter, sections, `surprise_scores.json` parity, `.agents/skills` mirror parity, internal Markdown links/anchors, and script `--help`/`--self-test`) and flat-mirror installer (`--target-repo . --agent codex --mode copy`).
+3. `skills/common/m-regime-matmul-and-quant-ladders/scripts/matmul_regime_advisor.py`: Recommends 4-tier $M$-regime kernel family, `(B_M, B_N)` tile, `Split-K`, and `W4A16` vs `W4A8` vs `W4A4` (`M >= 1024`) path.
+4. `skills/common/adaptive-speculative-decoding/scripts/spec_decode_advisor.py`: Prices EAGLE-3/4 vs 1-pass `DFlash2`, context/batch/MoE-coupled tree width, and EMA circuit-breaker thresholds.
+5. `skills/common/memory-arbitration-elastic-kv-and-expert-tiering/scripts/memory_arbiter_advisor.py`: Solves marginal `s/B` shadow-price memory arbitration and hysteresis across active KV, MoE experts, prefix caches, and sleeping models.
+6. `skills/common/five-gate-verification-and-negative-results/scripts/dual_accuracy_gate.py`: Canonical Gate 3 accuracy evaluator (`--tier {lossless,quantized,aggressive_lowbit}`) checking cosine similarity, L2 norm ratio, `KL p99`, and storage-noise RMSE ratio.
+7. `skills/common/multi-agent-program-scheduling-and-tool-wait-kv/scripts/agent_scheduler_and_kv_advisor.py`: Evaluates tool-wait KV load factor $\rho_{\text{eff}}$, 4-regime hold/offload crossover $T^*$, and Cascade fan-out threshold $P^*$.
+8. `skills/common/multi-model-residency-lora-and-sleep-wake/scripts/multi_model_agent_advisor.py`: Evaluates VMM sleep/wake ski-rental threshold $\tau_{\text{sleep}}$, `GDSF` residency scores, Green Context co-residency gain $G$, and `Cache Bridge` viability.
+9. `skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/scripts/audit_ptx_pdl_and_spills.py`: Offline static PTX + SASS (`cuobjdump --dump-sass`) auditor verifying `0` register spills, `griddepcontrol.wait` / `ACQBULK` presence, and `0` tainted `LDG` / `LDG.E.CONSTANT` loads hoisted above `ACQBULK`.
+

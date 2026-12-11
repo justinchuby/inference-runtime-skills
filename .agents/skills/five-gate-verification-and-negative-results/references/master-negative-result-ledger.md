@@ -1,6 +1,8 @@
 # Master Cross-Runtime Negative-Result & Reverted-Trap Ledger
 
-Every entry below looked theoretically sound, often won isolated microbenchmarks, and **failed or was reverted** in one or more of the 10 analyzed production runtimes (`docs/forensics/`). Check this table **first** before proposing an optimization.
+Every entry below looked theoretically sound, often won isolated microbenchmarks, and **failed or was reverted** in one or more of the 14 analyzed production runtimes (`docs/forensics/`). Check Section 1 **first** before proposing an optimization, and enforce the canonical falsifiable verification gates (`G1–G11`) in Section 2 before landing changes.
+
+## 1. Production Negative-Result & Reverted-Trap Catalog
 
 | # | Seductive Idea | Why It Failed in Production | Source Runtime & Commit/PR | Safe Alternative |
 | :--- | :--- | :--- | :--- | :--- |
@@ -16,3 +18,20 @@ Every entry below looked theoretically sound, often won isolated microbenchmarks
 | 10 | **Enable `mmap` on Linux/Windows unified iGPUs (`Strix Halo`, `Arc`)** | OS page cache + driver GTT allocate **2× physical RAM**, causing instant OOM | `llama.cpp #26081, #28604` | Auto-detect non-Metal integrated GPUs, disable `mmap`, stream into device heap |
 | 11 | **Call `madvise(MADV_DONTNEED)` on `MAP_PRIVATE` patched FlatBuffers** | Discards dirty COW pages, **silently reverting shapes to prime magic numbers (`4099`)** | `LiteRT-LM df33afed` | Only `MADV_DONTNEED` read-only weight regions, never COW-patched metadata |
 | 12 | **Split columns across Apple GPU + ANE during decode, or run `aarch64 nvcc` with ASLR** | IOSurface sync + ANE FP16 drift loses to pure Metal GPU; `ptxas` ASLR causes `8–18%` spill lottery | `TensorFold qwen35-ane-share, fad7e142` | Keep decode on Metal GPU; invoke `aarch64 nvcc` under `setarch -R` |
+
+## 2. Canonical Falsifiable Verification Gates (`G1–G11`)
+
+| Gate | Metric | Pass Threshold | Failure Signature Caught |
+| :--- | :--- | :--- | :--- |
+| **`G1` Bit-Exact Determinism** | `token_sha256` across batch sizes `{1, 3, 8, max}` and split configs | Identical hash across integer-accumulation and fixed-split paths | Batch-variance, Split-K atomic races, MoE router `1-ULP` tie flips |
+| **`G2` Logit Tail KL** | Teacher-forced top-$k$ (`k=20`) KL per token, `p99` (`dual_accuracy_gate.py`) | `lossless <= 1e-4`; `quantized <= 5e-3`; `aggressive_lowbit <= 2e-2` | Outlier logit flips invisible to average cosine similarity |
+| **`G3` KV-Quant Long-Doc Tail** | `>= 32K`-ctx per-token `KL p99` + RULER multi-hop + tool-JSON exact match + code `pass@1` | All within `1 pt` of BF16/FP16 KV baseline | Synthetic NIAH passing (`100%`) while real reasoning/PPL degrades `+8–12%` |
+| **`G4` Multi-Regime Sweep** | Cold-weight `tok/s` across $M \in \{1,2,4,8,16,32,64,128\}$ and ctx $\in \{4\text{K}, 32\text{K}, 128\text{K}\}$ | Zero cells `< 0.98×` baseline (`ROTATION_LAYERS >= 4`) | Single-regime microbench wins that regress neighboring $M$ or context buckets |
+| **`G5` Dynamic Memory Arbitration** | 3-phase trace (`chat -> 128K doc -> tool loop`) vs 5 static pool splits | `>= best_static - 2%` in every phase; `<= 1` page migration per `256` steps | Pool thrashing/oscillation and brittle boot-time static VRAM splits |
+| **`G6` Speculative MoE Survival** | Speculative vs plain decode across `3` expert miss rates (`warm`, `50%`, `cold`) | Closed-loop EMA circuit breaker trips before `-2%` net throughput loss | MoE coupon-collector $U(m)$ unique-expert fan-out blowups |
+| **`G7` Static Vendor Spill & PDL** | `cuobjdump --dump-sass` (`ACQBULK`), `-Rpass-analysis`, Metal stats, `VK_KHR_pipeline_executable_properties` | `0` scratch/spill bytes; `0` tainted `LDG` hoisted above `ACQBULK` | Silent register-spill occupancy cliffs and PDL `ld.global.nc` stale-cache races |
+| **`G8` Cold-Start & Arena RSS** | Peak host/device RSS during cold model load + `TTFT p99` | `Peak RSS <= 1.05× (weights + arena)` | `2–3×` `mmap`/repack double-buffering spikes and `MAP_PRIVATE` COW corruption |
+| **`G9` Multi-Tenant & Epoch Isolation** | Identical prompt probes across distinct `cache_salt` tenants, reused `lora_id` slots, and post-wake `reload_weights()` | `0` cross-tenant/adapter/version hits across KV, `mm_hash`, coalescer & drafter; salted hit/miss TTFT indistinguishable under timing pad | Unsalted side caches, mutable `lora_id` KV poisoning (`vLLM #59335`), post-wake stale KV |
+| **`G10` Agentic Tool-Loop Goodput** | 64-workflow multi-turn DAG trace (`1–30 s` tool waits, 4-way fan-out, `10%` cold prefixes, `12` Zipf LoRAs, `32` JSON schemas) at `92%` HBM | `0` thrash collapse ($\rho_{\text{eff}} < 0.95$); cold-prefix & minority-LoRA `p99 TTFT <= 2.5×` median; decode `p99 TPOT <= 1.05×` SLO; grammar RSS `<= 1.1×` cap | `14×` tool-wait recompute thrash, greedy LPM `7×` starvation, `max_loras` head-of-line blocking, grammar cache leaks |
+| **`G11` Multi-Model Sleep/Wake & Bridge** | `20` cycles of VMM `sleep(L1/L2) -> wake + reload + graph + TP + drafter`; plus `>= 32K` Scout$\to$Reasoner `Cache Bridge` | Sleeping HBM residual `<= 64 MiB`; `0` NCCL/HIP/drafter errors; bridged top-20 `KL p99 <= 0.02`, RULER within `1 pt`, `0` unhealed 2-hop bridges | Graph scratch leaks (`#59909`), NCCL unmap crashes (`#54108`), stale FP8 scales (`#61240`), drafter NaNs (`#62405`), multi-hop bridge drift |
+

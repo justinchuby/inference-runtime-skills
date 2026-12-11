@@ -1,14 +1,16 @@
 # Phase 2 Cross-Runtime Synthesis: Multi-Backend Kernel Regimes, PDL/Barrier Safety, Out-of-Core Streaming & Verification Contracts
 
+> **Live Suite Update (14 Engines · 26 Skills · 6 Platform Tracks)**: Wave 3 and Wave 4 expand the 10-engine Phase 2 baseline below to **14 production engines** (`+ uzu, Basalt, Strata/RustingStrata, Magnitude`) and **26 canonical skills** (`1` Router + `14` Common + `11` Platform across `6` hardware tracks, adding `host-os-storage-io`). See [`wave3-14-runtime-synthesis.md`](wave3-14-runtime-synthesis.md), [`multi-agent-and-multi-model-serving.md`](multi-agent-and-multi-model-serving.md), and Section 5 below for the live implemented `skills/` paths.
+
 **Specialist Perspective**: `ashhart/TensorFold` Lead Investigator  
 **Peer Ecosystems Synthesized**: `ashhart/TensorFold`, `NVIDIA/TensorRT-Edge-LLM`, `ggml-org/llama.cpp`, `ml-explore/mlx-lm`, `ml-explore/mlx` (`mlx-core`), `google-ai-edge/LiteRT-LM`, and SOTA Cloud/Edge (`sgl-project/sglang`, `vllm-project/vllm`, `flashinfer-ai/flashinfer`, `pytorch/executorch`)  
 **Repository Constraint**: Strictly read-only (`git status` clean; zero tracked edits)
 
 ---
 
-## 0. Six-Way Taxonomy Framework: Common vs. Platform-Specific Paths
+## 0. Seven-Way Taxonomy Framework: Common vs. 6 Platform-Specific Tracks
 
-Every optimization law, crossover threshold, compiler/runtime hazard, verification gate, and proposed skill in this synthesis is explicitly classified into **six architectural scopes** for direct mapping into `inference-runtime-skills`:
+Every optimization law, crossover threshold, compiler/runtime hazard, verification gate, and implemented skill in this synthesis is explicitly classified across **`Common`** and **6 Platform-Specific** tracks in `inference-runtime-skills`:
 
 | Scope Tag | Target Hardware & APIs | Primary Evidence Sources Across the 7 Reports |
 | :--- | :--- | :--- |
@@ -18,6 +20,7 @@ Every optimization law, crossover threshold, compiler/runtime hazard, verificati
 | **`amd-rocm-hip`** | RDNA3/3.5 (`gfx1100`, `gfx1151` Strix Halo), RDNA4 (`gfx1201`), CDNA2/3 (`gfx90a`, `gfx942`); HIP / `amdclang++` / HSACO / HSA doorbells | `TensorFold`, `llama.cpp`, `vLLM` |
 | **`vulkan-intel-xpu-webgpu`** | Vulkan 1.3 (`VK_KHR_cooperative_matrix`, MoltenVK, Mesa RADV, NVIDIA SPIR-V), Intel Level Zero / Xe2 (`BMG`, `ARL`, `LNL` systolic DPAS), WebGPU (Dawn / Wasm / Browser) | `TensorFold`, `llama.cpp`, `LiteRT-LM` |
 | **`mobile-npu-arm-cpu`** | Qualcomm QNN HTP (`Hexagon`), MediaTek NeuroPilot, Google Tensor NPU, Mobile OpenCL (Adreno / Mali), ARMv8.2–v9.2 CPU (`NEON` `sdot`/`i8mm`, `SVE`, `SME2`, `XNNPACK`, `KleidiAI`) | `TensorFold`, `LiteRT-LM`, `ExecuTorch`, `llama.cpp` |
+| **`host-os-storage-io`** | NVMe `O_DIRECT`/`io_uring`/`IOCP` geometric streaming, 4-Quadrant OS UMA paging, macOS `100 ms` residency renewal, WDDM/RADV/WSL2 clamps, APST keepalive | `TensorFold`, `llama.cpp`, `mlx-core`, `uzu`, `Strata` |
 
 ---
 
@@ -275,20 +278,21 @@ Each optimization below fuses proven mechanisms from 3–5 runtimes into a **bey
 
 ---
 
-## 5. Proposed Skill Directory Blueprint for `inference-runtime-skills`
+## 5. Implemented Skill Mapping (`skills/`)
 
-To operationalize the user's **Common vs. Platform-Specific** mandate cleanly in the new `inference-runtime-skills` repository, skills from our focus domain map directly into two tiers:
+Every law, threshold, and verification contract in this synthesis maps directly to the live **26-skill suite** across `skills/common/` and the **6** `skills/platforms/` tracks:
 
 ### `skills/common/` (Hardware-Agnostic Core Skills)
-1. `skills/common/zero-regression-verification-contract/SKILL.md` — The 7-Gate harness (`0xff` NaN poison, OOB canaries, FP64 Higham + `replaces` 0-bit diff, $2^{20}$ cancellation stress, $<60\text{ s}$ 4-layer fake-quant `cosine AND norm_ratio`, planted red controls, cold-served locked-clock `M1-B1-B2-M2` ABBA + controller `AL` audit).
-2. `skills/common/m-regime-dispatch-and-quant-layouts/SKILL.md` — 4-Tier $M$-regime dispatch law, cold-served crossover calibration, companion `bsums`, `1-quant/k-scatter` MoE, group-32 `(scale, bias)` palette indexing, and non-PoT (`N=72, 80`) MoE tile ladders.
-3. `skills/common/out-of-core-expert-and-ple-streaming/SKILL.md` — `Pred-ClassFSR` (`ClassLRU` 8-bucket CRF + C3 $\ell+1$ router hidden-state forecasting), `[t - W + 1 .. t]` SWA-windowed quantized PLE + GPU slot caching, 64 MiB host I/O staging cap, and 1–8 MiB coalesced `O_DIRECT` ring I/O over `mmap`.
-4. `skills/common/zero-bubble-dispatch-and-hazard-tracking/SKILL.md` — `FutureMap` / `HandlesInput()` device-resident token loops, host RAW/WAR/WAW set-intersection command batching, pre-transfer flush guards, and allocator-aware fusion (`alloc_dep`).
-5. `skills/common/hybrid-zero-clone-speculative-decoding/SKILL.md` — Ancestor-masked read-only base-state recurrent verification, `kv-live-half` + `rs_replay`, context-priced EMA `DDTree` width, `affine4` top-64K draft heads, and `<think>` / unread-chunk elision.
+1. [`five-gate-verification-and-negative-results`](../../skills/common/five-gate-verification-and-negative-results/SKILL.md) + [`determinism-batch-invariance-and-autotuning`](../../skills/common/determinism-batch-invariance-and-autotuning/SKILL.md) — Mandatory 5-Gate verification contract + falsifiable Gates `G1–G11`, `0xff` NaN poison, OOB canaries, `ROTATION_LAYERS >= 4` cold-LLC calibration, 4-layer teacher-forced `cosine AND norm_ratio` (`dual_accuracy_gate.py`), associative int32 Split-K, and cold/warm ABBA serving receipts.
+2. [`m-regime-matmul-and-quant-ladders`](../../skills/common/m-regime-matmul-and-quant-ladders/SKILL.md) — 4-Tier `calibrate:` $M$-regime dispatch law (`matmul_regime_advisor.py`), `W4A4` small-$M$ decode ban (`M >= 1,024`), companion `bsums` ZP hoisting, `(scale, bias)` palette indexing, and selective FP16 outlier escapes.
+3. [`moe-routing-and-out-of-core-streaming`](../../skills/common/moe-routing-and-out-of-core-streaming/SKILL.md) + [`memory-arbitration-elastic-kv-and-expert-tiering`](../../skills/common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md) — `ClassLRU` + router lookahead forecasting, `1-quant/k-scatter` MoE, non-PoT (`N=24/48/72/80` + `64`-col) single-wave tiles, SWA-windowed PLE slot caching, and marginal `s/B` memory arbitration.
+4. [`zero-bubble-async-pipeline-and-sampling`](../../skills/common/zero-bubble-async-pipeline-and-sampling/SKILL.md) + [`liveness-safe-graph-fusion-and-arenas`](../../skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md) — `FutureMap` / `HandlesInput()` 1-step-ahead device loops, compile-time view erasure, and `alloc_dep` liveness-safe two-phase graph fusion.
+5. [`adaptive-speculative-decoding`](../../skills/common/adaptive-speculative-decoding/SKILL.md) + [`hybrid-recurrent-and-sparse-attention`](../../skills/common/hybrid-recurrent-and-sparse-attention/SKILL.md) — Zero-clone ancestor-masked base-state recurrent verification, `rs_replay` ring buffers, context- and batch-priced `DDTree` width (`spec_decode_advisor.py`), and `affine4` `64K`-vocab draft heads.
 
-### `skills/platforms/` (Hardware-Specific Backend Skills)
-1. `skills/platforms/cuda-nvidia/SKILL.md` — Split `SM100/110` (`tcgen05`/TMEM) vs `SM120/121` (`mma.sync` persistent queue), dual PDL verification (`check-pdl-loads` SASS + PTX `griddepcontrol.wait`), `setarch -R` `nvcc` determinism, 512-node chunked CUDA graphs + GB10 single-root join + capacity-keyed cuDNN SDPA, NVML PCI-bus FP16-overflow gating, `edgellm_cuda_check` fault-latch interposer, and Linux `io_uring` fixed-buffer NVMe streaming.
-2. `skills/platforms/apple-silicon-metal/SKILL.md` — `g13/g14` vs `g15/g16` (Dynamic Caching) vs `g17` (Metal 4 NAX) dispatch, 32 KB threadgroup SRAM envelope + 256-entry LUTs, algebraic Neumann register diets, untracked persistent `MTLComputeCommandEncoder` RAW/WAR/WAW sets, ARM64 `LDAXR`/`WFE`/`SEV` completion sync, 32-shard `MTLResidencySet`, and ANE `<=8K` context routing.
-3. `skills/platforms/amd-rocm-hip/SKILL.md` — Dynamic `A8` + `16x16x16` `IU8` WMMA (`gfx1151`/`gfx1201`) vs BF16 WMMA decode trap, wave32/wave64 + CDNA `lds_direct`, HSACO `.note` + `-Rpass-analysis` CI VGPR-spill/occupancy diff, UMA `--load-mode auto` (`no-mmap`), and host-mapped HSA doorbell TP fabric.
-4. `skills/platforms/vulkan-intel-xpu-webgpu/SKILL.md` — 128-dispatch hazard-tracked `VkCommandBuffer` + `Commands.sync` + 200 $\mu$s timeline spin, `tile_rows=4` cooperative-matrix ceiling, SPIR-V `SpecConstant` & RADV 1D shared-memory rules, Intel Xe2 `(rows, heads, kv_slices)` grid order + 16-lane packed SFU + bit-exact `xe2_dpas` gate, and WebGPU `EM_ASYNC_JS` microtask `mapAsync()` + 4 MiB streaming.
-5. `skills/platforms/mobile-npu-arm-cpu/SKILL.md` — SpinQuant `8da4w` + logarithmic static-bucket NPU prefill (`QNN HTP` / `NeuroPilot`) disaggregated from GPU/SME2 decode, OpenCL lookahead `clEnqueueReadBuffer` + UI-safe `CL_QUEUE_PRIORITY_LOW_KHR` flushes, `ExecuTorch` short-row $M \le 15$ INT4 pre-scaling + zero-heap AOT arena verifier, `smidr_el1` SMCU thread capping, and 16 KB page-aligned lazy `mmap` with `MADV_DONTNEED` COW guards.
+### `skills/platforms/` (6 Hardware-Specific Backend Tracks)
+1. **`cuda-nvidia`**: [`blackwell-sm100-vs-sm120-kernels`](../../skills/platforms/cuda-nvidia/blackwell-sm100-vs-sm120-kernels/SKILL.md), [`cuda-graphs-pdl-and-virtual-kv`](../../skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/SKILL.md) (`audit_ptx_pdl_and_spills.py` SASS `ACQBULK` PDL check, `setarch -R`, 512-node chunked CUDA Graphs, `cuMemMap`), and [`sub-20us-pcie-roce-and-nvswitch-collectives`](../../skills/platforms/cuda-nvidia/sub-20us-pcie-roce-and-nvswitch-collectives/SKILL.md).
+2. **`apple-silicon-metal`**: [`metal-simdgroup-nax-and-quant-kernels`](../../skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/SKILL.md) (`g13/g14` vs `g15/g16` vs `g17` NAX, 512B FP8 LUT, Neumann GDN) and [`unified-memory-residency-and-command-encoders`](../../skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md) (`<=32` sharded `MTLResidencySet`, persistent untracked encoders, `LDAXR/WFE`, TB5 RDMA).
+3. **`amd-rocm-hip`**: [`rdna-cdna-wmma-and-vgpr-discipline`](../../skills/platforms/amd-rocm-hip/rdna-cdna-wmma-and-vgpr-discipline/SKILL.md) (0-bit-exact `IU8` WMMA vs RDNA4 BF16 decode drift trap, Wave32/64 + `lds_direct`, HSACO zero-spill CI gate).
+4. **`vulkan-intel-xpu-webgpu`**: [`vulkan-coopmat-command-batching-and-tp`](../../skills/platforms/vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp/SKILL.md) (128-dispatch `VkCommandBuffer`, `tile_rows=4` cap, `200 µs` TP spin) and [`intel-xe2-sycl-and-webgpu-streaming`](../../skills/platforms/vulkan-intel-xpu-webgpu/intel-xe2-sycl-and-webgpu-streaming/SKILL.md) (Xe2 `(rows, heads, slices)` L2 grid `9952ca533`, 27-bit DPAS, WebGPU `EM_ASYNC_JS` `mapAsync` + 4 MiB streaming).
+5. **`mobile-npu-arm-cpu`**: [`heterogeneous-npu-disaggregation-and-zero-copy`](../../skills/platforms/mobile-npu-arm-cpu/heterogeneous-npu-disaggregation-and-zero-copy/SKILL.md) and [`arm-kleidiai-sme-sve-and-big-little-scheduling`](../../skills/platforms/mobile-npu-arm-cpu/arm-kleidiai-sme-sve-and-big-little-scheduling/SKILL.md) (`smidr_el1` SMCU cap, KleidiAI `8da4w` + `408/577` FHT, COW-safe `MADV_DONTNEED`).
+6. **`host-os-storage-io`**: [`tiered-nvme-uma-and-os-vm-streaming`](../../skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md) (1–8 MiB `O_DIRECT`/`io_uring`/`IOCP` geometric streaming, Linux/Win UMA `mmap` disable, WDDM/RADV clamps, APST keepalive).

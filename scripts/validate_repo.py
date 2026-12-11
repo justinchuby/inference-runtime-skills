@@ -13,11 +13,15 @@ Checks enforced:
      - `Cross-Engine Evidence`
      - `Anti-Patterns & Reverted Traps`
      - `Verification Contract`
-4. Every Markdown file (`README.md`, `AGENTS.md`, `docs/**/*.md`, `skills/**/*.md`) has
-   valid internal relative file links and valid `#heading-anchor` fragments (ignoring
+4. Every Markdown file (`README.md`, `AGENTS.md`, `docs/**/*.md`, `skills/**/*.md`,
+   `archived/**/*.md`, and `.agents/skills/**/*.md` including `.agents/skills/README.md`)
+   has valid internal relative file links and valid `#heading-anchor` fragments (ignoring
    fenced code blocks and inline code spans).
 5. Every Python script under `scripts/` and `skills/**/scripts/` succeeds on `--help`,
    and every bundled skill script under `skills/**/scripts/` succeeds on `--self-test`.
+6. `.github/skills` is absent from this repository, and when `.agents/skills` is present,
+   every canonical skill under `skills/` has a matching `.agents/skills/<slug>/SKILL.md`
+   with identical frontmatter and required sections.
 """
 
 from __future__ import annotations
@@ -767,7 +771,7 @@ SKIP_DIRS: frozenset[str] = frozenset(
 
 
 def discover_markdown_files(repo_root: pathlib.Path) -> list[pathlib.Path]:
-    """Collect tracked/scaffold Markdown files while skipping VCS/virtualenv/cache dirs."""
+    """Collect tracked/scaffold Markdown files (including archived/ and .agents/skills/) while skipping VCS/cache dirs."""
     md_files: list[pathlib.Path] = []
     for candidate in sorted(repo_root.rglob("*.md")):
         rel_parts = candidate.relative_to(repo_root).parts
@@ -775,6 +779,96 @@ def discover_markdown_files(repo_root: pathlib.Path) -> list[pathlib.Path]:
             continue
         md_files.append(candidate)
     return md_files
+
+
+def validate_agents_mirror(
+    repo_root: pathlib.Path,
+    skill_files: Sequence[pathlib.Path],
+) -> list[ValidationError]:
+    """Enforce .github/skills absence and .agents/skills/<slug>/SKILL.md frontmatter/section parity."""
+    errors: list[ValidationError] = []
+    github_skills_dir = repo_root / ".github" / "skills"
+    if github_skills_dir.exists():
+        errors.append(
+            ValidationError(
+                check="forbidden-github-skills-mirror",
+                path=github_skills_dir,
+                line=None,
+                problem="Duplicate '.github/skills' directory exists in the repository.",
+                context=f"Found disallowed mirror path: {github_skills_dir}",
+                remediation=(
+                    "Remove '.github/skills' (and empty '.github/') so '.agents/skills' remains "
+                    "the sole checked-in flat discovery mirror in this repository."
+                ),
+            )
+        )
+
+    agents_skills_dir = repo_root / ".agents" / "skills"
+    if not agents_skills_dir.is_dir():
+        return errors
+
+    canonical_by_slug = {sf.parent.name: sf for sf in skill_files}
+    mirrored_dirs = {
+        child.name: child
+        for child in sorted(agents_skills_dir.iterdir())
+        if child.is_dir() and not child.name.startswith(".")
+    }
+
+    for slug, src_sf in sorted(canonical_by_slug.items()):
+        mirror_sf = agents_skills_dir / slug / "SKILL.md"
+        if not mirror_sf.is_file():
+            errors.append(
+                ValidationError(
+                    check="agents-mirror-missing",
+                    path=mirror_sf,
+                    line=None,
+                    problem=f"Mirrored skill '.agents/skills/{slug}/SKILL.md' is missing.",
+                    context=f"Canonical skill exists at {src_sf.relative_to(repo_root).as_posix()}.",
+                    remediation=(
+                        "Re-sync the flat discovery mirror by running: "
+                        "python scripts/install_skills.py --target-repo . --agent codex --mode copy"
+                    ),
+                )
+            )
+            continue
+
+        errors.extend(validate_skill_file(mirror_sf))
+
+        src_lines = src_sf.read_text(encoding="utf-8").splitlines()
+        mir_lines = mirror_sf.read_text(encoding="utf-8").splitlines()
+        src_fm, _, src_fm_errs = parse_yaml_frontmatter(src_sf, src_lines)
+        mir_fm, _, mir_fm_errs = parse_yaml_frontmatter(mirror_sf, mir_lines)
+        src_h2 = [t for _, lv, t in collect_markdown_headings(src_lines)[0] if lv == 2]
+        mir_h2 = [t for _, lv, t in collect_markdown_headings(mir_lines)[0] if lv == 2]
+        if not src_fm_errs and not mir_fm_errs and (src_fm != mir_fm or src_h2 != mir_h2):
+            errors.append(
+                ValidationError(
+                    check="agents-mirror-mismatch",
+                    path=mirror_sf,
+                    line=1,
+                    problem=f"Mirrored '.agents/skills/{slug}/SKILL.md' is out of sync with canonical {src_sf.relative_to(repo_root).as_posix()}.",
+                    context=f"canonical_fm={src_fm}, mirror_fm={mir_fm}; canonical_h2={src_h2}, mirror_h2={mir_h2}",
+                    remediation=(
+                        "Re-sync '.agents/skills' from 'skills/' via: "
+                        "python scripts/install_skills.py --target-repo . --agent codex --mode copy"
+                    ),
+                )
+            )
+
+    extra_slugs = sorted(set(mirrored_dirs) - set(canonical_by_slug))
+    for extra_slug in extra_slugs:
+        errors.append(
+            ValidationError(
+                check="agents-mirror-extra",
+                path=mirrored_dirs[extra_slug],
+                line=None,
+                problem=f"Stale skill directory '.agents/skills/{extra_slug}' has no canonical counterpart under 'skills/'.",
+                context=f"Extra directory: {mirrored_dirs[extra_slug]}",
+                remediation=f"Remove '.agents/skills/{extra_slug}' or add the matching canonical skill under 'skills/'.",
+            )
+        )
+
+    return errors
 
 
 def validate_repository(
@@ -839,6 +933,7 @@ def validate_repository(
             require_registry=require_min_skills >= 26,
         )
     )
+    errors.extend(validate_agents_mirror(repo_root=repo_root, skill_files=skill_files))
 
     md_files = discover_markdown_files(repo_root)
     errors.extend(validate_markdown_links(repo_root, md_files))

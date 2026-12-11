@@ -1,11 +1,7 @@
 {
   "method": {
-    "tracked_revision": "2ee1ad3",
+    "tracked_revision": "454e4d2",
     "wave_4_brief": "docs/cross-pollination/multi-agent-and-multi-model-serving.md",
-    "wave_4_drafts": {
-      "multi-agent-program-scheduling-and-tool-wait-kv": "11b738844f7a1bcd38489e276780bf2c0bc167ad3874f021bfb9a210576574a9",
-      "multi-model-residency-lora-and-sleep-wake": "24d67a346292d3562dad42f05e79239753ab16728e68a563979e4c87cad1db82"
-    },
     "weights": {
       "s1_reversal": 0.35,
       "s2_undocumented": 0.25,
@@ -30,7 +26,8 @@
     ],
     "composite_rounding": "half-up to 1 decimal, then tier thresholds applied",
     "evidence_note": "Corpus claims plus selected local source spot checks, not benchmark reproductions.",
-    "audit_baseline_revision": "acaa11d9624069f0a430d7c80ee4761b2558430c"
+    "audit_baseline_revision": "acaa11d9624069f0a430d7c80ee4761b2558430c",
+    "wave_3_synthesis": "docs/cross-pollination/wave3-14-runtime-synthesis.md"
   },
   "summary": {
     "count": 26,
@@ -386,7 +383,7 @@
       "scoring_rationale": "Big reversal across backends, plus algebra and silent long-tail/rollback failures; not a universal property of FP8 formats.",
       "flagship_callout": "FP8 reverses by GPU",
       "source_path": "skills/common/kv-quantization-and-tail-accuracy/SKILL.md",
-      "source_sha256": "ebfae627e1154cae1bad9477e9d8d2242a5a8a6ef7f970d40521e5ca59bb7ca5",
+      "source_sha256": "ebbff62c1239f9b63d90b03e818aa3de0c1203b7ce09d4191554da0ef8133193",
       "source_state": "tracked SKILL.md",
       "rank": 6,
       "audited_blob_sha256": "73fa317d91487d4659b669d5467c6fc704d68f621b6eaf918a03bb01767fbefa"
@@ -447,7 +444,7 @@
       "scoring_rationale": "Several opaque OS policy shifts cause large cliffs; the bus equation and rolling-buffer mechanisms are relatively standard.",
       "flagship_callout": "Live VRAM budget beats startup",
       "source_path": "skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md",
-      "source_sha256": "ef8def6b33d91edcbae41136e5424527fe65b4a77a079e2d60adba1cc7aeadbb",
+      "source_sha256": "876468e30dc55e6ed4a2667ecccd22cc7d6416c9b3441b798626d0b4a009ba2b",
       "source_state": "tracked SKILL.md",
       "rank": 8,
       "audited_blob_sha256": "256cc740858f466cd6f7d3869f931986a8f8e816b4dac7c51b64df193a93e501"
@@ -600,7 +597,7 @@
       "scoring_rationale": "Granularity and marginal valuation are the novel synthesis; the KKT optimum assumes smooth/convex-like marginal curves and real pages remain discrete.",
       "flagship_callout": "All layers share a VMM page",
       "source_path": "skills/common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md",
-      "source_sha256": "6360478ce059ec4f7ba88c85e7e3f3dadc5f426a7b4bbec320e25383337dd366",
+      "source_sha256": "439082b545e3e9631a622e23c4eaf2c0914f0fe6ebdcffee825c33aea5de4ad3",
       "source_state": "tracked SKILL.md",
       "rank": 13,
       "audited_blob_sha256": "b4f03feb0f94dff5d7c88b49d51a854f71e5341de9061253917eb14ee9497c1b"
@@ -720,11 +717,11 @@
         "A nominal 1 ms emscripten sleep can become a 4 ms nested-timer clamp; awaiting the mapping promise avoids it."
       ],
       "most_surprising_technique": "Remapping grid axes can make query rows share a hot L2 slice instead of re-reading the whole KV set per row.",
-      "flagship_evidence": "TensorFold #1496/Xe2 reorder is the SKILL.md attribution, but local TensorFold history associates that PR number with DFlash2 scratch. Local LiteRT-LM fd03d1c3 directly confirms the WebGPU timer fix; do not treat the reported 41.7% Xe2 uplift as verified.",
-      "scoring_rationale": "Strong cache/ISA/browser behavior but lower blast radius and uncertain provenance on the grid headline; locality as a principle is expected.",
+      "flagship_evidence": "TensorFold 9952ca533 (#2595, +23% @ 32K, +33% @ 131K (rows, heads, slices) Xe2 L2 grid ordering) and 8a1302e10 / e8acff2b1 (+39.8%-42.2% @ 121K 16-subgroup Split-KV merge), alongside local LiteRT-LM fd03d1c3 confirming the WebGPU EM_ASYNC_JS mapAsync timer fix.",
+      "scoring_rationale": "Strong cache/ISA/browser behavior across Intel Xe2 DPAS/L2 scheduling and browser WebGPU promise wakeup, though with narrower blast radius than silent multi-rank or memory-ordering bugs; cache locality as a general principle is expected.",
       "flagship_callout": "Grid order rescues KV reuse",
       "source_path": "skills/platforms/vulkan-intel-xpu-webgpu/intel-xe2-sycl-and-webgpu-streaming/SKILL.md",
-      "source_sha256": "1911d36840312804e02ba3ed957ffcd1ada8f33907c280fd24db80db9eae1db3",
+      "source_sha256": "8d0bb07846b69c78b404d7d134391f475797e501cc8a44859ab6994b46babeec",
       "source_state": "tracked SKILL.md",
       "rank": 17,
       "audited_blob_sha256": "2940df2afe387b5226b6e88049e9bbd39c93e285531797b9098e4f962e9b0270"
@@ -943,10 +940,10 @@
       ],
       "most_surprising_technique": "More aggressive W4A4 can make small-M decode both slower and less accurate; sharing its physical weight layout with W4A16/W4A8 avoids storing two copies.",
       "flagship_evidence": "Corpus: Basalt W4A4 decode results, TensorRT-Edge-LLM 471d34d6, TensorFold #1741 and ExecuTorch dd34e8da. mlx commit ba8c005c1 confirms the affine 3–16 row bridge, not a universal W4A4 cutoff.",
-      "scoring_rationale": "The row ladder and packing are expected, but the precision reversal and clean integer rewrites add distinct value. The recipe and sample dispatch disagree on the numerical W4A4 knee.",
+      "scoring_rationale": "The row ladder and packing are expected, while the small-M W4A4 precision/speed reversal (M >= 1,024 prefill gate) and clean integer ZP/Hadamard rewrites add distinct value.",
       "flagship_callout": "W4A4 loses at small M",
       "source_path": "skills/common/m-regime-matmul-and-quant-ladders/SKILL.md",
-      "source_sha256": "f4c239348ac27a78e95098e46e50df610dc242ff228151553c575bb3a6db0456",
+      "source_sha256": "af6d9e13095c43e5bd4b87543fb836ebc3f55227e3392afe9919576c348c06bc",
       "source_state": "tracked SKILL.md",
       "rank": 24,
       "audited_blob_sha256": "9f8e7e076748452ca8b789b0a8fc189dfc436d3218f7c48400653e3dde516a95"
@@ -976,7 +973,7 @@
       "scoring_rationale": "Good experimental hygiene is foundational; use of final assembly and task-tail gates is consequential but largely imported from other skills.",
       "flagship_callout": "Cosine misses scale drift",
       "source_path": "skills/common/five-gate-verification-and-negative-results/SKILL.md",
-      "source_sha256": "93323a2d821c699395a0d634dd75d404ffff541d7bf349d5caa5f239794e7b9f",
+      "source_sha256": "6998d8d6319cee60fe0460909b88149a4d4550f9483a83db1ddc6ff2ab1c22b0",
       "source_state": "tracked SKILL.md",
       "rank": 25,
       "audited_blob_sha256": "add48d7c46fc7b60b982fe19ffb84da1e4b83bc31ea576a867423b07a356c2ea"
@@ -1005,7 +1002,7 @@
       "scoring_rationale": "The router organizes already-earned discoveries; dispatch alone creates no new algorithm, ISA fact, or correctness invariant.",
       "flagship_callout": "UMA label hides four paths",
       "source_path": "skills/router/SKILL.md",
-      "source_sha256": "c8ef667e11d2ac27087a33c46b74c2a99084f252fdc4abedbeedab00f4bc3656",
+      "source_sha256": "cee4844bd10de0cd9f70859cff7e55764bbebc52a265be094f53f660f3487ff0",
       "source_state": "tracked SKILL.md",
       "rank": 26,
       "audited_blob_sha256": "97bacc242aef97fb705c00411e435bf88fcdf5be6338500320d4b155dd9709a6"

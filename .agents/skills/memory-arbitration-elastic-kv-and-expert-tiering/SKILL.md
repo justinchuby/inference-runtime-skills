@@ -16,7 +16,7 @@ Load this skill whenever multiple runtime subsystems compete for a fixed physica
 - **Prefix caches thrash (`0%` multi-turn hit rate)** because the allocator prices KV reserve from `max_context / 2` instead of observed live turn length (`Magnitude #389`).
 - **Apple Silicon or Vulkan heaps spike RSS on unvisited KV pages** or oscillate physical `2 MiB` / `64 MiB` pages back and forth across turn boundaries.
 
-Deep-dive reference: [`references/elastic-vmm-and-shadow-pricing-matrix.md`](references/elastic-vmm-and-shadow-pricing-matrix.md), [`docs/cross-pollination/wave3-14-runtime-synthesis.md`](../../../docs/cross-pollination/wave3-14-runtime-synthesis.md), and [`docs/cross-pollination/opus-second-opinion-audit.md`](../../../docs/cross-pollination/opus-second-opinion-audit.md).
+Deep-dive reference: [`references/elastic-vmm-and-shadow-pricing-matrix.md`](references/elastic-vmm-and-shadow-pricing-matrix.md), [`docs/cross-pollination/wave3-14-runtime-synthesis.md`](../../../docs/cross-pollination/wave3-14-runtime-synthesis.md), and [`docs/cross-pollination/multi-agent-and-multi-model-serving.md`](../../../docs/cross-pollination/multi-agent-and-multi-model-serving.md).
 
 ## Quantitative Crossovers & Equations
 

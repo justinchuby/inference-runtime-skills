@@ -16,7 +16,7 @@ Load this skill whenever weights, KV caches, persistent prefix super-blocks (`.s
 - **macOS Apple Silicon suffers `~1 s` latency spikes after short idle pauses** because XNU unwires idle `MTLResidencySet` pages (`Magnitude`), or multi-GB cache files trigger Time Machine / APFS swap amplification.
 - **UMA / APU hybrid CPU+GPU+NVMe execution (`Strix Halo`, `M-Max/Ultra`, `DGX Spark`) misses additive `tok/s` targets** because all engines contend for a single physical memory bus $\text{BW}_{\text{shared}}$.
 
-Deep-dive reference: [`references/os-io-vmm-and-residency-matrix.md`](references/os-io-vmm-and-residency-matrix.md), [`docs/cross-pollination/wave3-14-runtime-synthesis.md`](../../../../docs/cross-pollination/wave3-14-runtime-synthesis.md), and [`docs/cross-pollination/opus-second-opinion-audit.md`](../../../../docs/cross-pollination/opus-second-opinion-audit.md).
+Deep-dive reference: [`references/os-io-vmm-and-residency-matrix.md`](references/os-io-vmm-and-residency-matrix.md), [`docs/cross-pollination/wave3-14-runtime-synthesis.md`](../../../../docs/cross-pollination/wave3-14-runtime-synthesis.md), and [`beyond-sota-composites.md`](../../../router/references/beyond-sota-composites.md).
 
 ## Quantitative Crossovers & Equations
 
