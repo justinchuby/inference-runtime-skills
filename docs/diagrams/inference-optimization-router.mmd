@@ -6,8 +6,9 @@ flowchart TD
     Bound -->|"C: Compute / Long Context"| KV["Common: Split-KV, Radix<br/>& Hybrid Recurrent State"]
     Bound -->|"D: Capacity / MoE > VRAM"| Stream["Common: s/B Arbiter &<br/>Out-of-Core MoE Streaming"]
     Bound -->|"F: Multi-Agent / Model"| Agent["Common: Tool-Wait KV,<br/>Multi-LoRA & VMM Sleep"]
+    Bound -->|"VLM / Audio / Omni / PLE"| MM["Common: Multimodal Disagg,<br/>3D-mRoPE DART & Host PLE"]
 
-    Matmul & Graph & KV & Stream & Agent --> Plat{"Target Platform Track (7)"}
+    Matmul & Graph & KV & Stream & Agent & MM --> Plat{"Target Platform Track (7)"}
 
     Plat -->|"NVIDIA GPU"| CUDA["platforms/cuda-nvidia<br/>SM100 UMMA vs SM120 MMA, PDL, cuMemMap"]
     Plat -->|"Apple Silicon"| Metal["platforms/apple-silicon-metal<br/>NAX/qmv_mma, <=32 Residency Sets, TB5"]
@@ -17,4 +18,4 @@ flowchart TD
     Plat -->|"x86-64 / Hybrid MoE"| X86["platforms/x86-cpu<br/>AVX-512/AMX, CCD/NUMA, M_e* Hybrid MoE"]
     Plat -->|"NVMe / OS VM / UMA"| HostIO["platforms/host-os-storage-io<br/>Direct I/O, WDDM/UMA Clamps, 100ms Renew"]
 
-    CUDA & Metal & ROCm & VK & Edge & X86 & HostIO --> Verify["Common: 5-Gate Contract (G1–G12)<br/>+ Dual Cosine/Norm + Cold ABBA"]
+    CUDA & Metal & ROCm & VK & Edge & X86 & HostIO --> Verify["Common: 5-Gate Contract (G1–G14)<br/>+ Dual Cosine/Norm + Cold ABBA"]

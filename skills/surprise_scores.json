@@ -65,24 +65,24 @@
     }
   },
   "summary": {
-    "count": 27,
+    "count": 28,
     "mean": 7.76,
     "median": 8.1,
-    "std": 1.86,
+    "std": 1.82,
     "std_kind": "population",
     "min": 1.0,
     "max": 9.8,
     "surprise_mean": 7.76,
     "surprise_median": 8.1,
-    "surprise_std": 1.86,
-    "effectiveness_mean": 7.37,
+    "surprise_std": 1.82,
+    "effectiveness_mean": 7.4,
     "effectiveness_median": 7.9,
-    "effectiveness_std": 1.63,
+    "effectiveness_std": 1.61,
     "effectiveness_min": 2.3,
     "effectiveness_max": 9.1,
-    "pearson_r": 0.653,
-    "high_surprise_cohort_n": 21,
-    "high_surprise_pearson_r": -0.331,
+    "pearson_r": 0.651,
+    "high_surprise_cohort_n": 22,
+    "high_surprise_pearson_r": -0.348,
     "histogram_bins": [
       {
         "bin": "[0,1)",
@@ -130,7 +130,7 @@
         "bin": "[7,8)",
         "low": 7,
         "high": 8,
-        "count": 5
+        "count": 6
       },
       {
         "bin": "[8,9)",
@@ -198,7 +198,7 @@
         "bin": "[8,9)",
         "low": 8,
         "high": 9,
-        "count": 10
+        "count": 11
       },
       {
         "bin": "[9,10]",
@@ -210,17 +210,17 @@
     "tier_counts": {
       "1": 2,
       "2": 3,
-      "3": 10,
+      "3": 11,
       "4": 12
     },
     "effectiveness_tier_counts": {
       "1": 3,
       "2": 0,
-      "3": 16,
+      "3": 17,
       "4": 8
     },
     "quadrant_counts": {
-      "Hidden Goldmines (High Surprise, High Gain)": 15,
+      "Hidden Goldmines (High Surprise, High Gain)": 16,
       "Subtle Traps & Guards (High Surprise, Niche/Correctness Gain)": 6,
       "Foundations & Plumbing (Expected, Enabling)": 4,
       "Core Pillars (Expected, High Gain)": 2
@@ -233,10 +233,10 @@
         "effectiveness_mean": 7.54
       },
       "Common": {
-        "count": 14,
-        "surprise_mean": 7.24,
-        "s2_mean": 4.81,
-        "effectiveness_mean": 7.58
+        "count": 15,
+        "surprise_mean": 7.29,
+        "s2_mean": 4.91,
+        "effectiveness_mean": 7.62
       },
       "Router": {
         "count": 1,
@@ -254,7 +254,7 @@
       "layer": "Platform",
       "track": "apple-silicon-metal",
       "rank": 1,
-      "effectiveness_rank": 12,
+      "effectiveness_rank": 13,
       "surprise_score": 9.8,
       "surprise_tier": 4,
       "s1_reversal": 9.8,
@@ -289,7 +289,7 @@
       "scoring_rationale": "Multiple independent reversals, hidden execution paths and a major algorithmic register rewrite justify the top anchor; the private ABI and benchmark figures remain device/compiler specific.",
       "effectiveness_evidence": "MLX #4787/#4046/#4831/#4853: 2.89× small-M kernel, 1.3–1.9× M5 MPP INT8 prefill; llama.cpp #33533 (75.6× CPU-fallback elimination) + 8fe6fb6 (+30.8% M2U LUT). Matmul and attention improvements overlap their Common equivalents.",
       "source_path": "skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/SKILL.md",
-      "source_sha256": "8a6f102a9756312eae7e4876d6376cf3f2d795714c6e815aa782a9500fa6b62c",
+      "source_sha256": "e0dc778b8e4f22ee704226901613bf976bb93eb7c7e0845d181e0798ef236e31",
       "source_state": "tracked"
     },
     {
@@ -299,7 +299,7 @@
       "layer": "Platform",
       "track": "cuda-nvidia",
       "rank": 2,
-      "effectiveness_rank": 20,
+      "effectiveness_rank": 21,
       "surprise_score": 9.6,
       "surprise_tier": 4,
       "s1_reversal": 10.0,
@@ -333,7 +333,7 @@
       "scoring_rationale": "A near-ceiling reversal, compiler and silent corruption judgment; graph diagnostics/taint are sharp but the mathematical novelty is lower than Metal's.",
       "effectiveness_evidence": "TensorFold #3335: 173 µs/step saved, +11.1% two-stream tok/s. TensorRT Edge-LLM shared scratch and vLLM #56492 graph-stable KV growth. PDL race fixes get no direct speed credit.",
       "source_path": "skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/SKILL.md",
-      "source_sha256": "f78daf6de4cb2d56766b0ee0b2c5513bcd01d43b2b5bfe0fee90275190992fe8",
+      "source_sha256": "f9f6311420cba6e388fc71a6eeb51c29cae5a8251893d6296bd5bf57116109f9",
       "source_state": "tracked"
     },
     {
@@ -343,7 +343,7 @@
       "layer": "Platform",
       "track": "cuda-nvidia",
       "rank": 3,
-      "effectiveness_rank": 22,
+      "effectiveness_rank": 23,
       "surprise_score": 9.4,
       "surprise_tier": 4,
       "s1_reversal": 9.7,
@@ -377,7 +377,7 @@
       "scoring_rationale": "Two distinct correctness traps can hang ranks; the proposed transport knees, negative-zero handling and FTZ behavior must be interpreted per implementation.",
       "effectiveness_evidence": "TensorFold #2977 and b00f466b: +33.9% prompt processing with Row-RS and +5.22% decode with sharded argmax. TensorRT Edge-LLM 5136119f and vLLM #6346. Sub-10 µs AllReduce is primitive latency.",
       "source_path": "skills/platforms/cuda-nvidia/sub-20us-pcie-roce-and-nvswitch-collectives/SKILL.md",
-      "source_sha256": "bdac275af645be86f92c9c9b9182ae7d98242e3a342f1603c3635ba4f67b9e64",
+      "source_sha256": "6ddaf8bd74e29c615ab56782853729a33f7e23c19730b108e012e91838bbfcb2",
       "source_state": "tracked"
     },
     {
@@ -421,7 +421,7 @@
       "scoring_rationale": "An extreme, source-corroborated reversal plus OS/driver detail, rather than a fundamentally novel encoder algorithm.",
       "effectiveness_evidence": "MLX #4211/#4883: the near-total wall share applies to the actual page storm, not most models. Encoder/host-wait gains can overlap other launch optimizations.",
       "source_path": "skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md",
-      "source_sha256": "e57fef41107f00efa36649f8b29c4acd25f5cb70765a4005dc8fc2d256c98be1",
+      "source_sha256": "513760d2ad4e9fda9f4cf2b19effa1e59569bd9afcf8df911065d1790a17fcf5",
       "source_state": "tracked"
     },
     {
@@ -431,7 +431,7 @@
       "layer": "Platform",
       "track": "cuda-nvidia",
       "rank": 5,
-      "effectiveness_rank": 24,
+      "effectiveness_rank": 25,
       "surprise_score": 9.1,
       "surprise_tier": 4,
       "s1_reversal": 9.3,
@@ -466,7 +466,7 @@
       "scoring_rationale": "Exceptional architectural and compiler specificity; the diagnostic rules hold more strongly than numerical TMA or FP16 crossovers across all SKUs.",
       "effectiveness_evidence": "TensorFold #2918: +9.8% 120B decode; llama.cpp #20612 +15–20% prefill. SM100 TMEM and SM120 register paths need different tuning; do not stack the same matmul gain twice.",
       "source_path": "skills/platforms/cuda-nvidia/blackwell-sm100-vs-sm120-kernels/SKILL.md",
-      "source_sha256": "4681d11b392a5c2185e48e9c48570d744ad91a2895b5902879d0f043969411a7",
+      "source_sha256": "e542f4f5c69b573345a4cac11c6cbc9027955a57381f8986936a02b473cd46f7",
       "source_state": "tracked"
     },
     {
@@ -511,7 +511,7 @@
       "scoring_rationale": "Big reversal across backends, plus algebra and silent long-tail/rollback failures; not a universal property of FP8 formats.",
       "effectiveness_evidence": "Basalt kv_q4.cu and Strata capability routing; 2×–4× is KV bytes only, not total RAM. Raw 4-bit quality and unsupported FP8 can invalidate the gain.",
       "source_path": "skills/common/kv-quantization-and-tail-accuracy/SKILL.md",
-      "source_sha256": "6c9919a7677d159cf8e9e01d81f4cd1f635b4a1f97229dfd49abd64aa00cc96f",
+      "source_sha256": "ea05e785c32fe836ee246ac2c27981fffa6f7fe1cda16facf5fe6488b3bddb1b",
       "source_state": "tracked"
     },
     {
@@ -521,7 +521,7 @@
       "layer": "Platform",
       "track": "amd-rocm-hip",
       "rank": 7,
-      "effectiveness_rank": 19,
+      "effectiveness_rank": 20,
       "surprise_score": 8.9,
       "surprise_tier": 4,
       "s1_reversal": 9.3,
@@ -555,7 +555,7 @@
       "scoring_rationale": "A strong numeric reversal and several driver/ISA specifics. Treat 8 KiB, row and bandwidth targets as measured tuning points.",
       "effectiveness_evidence": "TensorFold 40328547/57805d5f and llama.cpp #26081/#32365; separate ROCm layer kernels from iGPU allocation and gate 1-ULP recurrent drift.",
       "source_path": "skills/platforms/amd-rocm-hip/rdna-cdna-wmma-and-vgpr-discipline/SKILL.md",
-      "source_sha256": "aad028f5b124dd62beb0afd8b9c4c75d8ca9191ac4ea225e98812680583df6c9",
+      "source_sha256": "4cb656ce0c4849b14707ff1b96a880b8f4c4cdfc410d9961b658b8cb5c91ebff",
       "source_state": "tracked"
     },
     {
@@ -600,7 +600,7 @@
       "scoring_rationale": "Several opaque OS policy shifts cause large cliffs; the bus equation and rolling-buffer mechanisms are relatively standard.",
       "effectiveness_evidence": "llama.cpp #34226 (4f70dda5) 5.07–7.43× macOS F_NOCACHE pread MoE spill and Strata 2.37× pread; TensorFold #3667/llama.cpp #33698 7.4× Linux io_uring reads; Windows Basalt d3095e5 startup recovery.",
       "source_path": "skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md",
-      "source_sha256": "2e89c4541256fe61ebfd5cc9cd3245ee24505726b81c42462dc41484fbbec503",
+      "source_sha256": "d2d7a319532b692026e168df65eb2572e6c6d791ab40d1750dd03f34a879d007",
       "source_state": "tracked"
     },
     {
@@ -610,7 +610,7 @@
       "layer": "Platform",
       "track": "mobile-npu-arm-cpu",
       "rank": 9,
-      "effectiveness_rank": 10,
+      "effectiveness_rank": 11,
       "surprise_score": 8.8,
       "surprise_tier": 4,
       "s1_reversal": 9.4,
@@ -645,7 +645,7 @@
       "scoring_rationale": "A source-confirmed OS surprise can silently undo an accelerator workaround; other mechanics largely apply established staging and cache principles.",
       "effectiveness_evidence": "LiteRT-LM 258f40e6/2326a617/df33afed. Compile cache, buffer aliasing and one delegate fix different costs; not an x86 CPU kernel gain.",
       "source_path": "skills/platforms/mobile-npu-arm-cpu/heterogeneous-npu-disaggregation-and-zero-copy/SKILL.md",
-      "source_sha256": "3e5f717051a483e46c910621cfda9d301fd36f19b9a9c8cbe43a34eb3fb102b6",
+      "source_sha256": "cc4c9e8dcd126b665b8944079aaad13dfa24b76761210dd127e47c6c64b47eb4",
       "source_state": "tracked"
     },
     {
@@ -655,7 +655,7 @@
       "layer": "Platform",
       "track": "x86-cpu",
       "rank": 10,
-      "effectiveness_rank": 15,
+      "effectiveness_rank": 16,
       "surprise_score": 8.8,
       "surprise_tier": 4,
       "s1_reversal": 9.1,
@@ -689,7 +689,7 @@
       "scoring_rationale": "S1 9.1: measured reversal from local execution to GPU-favoring residency. S2 8.5: runtime-specific permission, ISA selection and mailbox/liveness details. S3 8.3: per-expert row and bytes-to-seconds heuristic aligns discrete-link work and overlap. S4 9.0: dispatch, exactness and model fit have wide consequences, though no universal topology speedup is measured.",
       "effectiveness_evidence": "llama.cpp #10714/#19925/#24806/#27851/#30966; SGLang #11425; three x86 source audits. Higher cache can reverse the hybrid win; no universal NUMA, P/E, or media speedup established.",
       "source_path": "skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md",
-      "source_sha256": "0a038356f30b371adb10de71c7002fc4c6b775d315788ed4882e02da53a562b7",
+      "source_sha256": "fce237223547f3ac928036428fc950682a144fe9ca6f16742aa301074ba746d8",
       "source_state": "tracked"
     },
     {
@@ -699,7 +699,7 @@
       "layer": "Platform",
       "track": "vulkan-intel-xpu-webgpu",
       "rank": 11,
-      "effectiveness_rank": 23,
+      "effectiveness_rank": 24,
       "surprise_score": 8.7,
       "surprise_tier": 4,
       "s1_reversal": 9.2,
@@ -734,7 +734,7 @@
       "scoring_rationale": "Under-occupancy as a positive optimization and vendor compiler hazards are genuinely surprising; transfer and bounded batching alone are not.",
       "effectiveness_evidence": "Magnitude #374–#385 backend-to-backend result includes a bundle; llama.cpp #34027 etc. are separate examples. Vulkan shader work is not x86 compute.",
       "source_path": "skills/platforms/vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp/SKILL.md",
-      "source_sha256": "b5ef3577d7a7362b4cc35a1a73ca28d6426b96c2f5ddba0fe37f8935364a7365",
+      "source_sha256": "8941092e19f6acb2d413a50955146f760efa8e9f4a3762e04f577cff7cd615a2",
       "source_state": "tracked"
     },
     {
@@ -779,7 +779,7 @@
       "scoring_rationale": "Two independent silent corruption paths plus an OS-policy reversal; the three-arena pattern and normal liveness analysis are not novel by themselves.",
       "effectiveness_evidence": "ExecuTorch #21840/#22651/#25695, llama.cpp #27301/#26081, TensorRT Edge-LLM cc7118bd/0ce6ce25. Metal paging and LiteRT cold-start examples also occur in platform skills; not separate gains.",
       "source_path": "skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md",
-      "source_sha256": "c4604271fa0ecfd2597d689be65b212ef64031b7471a30b270d49eb9ebba3dd4",
+      "source_sha256": "3917f5e1934fbfd828a3cb139516b8bbb36b536adc3c7c276535485afcc4697a",
       "source_state": "tracked"
     },
     {
@@ -789,7 +789,7 @@
       "layer": "Platform",
       "track": "mobile-npu-arm-cpu",
       "rank": 13,
-      "effectiveness_rank": 13,
+      "effectiveness_rank": 14,
       "surprise_score": 8.1,
       "surprise_tier": 3,
       "s1_reversal": 8.4,
@@ -823,7 +823,7 @@
       "scoring_rationale": "Good silicon reversal and integer quantization detail; typically a performance cliff rather than silent system failure.",
       "effectiveness_evidence": "llama.cpp #26169 and ExecuTorch #19866. 4.8× top-K is sampler-only; x86 delegate ladders are different.",
       "source_path": "skills/platforms/mobile-npu-arm-cpu/arm-kleidiai-sme-sve-and-big-little-scheduling/SKILL.md",
-      "source_sha256": "a46ece1e08cc5050a511dd905bd06da7e3e2bf18c2d0cffe80f7abf6ff5870ab",
+      "source_sha256": "0fbe2016629bf68af0b37704eec86fcf7b368418813d0e9d4f6010776d2e3fb9",
       "source_state": "tracked"
     },
     {
@@ -867,7 +867,7 @@
       "scoring_rationale": "Granularity and marginal valuation are the novel synthesis; the KKT optimum assumes smooth/convex-like marginal curves and real pages remain discrete.",
       "effectiveness_evidence": "Magnitude #389, Strata KvElastic, Basalt PooledKv. Isolated 40×–64× idle-granule waste is not a full-VRAM multiplier; avoid double-attributing prefix hit and spill savings.",
       "source_path": "skills/common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md",
-      "source_sha256": "65891f1d1e6d80150106aa8f27a3d333deb381583a15235603ac1361a9a492a4",
+      "source_sha256": "5ed9f8c6a3963924067c4744048f5aa09f20d3efd9101d7d641e373de3aa344a",
       "source_state": "tracked"
     },
     {
@@ -877,7 +877,7 @@
       "layer": "Common",
       "track": "cross-runtime",
       "rank": 15,
-      "effectiveness_rank": 17,
+      "effectiveness_rank": 18,
       "surprise_score": 8.1,
       "surprise_tier": 3,
       "s1_reversal": 8.3,
@@ -911,7 +911,7 @@
       "scoring_rationale": "Strong offload state-machine and handoff ideas; co-residency/GDSF principles themselves are established, and the composed bridge gate is less mature.",
       "effectiveness_evidence": "FlashInfer #5727 reported 1.37×–1.65× routed Multi-LoRA; vLLM #59909/#67787 and Strata 3b4c803c4 describe wake and bridge. Do not equate bridge fidelity to exact target state.",
       "source_path": "skills/common/multi-model-residency-lora-and-sleep-wake/SKILL.md",
-      "source_sha256": "32d8b292ba846d153f871d2f1b46fcf1f914028ecc5ba31c209794fa10aed6c0",
+      "source_sha256": "37c2eab4d74b901b3db48558ef5532ade825fd0810145b030e9925b84b089068",
       "source_state": "tracked"
     },
     {
@@ -921,7 +921,7 @@
       "layer": "Common",
       "track": "cross-runtime",
       "rank": 16,
-      "effectiveness_rank": 16,
+      "effectiveness_rank": 17,
       "surprise_score": 8.0,
       "surprise_tier": 3,
       "s1_reversal": 9.5,
@@ -957,7 +957,51 @@
       "scoring_rationale": "Severe scheduler inversion and a useful queueing model; bounded-LPM/CoW are known techniques, and most physics is workload rather than silicon.",
       "effectiveness_evidence": "SGLang #48409/#34012/#50122, HiRadixCache, FlashInfer Cascade; cache isolation prevents correctness failures, not ordinary direct speed.",
       "source_path": "skills/common/multi-agent-program-scheduling-and-tool-wait-kv/SKILL.md",
-      "source_sha256": "980ca6a5d736f3fdcf7381aea2d040c67cebd47a12f3307ba30e91892af4e000",
+      "source_sha256": "606c4704e44ca566b23a437ac38f88420b395ae9bf5726e3f313f4322685fb29",
+      "source_state": "tracked"
+    },
+    {
+      "skill_id": "multimodal-vision-audio-and-ple-disaggregation",
+      "display_name": "Multimodal, audio & PLE",
+      "category": "Common",
+      "layer": "Common",
+      "track": "cross-runtime",
+      "rank": 17,
+      "effectiveness_rank": 9,
+      "surprise_score": 7.9,
+      "surprise_tier": 3,
+      "s1_reversal": 8.4,
+      "s2_undocumented": 6.2,
+      "s3_elegance": 8.5,
+      "s4_blast_radius": 8.6,
+      "effectiveness_score": 8.2,
+      "effectiveness_tier": 3,
+      "e1_e2e_gain": 8.4,
+      "e2_amdahl_share": 8.4,
+      "e3_regime_breadth": 7.6,
+      "e4_stackability": 8.2,
+      "quadrant": "Hidden Goldmines (High Surprise, High Gain)",
+      "typical_e2e_gain": "1.5×–3.5× multimodal TTFT/TTFA or −10 GB edge VRAM when encoder, frontend, or resident PLE tables dominate (modeled/corpus)",
+      "typical_gain_tag": "1.5–3.5× TTFT / −10GB*",
+      "typical_gain_basis": "Modeled / bounded by corpus",
+      "peak_regime_gain": "8× mobile ANE ViT over GPU on A18 Pro (vs M5 Max tie); −10 GB VRAM from host/on-demand PLE (+38.7% M5 Max PLE); 3–3.7× SIMD audio frontend",
+      "expected_techniques": [
+        "Bucket dynamic image/audio shapes, cache projected vision features across turns, and retire transient encoder workspaces before LLM prefill.",
+        "Stream Per-Layer Embedding (PLE) rows per active token rather than keeping multi-gigabyte vocab embedding tables resident in accelerator HBM."
+      ],
+      "surprising_techniques": [
+        "ANE beats Metal GPU by 8× on mobile ViT (A18 Pro) yet ties on desktop M5 Max and regresses outside the [75, 1205) sequence window.",
+        "Pruning vision tokens after 3D-mRoPE scrambles spatial coordinates without crashing; prune strictly pre-RoPE while preserving original (t, h, w) IDs.",
+        "Host-pinned / F_NOCACHE layer-ahead PLE gather saves ~10 GB VRAM on edge models while hiding PCIe/UMA latency behind LLM attention.",
+        "Interleaving TTS codec generation and vocoder synthesis on one stream injects 15–40 ms audio glitches; double-buffered async vocoder overlap eliminates stalls."
+      ],
+      "most_surprising_technique": "Pruning vision tokens after 3D-mRoPE silently scrambles spatial coordinates, while ANE ViT wins 8× on phone silicon yet ties on desktop Max GPUs.",
+      "flagship_callout": "Pre-RoPE prune + bimodal ViT",
+      "flagship_evidence": "Corpus: LiteRT-LM 72695230 (3–3.7× audio frontend) + NPU/GPU zero-copy AHardwareBuffer, TensorFold M5 Max PLE (+38.7%) & VisionFeatureCache, MLX-VLM / llama.cpp MTMD bimodal ANE vs GPU ViT and 3D-mRoPE coordinate preservation.",
+      "scoring_rationale": "Strong hardware-inversion (phone vs desktop ANE ViT), silent spatial-coordinate corruption on naive token pruning, and 10 GB edge PLE memory recovery place this high in Tier 3.",
+      "effectiveness_evidence": "Dominates first-turn VLM/audio TTFT and edge PLE footprint: 8× A18 Pro ANE ViT, −10 GB VRAM from host PLE gather (+38.7% M5 Max PLE), 3–3.7× audio frontend, and warm VisionFeatureCache reuse.",
+      "source_path": "skills/common/multimodal-vision-audio-and-ple-disaggregation/SKILL.md",
+      "source_sha256": "313c7b85188d754c824e9ffb6c2c96c77198cb138854fbd8363aa35051507838",
       "source_state": "tracked"
     },
     {
@@ -966,8 +1010,8 @@
       "category": "Common",
       "layer": "Common",
       "track": "cross-runtime",
-      "rank": 17,
-      "effectiveness_rank": 14,
+      "rank": 18,
+      "effectiveness_rank": 15,
       "surprise_score": 7.8,
       "surprise_tier": 3,
       "s1_reversal": 8.7,
@@ -1003,7 +1047,7 @@
       "scoring_rationale": "Counterintuitive retrieval loss plus correctness hazards establish the high score; most novelty is algorithmic rather than OS/ISA dependent.",
       "effectiveness_evidence": "MLX #758/#2013/#5074 and TensorFold 1ed0204b/d3e06e76 (22.2% lower 1M-context step latency). Zero-clone verify and speculative steps are not independent.",
       "source_path": "skills/common/hybrid-recurrent-and-sparse-attention/SKILL.md",
-      "source_sha256": "5a3ef9ae1cb01b14c790d3d014ef37abbba7b0caaf9d495ad26ff925268e7d47",
+      "source_sha256": "91ebff7c251ef20ed883a48e4ec954a946316b4fc33b7ded4cae02f246acfb02",
       "source_state": "tracked"
     },
     {
@@ -1012,8 +1056,8 @@
       "category": "Platform",
       "layer": "Platform",
       "track": "vulkan-intel-xpu-webgpu",
-      "rank": 18,
-      "effectiveness_rank": 21,
+      "rank": 19,
+      "effectiveness_rank": 22,
       "surprise_score": 7.8,
       "surprise_tier": 3,
       "s1_reversal": 8.0,
@@ -1047,7 +1091,7 @@
       "scoring_rationale": "Strong cache/ISA/browser behavior across Intel Xe2 DPAS/L2 scheduling and browser WebGPU promise wakeup, though with narrower blast radius than silent multi-rank or memory-ordering bugs; cache locality as a general principle is expected.",
       "effectiveness_evidence": "TensorFold #2595 measures verify, not whole-request decode; LiteRT-LM fd03d1c3 and llama.cpp SYCL. Xe2 DPAS/XMX is not an x86 CPU ISA.",
       "source_path": "skills/platforms/vulkan-intel-xpu-webgpu/intel-xe2-sycl-and-webgpu-streaming/SKILL.md",
-      "source_sha256": "7975dfce9ebf491c9496942b5f050584ac18b44bb25dcf5757bfe7c302b9fca4",
+      "source_sha256": "fd57257fc7edca3a797a4c540d84dcf675e4bd5f5314386e50e5f0aa48cae59a",
       "source_state": "tracked"
     },
     {
@@ -1056,8 +1100,8 @@
       "category": "Common",
       "layer": "Common",
       "track": "cross-runtime",
-      "rank": 19,
-      "effectiveness_rank": 11,
+      "rank": 20,
+      "effectiveness_rank": 12,
       "surprise_score": 7.8,
       "surprise_tier": 3,
       "s1_reversal": 8.7,
@@ -1093,7 +1137,7 @@
       "scoring_rationale": "Significant numerical/distributed severity alongside concrete load-shape and shared-bus reversals.",
       "effectiveness_evidence": "TensorFold #2977/#3667; llama.cpp #30966 (higher-cache case regresses); MLX #4508/#4554/#4853. CPU SIMD, Common MoE and platform tiling share the expert critical path.",
       "source_path": "skills/common/moe-routing-and-out-of-core-streaming/SKILL.md",
-      "source_sha256": "cb570d15b29dad2765219e4acc7b674a30a30acea1553d312a9c727fa80e3eff",
+      "source_sha256": "4ff29f4a97764f1b910483b3df1cb4d9eda6feea0c7734c119a650deb4968017",
       "source_state": "tracked"
     },
     {
@@ -1102,7 +1146,7 @@
       "category": "Common",
       "layer": "Common",
       "track": "cross-runtime",
-      "rank": 20,
+      "rank": 21,
       "effectiveness_rank": 2,
       "surprise_score": 7.7,
       "surprise_tier": 3,
@@ -1139,7 +1183,7 @@
       "scoring_rationale": "One of the strongest direct reversals; width/expert-union and sampler invariants score high for algorithm, with little undocumented silicon.",
       "effectiveness_evidence": "TensorFold b43b10f4 +16.4% decode, vLLM #47808 +34.4% at c=32 and negative high concurrency cases, LiteRT-LM MTP 2.7–3×, TensorRT Edge-LLM 471d34d6/23aa9e4d/f98267ff.",
       "source_path": "skills/common/adaptive-speculative-decoding/SKILL.md",
-      "source_sha256": "317453e945c2539e948f3fdb3bd7cd2f12b90a8d6a83641786d0d42c3fe93536",
+      "source_sha256": "a30e7cd8a2ec36abf3b0e7f090fcdd392ec164dbf0c5ec25fdf5808a75a23722",
       "source_state": "tracked"
     },
     {
@@ -1148,8 +1192,8 @@
       "category": "Common",
       "layer": "Common",
       "track": "cross-runtime",
-      "rank": 21,
-      "effectiveness_rank": 9,
+      "rank": 22,
+      "effectiveness_rank": 10,
       "surprise_score": 7.7,
       "surprise_tier": 3,
       "s1_reversal": 8.3,
@@ -1184,7 +1228,7 @@
       "scoring_rationale": "The alias-by-loop-order and exact interval guard are unusually elegant; not every dispatch threshold or sparse win generalizes.",
       "effectiveness_evidence": "Strata LSA, Basalt qsa_interval.cu, MLX #2481/FlashInfer #858. Reported 2.20×–6.5× attention/Flash-Decoding timings not attributed to the whole model.",
       "source_path": "skills/common/attention-kernel-scheduling-and-split-kv/SKILL.md",
-      "source_sha256": "c993c6a54b77bf75dc19a5dbfcdade9aa709319411d8b3f1b55c216834baf315",
+      "source_sha256": "fc8a44e092b431ee77103a2b4111b97b0f270bb843898746d2141ea8a5378dcb",
       "source_state": "tracked"
     },
     {
@@ -1193,8 +1237,8 @@
       "category": "Common",
       "layer": "Common",
       "track": "cross-runtime",
-      "rank": 22,
-      "effectiveness_rank": 25,
+      "rank": 23,
+      "effectiveness_rank": 26,
       "surprise_score": 6.9,
       "surprise_tier": 3,
       "s1_reversal": 7.1,
@@ -1230,7 +1274,7 @@
       "scoring_rationale": "The strongest surprise is a launch-free deterministic reduction and hidden placement dependence, not the fact that floating-point addition is nonassociative.",
       "effectiveness_evidence": "TensorFold deterministic Split-K, Basalt row_class, and FlashInfer/SGLang fixed split; ALU-unpack savings overlap quant kernels and are not independently measured end-to-end.",
       "source_path": "skills/common/determinism-batch-invariance-and-autotuning/SKILL.md",
-      "source_sha256": "3d037353d55e199e697ad0bec9a50f562d023260f35281b78532b8b36e8603f8",
+      "source_sha256": "2169358e7ca9965daa7251bd8602458a45badfe99675f2f770425aa7a61f2c50",
       "source_state": "tracked"
     },
     {
@@ -1239,7 +1283,7 @@
       "category": "Common",
       "layer": "Common",
       "track": "cross-runtime",
-      "rank": 23,
+      "rank": 24,
       "effectiveness_rank": 4,
       "surprise_score": 6.2,
       "surprise_tier": 2,
@@ -1276,7 +1320,7 @@
       "scoring_rationale": "Strong positional and template insight, with largely conventional cache structures and little hidden hardware behavior.",
       "effectiveness_evidence": "Magnitude prefix_cache.rs and SGLang #19746/#30393. Savings reflect avoided prefill, not decode math. Do not count the same warm hit under NVMe, agent scheduling and prefix reuse.",
       "source_path": "skills/common/radix-kv-prefix-and-swa-caching/SKILL.md",
-      "source_sha256": "880662c95e06e175cfab74245af067bba62037b0ecd45777ad09c580475b2e6c",
+      "source_sha256": "e06309cf7db7685c9abde68194610a1fecd572bcc41bda17b982edb9a4699cec",
       "source_state": "tracked"
     },
     {
@@ -1285,8 +1329,8 @@
       "category": "Common",
       "layer": "Common",
       "track": "cross-runtime",
-      "rank": 24,
-      "effectiveness_rank": 18,
+      "rank": 25,
+      "effectiveness_rank": 19,
       "surprise_score": 5.9,
       "surprise_tier": 2,
       "s1_reversal": 6.3,
@@ -1322,7 +1366,7 @@
       "scoring_rationale": "Most overlap and sampling primitives are expected; skip boundaries, wakeup costs and synchronization failures raise severity rather than ISA novelty.",
       "effectiveness_evidence": "SGLang #11210/#14096/#49263; LiteRT-LM 4dcc05f8; do not multiply away the same host gap with CUDA graphs.",
       "source_path": "skills/common/zero-bubble-async-pipeline-and-sampling/SKILL.md",
-      "source_sha256": "e491fee39a752b3c1956e67dc6807fe4cda2425dbb0eae6a146eb2d11b113bb2",
+      "source_sha256": "15750db569232d4b3229c7c08ad5063722831a056ffebcd796c0e29f6e193b80",
       "source_state": "tracked"
     },
     {
@@ -1331,7 +1375,7 @@
       "category": "Common",
       "layer": "Common",
       "track": "cross-runtime",
-      "rank": 25,
+      "rank": 26,
       "effectiveness_rank": 1,
       "surprise_score": 5.7,
       "surprise_tier": 2,
@@ -1367,7 +1411,7 @@
       "scoring_rationale": "The row ladder and packing are expected, while the small-M W4A4 precision/speed reversal (M >= 1,024 prefill gate) and clean integer ZP/Hadamard rewrites add distinct value.",
       "effectiveness_evidence": "ExecuTorch #19866 and TensorRT Edge-LLM W2A16 74B/24 GB. TensorFold #4951: 4.11× small-M GEMM is kernel-only; #2760 reports +3.2% decode plus 7.19 GiB less RAM.",
       "source_path": "skills/common/m-regime-matmul-and-quant-ladders/SKILL.md",
-      "source_sha256": "416c994ce38f9ea57a2299c22eb1e9558f918f59463b8f9fc49db2407b3a8f3b",
+      "source_sha256": "9fd05051d5b61b2c9e57a883a856c95a4b41fd6df5d90b1dec4e746fe61fcaa0",
       "source_state": "tracked"
     },
     {
@@ -1376,8 +1420,8 @@
       "category": "Common",
       "layer": "Common",
       "track": "cross-runtime",
-      "rank": 26,
-      "effectiveness_rank": 26,
+      "rank": 27,
+      "effectiveness_rank": 27,
       "surprise_score": 4.0,
       "surprise_tier": 1,
       "s1_reversal": 3.5,
@@ -1411,7 +1455,7 @@
       "scoring_rationale": "Good experimental hygiene is foundational; use of final assembly and task-tail gates is consequential but largely imported from other skills.",
       "effectiveness_evidence": "TensorFold #3652/#1741/#3305, FlashInfer #2716/#2780, llama.cpp #32365/#31913. Keep enabled even though direct effectiveness is low.",
       "source_path": "skills/common/five-gate-verification-and-negative-results/SKILL.md",
-      "source_sha256": "96b5428069f62e7e7a1674a671a597339a5c7760117732f737d1877679750c1c",
+      "source_sha256": "315c5430c8ea669a82f24a4329d9d5bcc2e762974ad134beb2c5d57c1d5deefe",
       "source_state": "tracked"
     },
     {
@@ -1420,8 +1464,8 @@
       "category": "Router",
       "layer": "Router",
       "track": "routing",
-      "rank": 27,
-      "effectiveness_rank": 27,
+      "rank": 28,
+      "effectiveness_rank": 28,
       "surprise_score": 1.0,
       "surprise_tier": 1,
       "s1_reversal": 1.5,
@@ -1454,7 +1498,7 @@
       "scoring_rationale": "The router organizes already-earned discoveries; dispatch alone creates no new algorithm, ISA fact, or correctness invariant.",
       "effectiveness_evidence": "Router Cross-Engine Evidence and master blueprint; explicit zero credit for selected downstream skills' improvements.",
       "source_path": "skills/router/SKILL.md",
-      "source_sha256": "965caa9a6e7032d32577364a1d5d6fc88ddc7e4b0cb4874f25992729c2e0e818",
+      "source_sha256": "236fa789efd020e5906f3960235849ee6d893ce2bcb41730cef99f697049b00f",
       "source_state": "tracked"
     }
   ]

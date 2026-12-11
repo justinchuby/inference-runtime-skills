@@ -61,6 +61,20 @@ def _valid_skill_markdown(
     return body
 
 
+def _valid_reference_markdown(min_lines: int = 128) -> str:
+    header = (
+        "# Crossover Table\n\n"
+        "## Threshold Matrix\n\n"
+        "| M | Kernel | Notes |\n"
+        "|---|---|---|\n"
+    )
+    rows = "\n".join(
+        f"| {i} | GEMV_OR_MMA_{i} | Verified crossover rule #{i} with hardware boundary and commit provenance. |"
+        for i in range(1, min_lines)
+    )
+    return header + rows + "\n"
+
+
 def _seed_minimal_repo(root: pathlib.Path) -> None:
     (root / "README.md").write_text(
         "# Demo Repo\n\n" + ("Overview and architecture notes for testing repository validation. " * 3) + "\n",
@@ -74,13 +88,13 @@ def _seed_minimal_repo(root: pathlib.Path) -> None:
 
 def test_live_repository_passes_all_validation_checks() -> None:
     """The live repository must pass all frontmatter, section, link, token-budget, and script checks."""
-    errors, stats = validate_repo.validate_repository(REPO_ROOT, require_min_skills=27, run_scripts=True)
+    errors, stats = validate_repo.validate_repository(REPO_ROOT, require_min_skills=28, run_scripts=True)
     formatted = "\n\n".join(err.format(REPO_ROOT) for err in errors)
     assert not errors, f"Live repository failed validation:\n{formatted}"
-    assert stats["markdown_files"] >= 85
-    assert stats["skill_files"] == 27
+    assert stats["markdown_files"] >= 88
+    assert stats["skill_files"] == 28
     assert stats["repo_scripts"] >= 3
-    assert stats["skill_scripts"] >= 9
+    assert stats["skill_scripts"] >= 10
     agents_bytes = len((REPO_ROOT / "AGENTS.md").read_bytes())
     assert agents_bytes <= 8192, f"AGENTS.md exceeds 8 KB router budget ({agents_bytes} bytes > 8192)"
 
@@ -96,7 +110,7 @@ def test_install_skills_discovers_all_suite_skills_with_unique_slugs() -> None:
 
     found = installer.discover_skill_dirs(REPO_ROOT)
     slugs = [p.name for p in found]
-    assert len(found) == 27
+    assert len(found) == 28
     assert len(slugs) == len(set(slugs)), f"Duplicate skill slugs detected: {slugs}"
     for required_slug in (
         "router",
@@ -107,6 +121,7 @@ def test_install_skills_discovers_all_suite_skills_with_unique_slugs() -> None:
         "determinism-batch-invariance-and-autotuning",
         "multi-agent-program-scheduling-and-tool-wait-kv",
         "multi-model-residency-lora-and-sleep-wake",
+        "multimodal-vision-audio-and-ple-disaggregation",
         "tiered-nvme-uma-and-os-vm-streaming",
         "blackwell-sm100-vs-sm120-kernels",
         "x86-avx512-amx-numa-and-hybrid-moe",
@@ -336,6 +351,50 @@ def test_programmatic_router_and_advisors_cover_opus_upgrades() -> None:
     assert apple_moe_payload["moe"]["mlx_lm_sorts"] is True
     assert apple_moe_payload["moe"]["mlx_core_kernel"] == "gather_qmv"
 
+    # 1e. Verify Wave-7 Multimodal / VLM / Audio / PLE routing (Skill 15, Chimera D10) and advisor self-test
+    vlm_ple_res = subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / "scripts" / "route.py"),
+            "--vendor",
+            "apple",
+            "--driver",
+            "metal",
+            "--uma",
+            "--model-features",
+            "vlm,ple",
+            "--symptom",
+            "multimodal",
+            "--json",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    vlm_ple_payload = json.loads(vlm_ple_res.stdout)
+    mm_ple_skill = "skills/common/multimodal-vision-audio-and-ple-disaggregation/SKILL.md"
+    assert mm_ple_skill in vlm_ple_payload["common_skills"]
+    assert "D10: Disaggregated-ZeroCopy-Omni-PLE" in vlm_ple_payload["chimera_blueprints"]
+    assert round(vlm_ple_payload["surprise_scores"][mm_ple_skill], 1) == 7.9
+    assert round(vlm_ple_payload["effectiveness_scores"][mm_ple_skill], 1) == 8.2
+
+    mm_ple_advisor = (
+        REPO_ROOT
+        / "skills"
+        / "common"
+        / "multimodal-vision-audio-and-ple-disaggregation"
+        / "scripts"
+        / "multimodal_and_ple_advisor.py"
+    )
+    mm_ple_self = subprocess.run(
+        [sys.executable, str(mm_ple_advisor), "--self-test"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    mm_ple_out = mm_ple_self.stdout + mm_ple_self.stderr
+    assert "OK" in mm_ple_out and "Ran " in mm_ple_out
+
     # 2. Speculative advisor enforces MoE coupon-collector miss penalty U(m)
     spec_res = subprocess.run(
         [
@@ -477,12 +536,13 @@ def test_surprise_scores_registry_and_dashboard_integrity() -> None:
     assert quadrant_svg_path.is_file()
     assert analysis_path.is_file()
     assert eff_analysis_path.is_file()
-    for checklist_doc in ("README.md", "by-device.md", "by-scenario.md"):
+    assert (REPO_ROOT / "skills" / "router" / "references" / "genai-perf-primer-for-novices.md").is_file()
+    for checklist_doc in ("README.md", "by-device.md", "by-scenario.md", "compiler-and-shader-flags.md"):
         assert (REPO_ROOT / "docs" / "checklists" / checklist_doc).is_file()
 
     payload = json.loads(registry_path.read_text(encoding="utf-8"))
-    assert payload["summary"]["count"] == 27
-    assert len(payload["skills"]) == 27
+    assert payload["summary"]["count"] == 28
+    assert len(payload["skills"]) == 28
     svg_text = svg_path.read_text(encoding="utf-8")
     quadrant_svg_text = quadrant_svg_path.read_text(encoding="utf-8")
 
@@ -529,7 +589,7 @@ def test_surprise_frontmatter_and_registry_mismatch_errors_are_actionable(tmp_pa
     _seed_minimal_repo(tmp_path)
     skill_dir = tmp_path / "skills" / "common" / "demo-skill"
     (skill_dir / "references").mkdir(parents=True)
-    (skill_dir / "references" / "table.md").write_text("# Table\n", encoding="utf-8")
+    (skill_dir / "references" / "table.md").write_text(_valid_reference_markdown(), encoding="utf-8")
     # Tier 1 contradicts score 9.1 (which requires Tier 4) and eff_tier 1 contradicts eff_score 8.8
     (skill_dir / "SKILL.md").write_text(
         _valid_skill_markdown("demo-skill", surprise_score=9.1, surprise_tier=1, effectiveness_score=8.8, effectiveness_tier=1),
@@ -572,7 +632,7 @@ def test_valid_synthetic_skill_and_bundled_script_pass(tmp_path: pathlib.Path) -
     (skill_dir / "scripts").mkdir(parents=True)
     (skill_dir / "references").mkdir(parents=True)
     (skill_dir / "references" / "table.md").write_text(
-        "# Crossover Table\n\n## Threshold Matrix\n\n| M | Kernel |\n|---|---|\n| 1 | GEMV |\n",
+        _valid_reference_markdown(),
         encoding="utf-8",
     )
     (skill_dir / "SKILL.md").write_text(
@@ -676,7 +736,7 @@ def test_failing_skill_self_test_is_caught(tmp_path: pathlib.Path) -> None:
     skill_dir = tmp_path / "skills" / "common" / "demo-skill"
     (skill_dir / "scripts").mkdir(parents=True)
     (skill_dir / "references").mkdir(parents=True)
-    (skill_dir / "references" / "table.md").write_text("# Table\n", encoding="utf-8")
+    (skill_dir / "references" / "table.md").write_text(_valid_reference_markdown(), encoding="utf-8")
     (skill_dir / "SKILL.md").write_text(_valid_skill_markdown("demo-skill"), encoding="utf-8")
     (skill_dir / "scripts" / "broken.py").write_text(
         textwrap.dedent(
@@ -694,6 +754,33 @@ def test_failing_skill_self_test_is_caught(tmp_path: pathlib.Path) -> None:
 
     errors, _ = validate_repo.validate_repository(tmp_path, run_scripts=True)
     assert any(e.check == "script-exit-nonzero" for e in errors)
+
+
+def test_stub_or_missing_skill_reference_playbooks_rejected(tmp_path: pathlib.Path) -> None:
+    """Every skill must bundle >= 1 references/*.md playbook with >= 120 lines."""
+    _seed_minimal_repo(tmp_path)
+    skill_dir = tmp_path / "skills" / "common" / "demo-skill"
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text(
+        _valid_skill_markdown("demo-skill", extra_body="\nSee [Root](../../../README.md).\n"),
+        encoding="utf-8",
+    )
+
+    errors_missing, _ = validate_repo.validate_repository(tmp_path, run_scripts=False)
+    assert any(e.check == "skill-reference-missing" for e in errors_missing)
+
+    (skill_dir / "references").mkdir(parents=True)
+    (skill_dir / "references" / "stub.md").write_text(
+        "# Thin Stub\n\n" + "\n".join(f"- Stub line {i}" for i in range(1, 20)) + "\n",
+        encoding="utf-8",
+    )
+    (skill_dir / "SKILL.md").write_text(
+        _valid_skill_markdown("demo-skill", extra_body="\nSee [Stub](references/stub.md).\n"),
+        encoding="utf-8",
+    )
+
+    errors_stub, _ = validate_repo.validate_repository(tmp_path, run_scripts=False)
+    assert any(e.check == "skill-reference-stub" for e in errors_stub)
 
 
 def test_progressive_disclosure_and_line_budget_enforced(tmp_path: pathlib.Path) -> None:
@@ -727,7 +814,7 @@ def test_archived_links_agents_mirror_parity_and_github_skills_ban(tmp_path: pat
     _seed_minimal_repo(tmp_path)
     skill_dir = tmp_path / "skills" / "common" / "demo-skill"
     (skill_dir / "references").mkdir(parents=True)
-    (skill_dir / "references" / "table.md").write_text("# Table\n", encoding="utf-8")
+    (skill_dir / "references" / "table.md").write_text(_valid_reference_markdown(), encoding="utf-8")
     (skill_dir / "SKILL.md").write_text(_valid_skill_markdown("demo-skill"), encoding="utf-8")
 
     (tmp_path / ".github" / "skills").mkdir(parents=True)
@@ -755,7 +842,7 @@ def test_archived_links_agents_mirror_parity_and_github_skills_ban(tmp_path: pat
     (tmp_path / "archived" / "old-review.md").write_text("# Archived\n\nSee [Root](../README.md).\n", encoding="utf-8")
     mirror_skill_dir = tmp_path / ".agents" / "skills" / "demo-skill"
     (mirror_skill_dir / "references").mkdir(parents=True)
-    (mirror_skill_dir / "references" / "table.md").write_text("# Table\n", encoding="utf-8")
+    (mirror_skill_dir / "references" / "table.md").write_text(_valid_reference_markdown(), encoding="utf-8")
     (mirror_skill_dir / "SKILL.md").write_text(
         _valid_skill_markdown("demo-skill", surprise_score=6.8, surprise_tier=3),
         encoding="utf-8",

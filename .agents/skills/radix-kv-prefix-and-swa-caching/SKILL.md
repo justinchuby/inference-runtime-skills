@@ -10,91 +10,94 @@ effectiveness_tier: 4
 # Radix KV Prefix, `<think>` Compaction & SWA Caching
 
 ## When to Use
+### Mental Model (First Principles)
 
-Load this skill whenever optimizing KV cache footprint, multi-turn / multi-agent TTFT, reasoning-trace (`<think>` / `<thought>`) caching, Sliding-Window Attention (`SWA`), or multimodal VLM prefix reuse:
+A key/value (KV) cache is the attention memory a model writes while reading input tokens so it can continue without rereading them. A prefix tree shares storage for conversations with the same beginning, so starting a second branch can reuse the first branch's work. Keeping or copying that memory costs real bytes on the graphics processor, in host memory, or on disk; a sliding-window attention (SWA) layer only needs a recent slice, not all those bytes. Removing private reasoning between turns makes its rows useless and changes both the position and the history of the answer rows, so reusing those answer rows can quietly change the result. In a trace, look for repeated input processing, device-to-host copies that are never reused, or sliding-window allocations that keep growing long after the window fills.
 
-- **Multi-turn reasoning (`DeepSeek-R1`, `Qwen3`, `Gemma-4`) misses the prefix cache or wastes 50–80% PCIe/NVMe offload bandwidth** because stripped `<think>` blocks shift subsequent RoPE positions.
-- **Edited prompts or shorter follow-up branches miss cached supersets** because the prefix store only matches exact forward hashes rather than trimming longer cached entries.
-- **Sliding-Window Attention (`SWA`) allocates $O(L)$ KV pages** instead of reclaiming pages older than window $W$, or corrupts ring slots during speculative verification.
-- **Sub-8-bit KV quantization (`INT4`/`FP4`) degrades needle-in-a-haystack retrieval** due to channel outliers in post-RoPE keys.
-
-Deep-dive reference: [`references/kv-lifecycle-and-tq4-matrix.md`](references/kv-lifecycle-and-tq4-matrix.md), [`docs/cross-pollination/async-pipeline-kv-lifecycle-and-moe.md`](../../../docs/cross-pollination/async-pipeline-kv-lifecycle-and-moe.md), and [`docs/cross-pollination/cold-start-npu-disaggregation-and-sampling.md`](../../../docs/cross-pollination/cold-start-npu-disaggregation-and-sampling.md).
+Use for poor time to first token (TTFT) on edits, branched or tool-heavy chats, high cache traffic after `<think>`/`<thought>`, or long-context memory pressure.
+Profile reused tokens, bytes by layer/tier, restore wait and cold/warm TTFT.
+Implementation guide: [KV Lifecycle and TQ4 Matrix](references/kv-lifecycle-and-tq4-matrix.md).
 
 ## Quantitative Crossovers & Equations
 
-1. **Unified 3-Phase `<think>` / `<thought>` Reasoning KV Lifecycle**:
-   Let $P$ be prompt end (immediately before `<think>`), $R$ be reasoning trace length, and $A$ be visible answer length:
-   - **Naive storage / offload**: Stores $P + R + A$ tokens, yet turn $T+1$ sends `[Prompt, Answer]` at RoPE positions $[0 .. P + A)$, yielding **0% prefix hit past $P$** (`vLLM #43797`).
-   - **3-Phase Optimal Cost**:
-     $$\text{Offload Bytes} = \text{Bytes}(P + A) \;\; (-50\%\text{ to }-80\%), \qquad \text{Perceived Turn-End Stall} = 0\text{ ms}$$
-     Achieves **100% prefix hit** on turn $T+1$ via checkpoint `C_pre` at $P$ + `NO_OFFLOAD` during `<think>` + background micro-prefill of `[Answer]` from `C_pre` (`mlx-lm 2105aaf` × `vLLM #43797` × `LiteRT-LM c3724b0d`).
+**Reasoning bytes.** Let $P$ be stable prompt length, $R$ the stripped span including delimiters, and $A$ the retained answer length (all in tokens). With $b$ bytes per token, naive global storage costs $b(P+R+A)$; checkpoint plus rebuilt reply costs $b(P+A)$. For $P=512$, $R=2048$, $A=256$, $b=32$ KiB/token: 88 MiB becomes 24 MiB (73% less). Every stripped row is absent next turn (100% cache-dead); all **original** answer rows are also unusable. Rotary position embedding (RoPE) encodes token coordinates in keys, and deleting context changes activations producing keys and values.
 
-2. **Bounded SWA Ring Sizing Under Speculative Decoding**:
-   $$\text{RingCapacity}_{\text{SWA}} = W_{\text{window}} + M_{\text{spec\_slack}} \quad (M_{\text{spec\_slack}} \ge T_{\text{exec}})$$
-   Without `+ M_spec_slack` (or saving/restoring overwritten ring slots), rejected speculative draft tokens overwrite live history at `(pos % W)` (`llama.cpp`, `LiteRT-LM 920b8452`).
+**Sliding window.** Let $W$ be the model's visible window in tokens, $S$ spare token slots, $X$ the maximum tentative advances since the committed cursor (including tree slots), and $g$ tokens per physical page. Reserve $\lceil(W+S)/g\rceil g$ token slots with $S\ge X$ for a simple non-overwriting design; otherwise save overwritten live slots. With $W=512$, $X=S=64$, $g=128$, the ring reserves 640 slots instead of 32,768 for a full-length layer. Mask by logical position, not ring index.
 
-3. **Deferred Walsh-Hadamard + `TQ4` Codebook KV Compression (`llama.cpp #21038` × `ExecuTorch #19866`)**:
-   Keep the most recent $W_{\text{hot}} \in [128, 1024]$ global KV tokens in `BF16/FP16`, and rotate older blocks via fast butterfly Walsh-Hadamard $H$ (`(Q H)(K H)^T = Q K^T`) into **4-bit `TQ4` vector codebooks + FP16 L2 norm** $\implies$ **3.8×–4.0× KV compression** at `64K` context with `<3%` PPL delta.
+**Price a cache hit.** Let $n$ be recoverable tokens, $r$ measured prompt replay in tokens/second, $C$ restore/setup/queue time in seconds, and $D$ useful restore bandwidth in bytes/second. Restore if $C+bn/D<n/r$. At 512 tokens, 32 KiB/token, 1 GiB/s, 2 ms setup, and 10,000 tokens/s replay, restore takes 17.6 ms vs 51.2 ms replay. Measure at realistic contention and charge only the delta not already local.
+
+**Price a checkpoint.** In a quadratic `StateCost` fit, $t_0,t_1$ are fallback and endpoint positions in tokens, $\Delta n=t_1-t_0$ in tokens, $d$ is seconds/token, $e$ seconds/token², and $s$ a dimensionless fitted state/attention multiplier. Saved replay time is $d\Delta n+(e/2)(t_1^2-t_0^2)s$. With $t_0=1000$, $t_1=2000$, $d=20$ µs/token, $e=10$ ns/token², $s=2$, it is 50 ms; at positions 4000–5000 the same gap costs 110 ms. For bounded attention refit instead of assuming quadratic growth.
+
+**Price retained reuse.** Magnitude uses Laplace smoothing: $w_i=(p_i-p_f)(h_i+1)/(\ell_i+2)$ expected saved tokens per eligible lookup, where $i$ is the entry, $p_i,p_f$ are its and the deepest retained fallback's endpoint lengths in tokens, and $h_i,\ell_i$ are hit and opportunity counts. At 2,000 vs 1,000 tokens and 3 hits out of 8, $w_i=400$ tokens/lookup. Separately compare measured seconds saved per incremental retained byte across pools, not just endpoint lengths.
+
+**Quantization.** For row vectors $Q,K$ (unitless query/key coordinates), orthogonal Walsh–Hadamard matrix $H$ (unitless), and transpose $^\mathsf{T}$, $(QH)(KH)^\mathsf{T}=QK^\mathsf{T}$ before rounding. For $Q=[1,3]$, $K=[2,4]$, both score 14. A 128-coordinate 4-bit TurboQuant (TQ4) row plus 2-byte 16-bit floating-point (FP16) norm is 66 vs 256 bytes (3.88× before alignment), not an accuracy guarantee.
 
 ## Step-by-Step Optimization Recipe
 
-1. **Upgrade prefix lookup to a Cost-Aware, Chained-Key Bidirectional Radix Trie (`mlx-lm`, `SGLang`, `Magnitude`, `Opus B22–B24`)**:
-   - Key nodes by a chained `BLAKE3`/`SHA-256` digest of `(tenant_cache_salt, model_weights_digest, weight_reload_epoch, canonical_adapter_uid, adapter_version, numerics_id, parent_hash, token_ids, positioned_mm_hashes)` (`vLLM #59335`, `TRT-Edge bb8a1d18`). Never key by mutable integer adapter slot IDs or unsalted prefixes (`Gate G9`, see [multi-agent-program-scheduling-and-tool-wait-kv](../../../skills/common/multi-agent-program-scheduling-and-tool-wait-kv/SKILL.md)).
-   - Support **both** forward prefix extension **and** $O(1)$ backward superset trimming on trimmable KV/MLA layers; on hybrid recurrent models, guard match endpoints via `forkable_at(end_pos)` (`Magnitude`) and co-restore speculative sidecar KV (`SGLang #30393`).
-   - **Cost-Aware Eviction & Scoped Disk KV (`Magnitude`, `SGLang`, `RustingStrata`)**: Score entries by two-level Laplace reuse worth $w_i$ × measured `s/B` (`Magnitude prefix_cache.rs`: **`11.54 s -> 0.194 s` = `59.4×` warm TTFT**) or quadratic `StateCost` (`pos * len`) + `SLRU`. Persist evicted cold prefixes to NVMe using geometry-verified `.stratapc` / scoped disk KV files (`RustingStrata`, `Basalt conversation_store.cpp`, `SGLang` L3 `UnifiedRadixCache`).
-2. **Implement Template-Diff `<think>` Span Detection & Semantic Checkpoints (`Magnitude`, `Basalt`, `Opus B9`)**:
-   - **Never match raw `"<think>"` strings blindly**: interleaved-thinking templates (`Qwen3.5`, `GLM-4.5`, `MiniMax-M2.5`) preserve reasoning on tool-only turns and strip it only after final user turns! Probe the active Jinja chat template at load time with 3 sentinel `"\u{E000}"` renders (`Magnitude thinking_preservation.rs`) to derive the exact template retention policy before compacting.
-   - **4-Boundary Checkpoints + Live Soft-Stop Latch (`Basalt`)**: Checkpoint at `[prompt_end, reasoning_open, reasoning_close, turn_end]`, split reasoning vs answer sampling temperatures (`0.6` vs `0.2`), reserve `answer-room` budget (`min_answer = 256`), and support live zero-recompute reasoning soft-stop by latching `</think>\n` token injection directly into the active decode stream!
-   - **Phase 1–3 Compaction**: Snapshot `C_pre` at $P$, tag `<think>` pages `ephemeral = NO_OFFLOAD` (`vLLM #43797`), emit answer with `0 ms` stall, and background-refill retained `[Answer]` tokens from `C_pre` (`mlx-lm 2105aaf`, `LiteRT-LM c3724b0d`).
-3. **Snap mixed chunked prefill to KV page boundaries & reclaim SWA pages**:
-   - Pack prefill chunks to exact multiples of `KV_PAGE_SIZE` (e.g., `128` tokens, `TRT-Edge 471d34d6`) so intermediate chunks never leave fragmented partial pages.
-   - Reclaim physical SWA pages as soon as `page_end < pos - W - M_spec_slack`, and exploit model-native **cross-layer KV sharing** and **`K = V` value aliasing** (`Gemma-3n/4`, `mlx-lm`).
-4. **Fuse RoPE + Hadamard Rotation + `FP8`/`TQ4` KV Quantization**:
-   - Fuse RoPE with KV quantization (`FlashInfer #1924`: **5.7×** faster, `0.031 ms` on GB300). For 4-bit KV, apply block-64 orthogonal Walsh-Hadamard rotation to `Q` and `K` post-RoPE (and `V` paired with attention output inverse rotation) before `TQ4` codebook packing.
-5. **Prune VLM visual tokens *outside* the LLM engine while preserving 3D `mRoPE` (`TRT-Edge 2add2e29`, `LiteRT-LM d2dfe3aa`)**:
-   - Batch-encode images, **immediately evict/unwire ViT weights** before LLM prefill scratch activates, and drop `25–50%` redundant visual embeddings via `DART` while keeping each surviving token's original uncompacted `(t, h, w)` 3D `mRoPE` coordinates.
+1. **Inventory state before building a prefix cache.** Global key/value and multi-head latent attention (MLA) can rewind by cursor; a wrapped SWA ring can only fork if all required rows still exist; recurrent or draft-coupled state needs its exact saved endpoint (`forkable_at`). Store layout/dtype/positions and co-restore any drafter or sparse-index sidecar at the same committed epoch.
+2. **Implement both directions of `PromptTrie` lookup.** Walk compressed token runs for the deepest legal shorter prefix or a longer exact superset. Only cursor trim is constant time per eligible layer; traversal and page reference cleanup are not. Fork immutable references, copy on first write to a shared tail, retain useful intermediate hybrid checkpoints, and coalesce concurrent identical prefix fills without parking duplicate slabs. Chain keys with tenant salt, model digest/reload epoch, tokenizer/template and numeric identity, stable low-rank adapter (LoRA) identity/version, token IDs, and positioned media digests.
+3. **Tier only reusable state.** `HiRadixCache`: video random-access memory (VRAM) → non-uniform memory access (NUMA)-local pinned dynamic RAM (DRAM) → Non-Volatile Memory Express (NVMe) or distributed storage. NVIDIA Inference Transfer Library (NIXL) provides the data transport, e.g., via remote direct memory access (RDMA). Have decode advertise resident prefix hashes, move only missing suffix pages, and publish newly committed reusable decode deltas after their producer events. Make target/sidecar restoration atomic. Use expiry/recency (time-aware least-recently-used, TLRU), probation/protected segments (segmented LRU, SLRU) and measured replay value before competing for memory.
+4. **Allocate and reclaim by layout.** Use raw byte pages; vLLM `CanonicalKVCaches` uses a least common multiple (LCM) of compatible group page sizes. Budget padding; `fill(0)` when recycling incompatible state. Snap intermediate prefill chunks to page boundaries where legal. Maintain transposed sequence-membership bitmaps → `kv_rows` instead of moving fragmented KV bytes. Reclaim a shared SWA cell only when *every* owner is past its legal window and all in-flight readers finish. Save a committed boundary with `keepInterruptedPrefill` before yielding background input work. For a supported coordinate-only context shift, `seq_add`/`seq_div` rephase keys via RoPE delta; never use it to erase causal dependencies.
+5. **Install all eight reasoning controls.** Use actual rendered and tokenized history, not substring matching.
+   1. Probe the Jinja template with three U+E000 renders (last message, last user, synthetic next turn); measure exact token divergence and test tool-only continuations.
+   2. Capture the immutable pre-think checkpoint (`mlx-lm #911`), including live ring, recurrent state, and coupled draft state.
+   3. Apply `NO_OFFLOAD` to proven dead decode ranges (`vLLM #43797`); block publication of mixed stable/ephemeral payloads.
+   4. On end-of-sequence (EOS), signal completion immediately; re-render, rewind and asynchronously prefill only the retained suffix (`LiteRT-LM c3724b0d`), or lazily refill on the next turn.
+   5. Track prompt end, reasoning open, reasoning close, and turn end as semantic events; separately retain Basalt's useful rendered root/media/turn prefix cuts.
+   6. Switch `PhaseSampler` from `thinking_temp` to `answer_temp` on the complete close marker. Reserve answer room plus closure tokens.
+   7. Latch soft-stop at a commit boundary and inject the exact `</think>` sequence into live decode without replay of reasoning. Use `OverlayTokenLogitMask` to preserve one allowed logit in constant *additional* work; a forced marker still needs a forced-token policy.
+   8. Admit only stable checkpoints to geometry-verified scoped `.stratapc`/peer NVMe stores; reject incompatible, partial, or expired records.
+6. **Quantize the cold global tail after memory layout is correct.** Keep bounded rings and a measured recent global window in FP16 or brain floating point (BF16); rotate post-RoPE query and key together, pair value rotation with a final inverse, and pack the cold tail to TQ4. Try 8-bit floating point (FP8) where fused dequantization or native hardware pays. Alias cross-layer donor pages or native `K=V` storage only where the model contract agrees; rotate on read if the shared representation is unrotated.
+7. **Preserve multimodal geometry.** Batch the vision transformer (ViT) encoding, then release encoder leases before language model prefill peaks. Prune redundant embeddings before the compiled engine only with a quality gate; hash actual media plus the surviving original three-dimensional multimodal RoPE (3D mRoPE) coordinates, never compacted coordinates.
 
-### Reference 3-Phase `<think>` KV Lifecycle
+### Naive (Slow/Broken) vs. Optimized (Fast/Exact)
 
 ```python
-def run_reasoning_turn_with_zero_stall_compaction(engine, radix_trie, prompt_ids):
-    prefix_state, delta_ids = radix_trie.match_or_trim_superset(prompt_ids)
-    state = engine.prefill(prefix_state, delta_ids)
+# Naive: exact full-turn lookup, full-context windows, and invalid answer rows
+state = prefill(full_render.ids, cache.get(full_render.hash))
+trace, reply = decode(state)
+cache.offload(state)  # all decode rows, even if next turn strips trace
+emit_done(reply)
+```
 
-    # Phase 1: Lightweight O(1) cursor + SWA/GDN boundary snapshot right before <think>
-    c_pre = state.snapshot_boundary()
-    state.set_allocation_tag(ephemeral_no_offload=True)  # Phase 2: skip PCIe/NVMe KV offload
-
-    think_ids, answer_ids = engine.decode_until_eos_splitting_think(state)
-    emit_to_caller_immediately(answer_ids)               # 0 ms turn-end latency!
-
-    # Phase 3: Free ephemeral <think> pages & refill [Answer] at contiguous RoPE positions [P .. P+A)
-    state.free_ephemeral_pages()
-    engine.enqueue_low_priority_refill(
-        base_snapshot=c_pre,
-        tokens=answer_ids,
-        on_done=lambda clean_state: radix_trie.insert(prompt_ids + answer_ids, clean_state),
-    )
+```python
+# Optimized: guarded fork, live reasoning, then publish only verified state
+plan = probe_and_tokenize(template, history)
+prefix = trie.longest_legal_fork(plan.scoped_key, plan.ids)
+live = prefill_suffix(prefix, plan.ids)
+pre = snapshot_before_first_divergence(live, plan)
+reply = decode_with_phase_budget(live, ephemeral_policy=plan.policy)
+emit_done(reply)  # no cache I/O or executor lock on this path
+def publish_retained():
+    retained = tokenize(render_next_history(history, reply))
+    base = longest_matching_checkpoint(retained, pre)
+    clean = prefill_suffix(base, retained)  # canonical positions and causal history
+    publish_if_current_and_complete(retained.scoped_key, clean)
+enqueue_or_defer(publish_retained)
 ```
 
 ## Cross-Engine Evidence
 
-| Runtime | Commit / PR | Mechanism | Measured Result |
-| :--- | :--- | :--- | :--- |
-| `vLLM` | `#43797`, `#56492` | Skip `<think>` KV offload + `cuMemMap` virtual KV pool | **-50% to -80%** PCIe offload writes; zero graph pointer invalidation |
-| `LiteRT-LM` | `c3724b0d`, `d2dfe3aa` | Async post-turn `<thought>` refill + post-encode ViT eviction | **`0 ms`** user turn-end latency; **100%** next-turn prefix hit |
-| `mlx-lm` | `#911` (`2105aaf`) | Bidirectional `PromptTrie` superset trim + `<think>` checkpoint | Instant multi-branch edit hits + bounded multi-turn reasoning KV |
-| `SGLang` | `#19746`, `#30393` | `HiRadixCache` decode-side delta NIXL RDMA + sidecar co-restore | **-50% TTFT** on multi-turn agentic serving |
-| `ExecuTorch` & `llama.cpp` | `#19866`, `#21038` | `TQ4` 4-bit codebook KV + online Walsh-Hadamard KV rotation | **`64K` context** on mobile RAM with `<3%` accuracy loss |
+| Runtime / source | Mechanism and observed result (fixtures, not guarantees) |
+|---|---|
+| mlx-lm `#625`, `#911` (`2105aaf`) | Superset cursor trim, stable pre-think pin; next turn reuses stable prompt, not the old answer KV. |
+| SGLang `#19746`, `#30393`; Magnitude `#309` | Decode-local delta reuse and sidecars; tiered serving around 50% lower warm TTFT on a 4K-prefix case. Magnitude warm hit 11.54 → 0.194 s (59.4×); no Magnitude on-disk prefix format. |
+| vLLM `#43797`, `#37853`, `#56492`; LiteRT-LM `c3724b0d` | 50–80% less host write traffic on stripping fixtures; byte pool and stable virtual addresses; zero added completion-path refill latency with 100% retained-prefix hits **if** refill finishes in time. |
+| TensorRT-Edge-LLM bounded SWA; llama.cpp `#29510`, `#32309`; TensorFold `93a2e93ec` | Over 70% lower KV footprint on SWA-heavy Gemma 4; no physical defrag; multi-owner reclaim; yielded prefill resumes (2.576 → 0.163 s fixture). |
+| ExecuTorch `#19866`; llama.cpp `#21038`; FlashInfer `#1924` | TQ4 Gemma 4 31B at 64K context; transform protects outlier tails; fused RoPE+FP8 0.178 → 0.031 ms on GB300. |
+| TensorRT-Edge-LLM `2add2e29`; LiteRT-LM `d2dfe3aa` | 25%/50% visual pruning gave 1.32×/1.95× TTFT speedup on Thor; coordinates preserved, semantic parity must still be measured. |
 
 ## Anti-Patterns & Reverted Traps
 
-- **Compacting `<think>` tokens in-place without re-computing `[Answer]` RoPE (`vLLM #43797`)**: Simply concatenating KV blocks from $[0..P)$ and $[P+R .. P+R+A)$ leaves `[Answer]` keys encoded with RoPE angles shifted by $+R$, silently corrupting multi-turn attention; always refill `[Answer]` from `C_pre`.
-- **Wrapping `KVCache` tensors in growing slice views inside compiled graphs (`mlx-core #5061`)**: Re-triggers graph/cuDNN compilation every token (`39.4 ms -> 0.37 ms`, **106×** speedup once unwrapped to capacity-padded buffers + scalar/device `offset`).
-- **Compressing SWA ring buffers to 4-bit**: SWA rings are already tiny ($O(W)$); quantizing them adds dequant overhead for negligible RAM savings — compress only global $O(L)$ KV layers.
+- Never splice the original answer after trace deletion, even if you can unrotate/rephase its keys; the original answer attended to the missing trace.
+- Raw markers in user content, split delimiters, tool-only retention, and rewritten template separators all defeat naive trim rules. Fall back to the exact common rendered prefix.
+- Do not trim wrapped rings or recurrent checkpoints by changing their cursor. Do not evict an in-flight reader, reuse stale sidecars, or reclaim a multi-owner cell when only the fastest owner advances.
+- A growing tensor slice inside a captured graph can compile again every token (`mlx-core #5061`, 39.4 → 0.37 ms after capacity keying). Use stable backing storage plus a valid-length cursor and masks.
+- Never reset poisoned or retyped storage by multiplying by zero. Do not blindly quantize small rings; software FP8 unpack regressed RDNA4 by 17% and M5 Max by 12% on fixtures.
 
 ## Verification Contract
 
-1. Multi-turn `<think>` test: run a 3-turn reasoning dialogue stripping `<think>` blocks between turns and assert **exact logit/token parity** (`cosine > 0.999`) against a fresh full-history prefill of `[Turn1_User, Turn1_Ans, Turn2_User, Turn2_Ans, Turn3_User]`.
-2. Speculative SWA ring test: force `0` accepted draft tokens at `pos > W` and assert zero corruption of `(pos - W) .. pos` ring entries.
-3. Verify zero unreferenced prefix-trie memory leaks after `1,000` randomized branch/evict cycles.
+1. Compare three cold/warm turns, edits and tool loops against fresh prefill of the **exact** next render; test both retained and stripped traces. Require token and cache parity where promised; cosine above 0.999 is a diagnostic, not exactness. Compare expected probability tails for lossy paths.
+2. At ring wrap, force zero, partial, and full speculative acceptance; combine two owners with different cursors and an in-flight lease. Assert live rows, sidecars and logits match serial replay; enforce the window allocation bound.
+3. Randomize at least 1,000 branch/reclaim cycles. Audit page ownership, cross-tenant/model/adapter/media misses, byte geometry, and corrupted disk rejection. Test that a refill racing a new turn cannot publish stale state.
+4. Report cold/warm TTFT, offload and restore bytes by tier, resume cost, completion delay and next-turn ready rate. With compression/pruning, sweep long-context needle retrieval, perplexity and visual geometry; roll back on task-tail regression despite aggregate gains.

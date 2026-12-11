@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
-<svg aria-labelledby="title desc" xmlns="http://www.w3.org/2000/svg" width="1200" height="884" viewBox="0 0 1200 884" role="img">
+<svg aria-labelledby="title desc" xmlns="http://www.w3.org/2000/svg" width="1200" height="908" viewBox="0 0 1200 908" role="img">
   <title id="title">What surprised an inference-runtime engineer?</title>
-  <desc id="desc">Histogram across the full 0 to 10 score scale; all 27 skill scores ranked with flagship callouts; and a scatterplot of conventional-wisdom reversal versus undocumented physics.</desc>
+  <desc id="desc">Histogram across the full 0 to 10 score scale; all 28 skill scores ranked with flagship callouts; and a scatterplot of conventional-wisdom reversal versus undocumented physics.</desc>
   <style>
       svg { color-scheme: light dark; background: #ecf1f6; font-family: system-ui, sans-serif;
         --bg: #ecf1f6; --panel: #ffffff; --ink: #17283b; --muted: #4b5e71;
@@ -19,7 +19,7 @@
       .section { font-size: 10px; font-weight: 700; letter-spacing: .9px; fill: var(--muted); }
       .label { font-size: 11px; fill: var(--muted); }
       .small { font-size: 10px; fill: var(--muted); }
-      .skill { font: 9.5px ui-monospace, Consolas, monospace; }
+      .skill { font: 9.2px ui-monospace, Consolas, monospace; }
       .callout { font-size: 9.4px; fill: var(--muted); }
       .score { font-size: 11px; font-weight: 700; }
       .axis { stroke: var(--grid); stroke-width: 1; }
@@ -30,10 +30,10 @@
       .t1 { fill: var(--t1); } .t2 { fill: var(--t2); }
       .t3 { fill: var(--t3); } .t4 { fill: var(--t4); }
     </style>
-  <rect x="0" y="0" width="1200" height="884" rx="0" fill="var(--bg)" />
+  <rect x="0" y="0" width="1200" height="908" rx="0" fill="var(--bg)" />
   <text x="26" y="29" class="section" text-anchor="start">INFERENCE RUNTIME   /   INDEPENDENT CORPUS AUDIT</text>
   <text x="26" y="62" class="hero" text-anchor="start">What surprised an inference-runtime engineer?</text>
-  <text x="26" y="86" class="headline" text-anchor="start">27 tracked skills across 14 engine families  ·  1 Router + 14 Common + 12 Platform (7 tracks)</text>
+  <text x="26" y="86" class="headline" text-anchor="start">28 tracked skills across 14 engine families  ·  1 Router + 15 Common + 12 Platform (7 tracks)</text>
   <rect x="760" y="29" width="96" height="57" rx="8" fill="var(--panel)" />
   <text x="772" y="49" class="section" text-anchor="start">MEAN</text>
   <text x="772" y="73" class="metric" text-anchor="start">7.76</text>
@@ -42,7 +42,7 @@
   <text x="874" y="73" class="metric" text-anchor="start">8.1</text>
   <rect x="964" y="29" width="96" height="57" rx="8" fill="var(--panel)" />
   <text x="976" y="49" class="section" text-anchor="start">POP. SD</text>
-  <text x="976" y="73" class="metric" text-anchor="start">1.86</text>
+  <text x="976" y="73" class="metric" text-anchor="start">1.82</text>
   <rect x="1066" y="29" width="108" height="57" rx="8" fill="var(--panel)" />
   <text x="1078" y="49" class="section" text-anchor="start">RANGE</text>
   <text x="1078" y="73" class="metric" text-anchor="start">1.0–9.8</text>
@@ -82,10 +82,10 @@
       <title>6 to 7, Tier 3: 1</title>
     </rect>
     <text x="263.5" y="271" class="score" text-anchor="middle">2</text>
-    <rect x="283.5" y="243" width="22" height="55" rx="0" fill="currentColor" class="t3" data-bin="7" data-tier="3" data-count="5">
-      <title>7 to 8, Tier 3: 5</title>
+    <rect x="283.5" y="232" width="22" height="66" rx="0" fill="currentColor" class="t3" data-bin="7" data-tier="3" data-count="6">
+      <title>7 to 8, Tier 3: 6</title>
     </rect>
-    <text x="294.5" y="238" class="score" text-anchor="middle">5</text>
+    <text x="294.5" y="227" class="score" text-anchor="middle">6</text>
     <rect x="314.5" y="254" width="22" height="44" rx="0" fill="currentColor" class="t3" data-bin="8" data-tier="3" data-count="4">
       <title>8 to 9, Tier 3: 4</title>
     </rect>
@@ -114,14 +114,14 @@
     <rect x="132" y="352" width="8" height="8" rx="2" fill="currentColor" class="t2" />
     <text x="144" y="360" class="small" text-anchor="start">T2 · 3 skills</text>
     <rect x="220" y="352" width="8" height="8" rx="2" fill="currentColor" class="t3" />
-    <text x="232" y="360" class="small" text-anchor="start">T3 · 10 skills</text>
+    <text x="232" y="360" class="small" text-anchor="start">T3 · 11 skills</text>
     <rect x="308" y="352" width="8" height="8" rx="2" fill="currentColor" class="t4" />
     <text x="320" y="360" class="small" text-anchor="start">T4 · 12 skills</text>
   </g>
-  <g role="group" aria-label="B. All 27 skills ranked by weighted surprise">
-    <title>B. All 27 skills ranked by weighted surprise</title>
-    <rect x="414" y="112" width="760" height="725" rx="12" fill="var(--panel)" />
-    <text x="432" y="142" class="paneltitle" text-anchor="start">B  |  All 27 skills, ranked</text>
+  <g role="group" aria-label="B. All 28 skills ranked by weighted surprise">
+    <title>B. All 28 skills ranked by weighted surprise</title>
+    <rect x="414" y="112" width="760" height="749" rx="12" fill="var(--panel)" />
+    <text x="432" y="142" class="paneltitle" text-anchor="start">B  |  All 28 skills, ranked</text>
     <circle cx="877" cy="138" r="4" class="mark common" />
     <text x="886" y="142" class="small" text-anchor="start">Common</text>
     <polygon points="973.0000,134.0000 977.0000,138.0000 973.0000,142.0000 969.0000,138.0000" class="mark platform" />
@@ -193,8 +193,8 @@
       <text x="445" y="311.5" class="small" text-anchor="end">6</text>
       <text x="457" y="311.5" class="skill" text-anchor="start">kv-quantization-and-tail-accuracy</text>
       <line x1="729" y1="308" x2="925" y2="308" class="axis" />
-      <line x1="729" y1="308" x2="905.4" y2="308" class="stem common" data-score-span="true" />
-      <circle cx="905.4" cy="308" r="4.4" class="mark common" />
+      <line x1="729" y1="308" x2="905.40" y2="308" class="stem common" data-score-span="true" />
+      <circle cx="905.40" cy="308" r="4.4" class="mark common" />
       <text x="953" y="311.5" class="score" text-anchor="middle">9.0</text>
       <text x="984" y="311.5" class="callout" text-anchor="start">FP8 reverses by GPU</text>
     </g>
@@ -256,8 +256,8 @@
       <text x="445" y="455.5" class="small" text-anchor="end">12</text>
       <text x="457" y="455.5" class="skill" text-anchor="start">liveness-safe-graph-fusion-and-arenas</text>
       <line x1="729" y1="452" x2="925" y2="452" class="axis" />
-      <line x1="729" y1="452" x2="895.6" y2="452" class="stem common" data-score-span="true" />
-      <circle cx="895.6" cy="452" r="4.4" class="mark common" />
+      <line x1="729" y1="452" x2="895.60" y2="452" class="stem common" data-score-span="true" />
+      <circle cx="895.60" cy="452" r="4.4" class="mark common" />
       <text x="953" y="455.5" class="score" text-anchor="middle">8.5</text>
       <text x="984" y="455.5" class="callout" text-anchor="start">madvise reverts patch</text>
     </g>
@@ -298,136 +298,146 @@
       <text x="445" y="551.5" class="small" text-anchor="end">16</text>
       <text x="457" y="551.5" class="skill" text-anchor="start">multi-agent-program-scheduling-and-tool-wait-kv</text>
       <line x1="729" y1="548" x2="925" y2="548" class="axis" />
-      <line x1="729" y1="548" x2="885.8" y2="548" class="stem common" data-score-span="true" />
-      <circle cx="885.8" cy="548" r="4.4" class="mark common" />
+      <line x1="729" y1="548" x2="885.80" y2="548" class="stem common" data-score-span="true" />
+      <circle cx="885.80" cy="548" r="4.4" class="mark common" />
       <text x="953" y="551.5" class="score" text-anchor="middle">8.0</text>
       <text x="984" y="551.5" class="callout" text-anchor="start">Fairness can collapse goodput</text>
     </g>
     <rect x="425" y="562" width="738" height="21" rx="4" fill="var(--zebra)" />
+    <g id="rank-multimodal-vision-audio-and-ple-disaggregation" data-score="7.9">
+      <title>multimodal-vision-audio-and-ple-disaggregation 7.9: Pruning vision tokens after 3D-mRoPE silently scrambles spatial coordinates, while ANE ViT wins 8× on phone silicon yet ties on desktop Max GPUs.</title>
+      <text x="445" y="575.5" class="small" text-anchor="end">17</text>
+      <text x="457" y="575.5" class="skill" text-anchor="start">multimodal-vision-audio-and-ple-disaggregation</text>
+      <line x1="729" y1="572" x2="925" y2="572" class="axis" />
+      <line x1="729" y1="572" x2="883.84" y2="572" class="stem common" data-score-span="true" />
+      <circle cx="883.84" cy="572" r="4.4" class="mark common" />
+      <text x="953" y="575.5" class="score" text-anchor="middle">7.9</text>
+      <text x="984" y="575.5" class="callout" text-anchor="start">Pre-RoPE prune + bimodal ViT</text>
+    </g>
     <g id="rank-hybrid-recurrent-and-sparse-attention" data-score="7.8">
       <title>hybrid-recurrent-and-sparse-attention 7.8: Per-tile small maxima do not bound total mass; global Skip-Softmax degraded hybrid retrieval in the corpus, requiring a per-layer mass-share gate.</title>
-      <text x="445" y="575.5" class="small" text-anchor="end">17</text>
-      <text x="457" y="575.5" class="skill" text-anchor="start">hybrid-recurrent-and-sparse-attention</text>
-      <line x1="729" y1="572" x2="925" y2="572" class="axis" />
-      <line x1="729" y1="572" x2="881.88" y2="572" class="stem common" data-score-span="true" />
-      <circle cx="881.88" cy="572" r="4.4" class="mark common" />
-      <text x="953" y="575.5" class="score" text-anchor="middle">7.8</text>
-      <text x="984" y="575.5" class="callout" text-anchor="start">Sparse softmax hurts retrieval</text>
-    </g>
-    <g id="rank-intel-xe2-sycl-and-webgpu-streaming" data-score="7.8">
-      <title>intel-xe2-sycl-and-webgpu-streaming 7.8: Remapping grid axes can make query rows share a hot L2 slice instead of re-reading the whole KV set per row.</title>
       <text x="445" y="599.5" class="small" text-anchor="end">18</text>
-      <text x="457" y="599.5" class="skill" text-anchor="start">intel-xe2-sycl-and-webgpu-streaming</text>
+      <text x="457" y="599.5" class="skill" text-anchor="start">hybrid-recurrent-and-sparse-attention</text>
       <line x1="729" y1="596" x2="925" y2="596" class="axis" />
-      <line x1="729" y1="596" x2="881.88" y2="596" class="stem platform" data-score-span="true" />
-      <polygon points="881.8800,591.6000 886.2800,596.0000 881.8800,600.4000 877.4800,596.0000" class="mark platform" />
+      <line x1="729" y1="596" x2="881.88" y2="596" class="stem common" data-score-span="true" />
+      <circle cx="881.88" cy="596" r="4.4" class="mark common" />
       <text x="953" y="599.5" class="score" text-anchor="middle">7.8</text>
-      <text x="984" y="599.5" class="callout" text-anchor="start">Grid order rescues KV reuse</text>
+      <text x="984" y="599.5" class="callout" text-anchor="start">Sparse softmax hurts retrieval</text>
     </g>
     <rect x="425" y="610" width="738" height="21" rx="4" fill="var(--zebra)" />
+    <g id="rank-intel-xe2-sycl-and-webgpu-streaming" data-score="7.8">
+      <title>intel-xe2-sycl-and-webgpu-streaming 7.8: Remapping grid axes can make query rows share a hot L2 slice instead of re-reading the whole KV set per row.</title>
+      <text x="445" y="623.5" class="small" text-anchor="end">19</text>
+      <text x="457" y="623.5" class="skill" text-anchor="start">intel-xe2-sycl-and-webgpu-streaming</text>
+      <line x1="729" y1="620" x2="925" y2="620" class="axis" />
+      <line x1="729" y1="620" x2="881.88" y2="620" class="stem platform" data-score-span="true" />
+      <polygon points="881.8800,615.6000 886.2800,620.0000 881.8800,624.4000 877.4800,620.0000" class="mark platform" />
+      <text x="953" y="623.5" class="score" text-anchor="middle">7.8</text>
+      <text x="984" y="623.5" class="callout" text-anchor="start">Grid order rescues KV reuse</text>
+    </g>
     <g id="rank-moe-routing-and-out-of-core-streaming" data-score="7.8">
       <title>moe-routing-and-out-of-core-streaming 7.8: Symmetric wire rounding is mandatory for TP MoE: local full precision can make identical ranks choose different experts or hang.</title>
-      <text x="445" y="623.5" class="small" text-anchor="end">19</text>
-      <text x="457" y="623.5" class="skill" text-anchor="start">moe-routing-and-out-of-core-streaming</text>
-      <line x1="729" y1="620" x2="925" y2="620" class="axis" />
-      <line x1="729" y1="620" x2="881.88" y2="620" class="stem common" data-score-span="true" />
-      <circle cx="881.88" cy="620" r="4.4" class="mark common" />
-      <text x="953" y="623.5" class="score" text-anchor="middle">7.8</text>
-      <text x="984" y="623.5" class="callout" text-anchor="start">One ULP splits TP ranks</text>
-    </g>
-    <g id="rank-adaptive-speculative-decoding" data-score="7.7">
-      <title>adaptive-speculative-decoding 7.7: A reported 5.9% faster verifier shifted the adaptive depth heuristic and cut served two-stream throughput by 3.2%.</title>
       <text x="445" y="647.5" class="small" text-anchor="end">20</text>
-      <text x="457" y="647.5" class="skill" text-anchor="start">adaptive-speculative-decoding</text>
+      <text x="457" y="647.5" class="skill" text-anchor="start">moe-routing-and-out-of-core-streaming</text>
       <line x1="729" y1="644" x2="925" y2="644" class="axis" />
-      <line x1="729" y1="644" x2="879.92" y2="644" class="stem common" data-score-span="true" />
-      <circle cx="879.92" cy="644" r="4.4" class="mark common" />
-      <text x="953" y="647.5" class="score" text-anchor="middle">7.7</text>
-      <text x="984" y="647.5" class="callout" text-anchor="start">Faster verify, slower decode</text>
+      <line x1="729" y1="644" x2="881.88" y2="644" class="stem common" data-score-span="true" />
+      <circle cx="881.88" cy="644" r="4.4" class="mark common" />
+      <text x="953" y="647.5" class="score" text-anchor="middle">7.8</text>
+      <text x="984" y="647.5" class="callout" text-anchor="start">One ULP splits TP ranks</text>
     </g>
     <rect x="425" y="658" width="738" height="21" rx="4" fill="var(--zebra)" />
-    <g id="rank-attention-kernel-scheduling-and-split-kv" data-score="7.7">
-      <title>attention-kernel-scheduling-and-split-kv 7.7: Reverse absorbed MLA&#x27;s K slice order to leave the shared K/V latent in SRAM and eliminate separate global V loads.</title>
+    <g id="rank-adaptive-speculative-decoding" data-score="7.7">
+      <title>adaptive-speculative-decoding 7.7: A reported 5.9% faster verifier shifted the adaptive depth heuristic and cut served two-stream throughput by 3.2%.</title>
       <text x="445" y="671.5" class="small" text-anchor="end">21</text>
-      <text x="457" y="671.5" class="skill" text-anchor="start">attention-kernel-scheduling-and-split-kv</text>
+      <text x="457" y="671.5" class="skill" text-anchor="start">adaptive-speculative-decoding</text>
       <line x1="729" y1="668" x2="925" y2="668" class="axis" />
       <line x1="729" y1="668" x2="879.92" y2="668" class="stem common" data-score-span="true" />
       <circle cx="879.92" cy="668" r="4.4" class="mark common" />
       <text x="953" y="671.5" class="score" text-anchor="middle">7.7</text>
-      <text x="984" y="671.5" class="callout" text-anchor="start">Reverse K, zero V loads</text>
+      <text x="984" y="671.5" class="callout" text-anchor="start">Faster verify, slower decode</text>
     </g>
-    <g id="rank-determinism-batch-invariance-and-autotuning" data-score="6.9">
-      <title>determinism-batch-invariance-and-autotuning 6.9: Associative integer accumulation or a last-arriver ordered CTA epilogue can preserve exact Split-K without a second reduction launch.</title>
+    <g id="rank-attention-kernel-scheduling-and-split-kv" data-score="7.7">
+      <title>attention-kernel-scheduling-and-split-kv 7.7: Reverse absorbed MLA&#x27;s K slice order to leave the shared K/V latent in SRAM and eliminate separate global V loads.</title>
       <text x="445" y="695.5" class="small" text-anchor="end">22</text>
-      <text x="457" y="695.5" class="skill" text-anchor="start">determinism-batch-invariance-and-autotuning</text>
+      <text x="457" y="695.5" class="skill" text-anchor="start">attention-kernel-scheduling-and-split-kv</text>
       <line x1="729" y1="692" x2="925" y2="692" class="axis" />
-      <line x1="729" y1="692" x2="864.24" y2="692" class="stem common" data-score-span="true" />
-      <circle cx="864.24" cy="692" r="4.4" class="mark common" />
-      <text x="953" y="695.5" class="score" text-anchor="middle">6.9</text>
-      <text x="984" y="695.5" class="callout" text-anchor="start">One kernel, exact Split-K</text>
+      <line x1="729" y1="692" x2="879.92" y2="692" class="stem common" data-score-span="true" />
+      <circle cx="879.92" cy="692" r="4.4" class="mark common" />
+      <text x="953" y="695.5" class="score" text-anchor="middle">7.7</text>
+      <text x="984" y="695.5" class="callout" text-anchor="start">Reverse K, zero V loads</text>
     </g>
     <rect x="425" y="706" width="738" height="21" rx="4" fill="var(--zebra)" />
+    <g id="rank-determinism-batch-invariance-and-autotuning" data-score="6.9">
+      <title>determinism-batch-invariance-and-autotuning 6.9: Associative integer accumulation or a last-arriver ordered CTA epilogue can preserve exact Split-K without a second reduction launch.</title>
+      <text x="445" y="719.5" class="small" text-anchor="end">23</text>
+      <text x="457" y="719.5" class="skill" text-anchor="start">determinism-batch-invariance-and-autotuning</text>
+      <line x1="729" y1="716" x2="925" y2="716" class="axis" />
+      <line x1="729" y1="716" x2="864.24" y2="716" class="stem common" data-score-span="true" />
+      <circle cx="864.24" cy="716" r="4.4" class="mark common" />
+      <text x="953" y="719.5" class="score" text-anchor="middle">6.9</text>
+      <text x="984" y="719.5" class="callout" text-anchor="start">One kernel, exact Split-K</text>
+    </g>
     <g id="rank-radix-kv-prefix-and-swa-caching" data-score="6.2">
       <title>radix-kv-prefix-and-swa-caching 6.2: Render three synthetic template probes, snapshot before reasoning, keep stripped pages ephemeral, then replay only the visible answer to restore positions and next-turn cache reuse.</title>
-      <text x="445" y="719.5" class="small" text-anchor="end">23</text>
-      <text x="457" y="719.5" class="skill" text-anchor="start">radix-kv-prefix-and-swa-caching</text>
-      <line x1="729" y1="716" x2="925" y2="716" class="axis" />
-      <line x1="729" y1="716" x2="850.52" y2="716" class="stem common" data-score-span="true" />
-      <circle cx="850.52" cy="716" r="4.4" class="mark common" />
-      <text x="953" y="719.5" class="score" text-anchor="middle">6.2</text>
-      <text x="984" y="719.5" class="callout" text-anchor="start">Replay answer after &lt;think&gt;</text>
-    </g>
-    <g id="rank-zero-bubble-async-pipeline-and-sampling" data-score="5.9">
-      <title>zero-bubble-async-pipeline-and-sampling 5.9: A nonfinal chunk can stop inside the final transformer block immediately after its state write; peel to one row before final output projection and FFN even on the final chunk.</title>
       <text x="445" y="743.5" class="small" text-anchor="end">24</text>
-      <text x="457" y="743.5" class="skill" text-anchor="start">zero-bubble-async-pipeline-and-sampling</text>
+      <text x="457" y="743.5" class="skill" text-anchor="start">radix-kv-prefix-and-swa-caching</text>
       <line x1="729" y1="740" x2="925" y2="740" class="axis" />
-      <line x1="729" y1="740" x2="844.64" y2="740" class="stem common" data-score-span="true" />
-      <circle cx="844.64" cy="740" r="4.4" class="mark common" />
-      <text x="953" y="743.5" class="score" text-anchor="middle">5.9</text>
-      <text x="984" y="743.5" class="callout" text-anchor="start">Skip final-block prompt work</text>
+      <line x1="729" y1="740" x2="850.52" y2="740" class="stem common" data-score-span="true" />
+      <circle cx="850.52" cy="740" r="4.4" class="mark common" />
+      <text x="953" y="743.5" class="score" text-anchor="middle">6.2</text>
+      <text x="984" y="743.5" class="callout" text-anchor="start">Replay answer after &lt;think&gt;</text>
     </g>
     <rect x="425" y="754" width="738" height="21" rx="4" fill="var(--zebra)" />
+    <g id="rank-zero-bubble-async-pipeline-and-sampling" data-score="5.9">
+      <title>zero-bubble-async-pipeline-and-sampling 5.9: A nonfinal chunk can stop inside the final transformer block immediately after its state write; peel to one row before final output projection and FFN even on the final chunk.</title>
+      <text x="445" y="767.5" class="small" text-anchor="end">25</text>
+      <text x="457" y="767.5" class="skill" text-anchor="start">zero-bubble-async-pipeline-and-sampling</text>
+      <line x1="729" y1="764" x2="925" y2="764" class="axis" />
+      <line x1="729" y1="764" x2="844.64" y2="764" class="stem common" data-score-span="true" />
+      <circle cx="844.64" cy="764" r="4.4" class="mark common" />
+      <text x="953" y="767.5" class="score" text-anchor="middle">5.9</text>
+      <text x="984" y="767.5" class="callout" text-anchor="start">Skip final-block prompt work</text>
+    </g>
     <g id="rank-m-regime-matmul-and-quant-ladders" data-score="5.7">
       <title>m-regime-matmul-and-quant-ladders 5.7: More aggressive W4A4 can make small-M decode both slower and less accurate; sharing its physical weight layout with W4A16/W4A8 avoids storing two copies.</title>
-      <text x="445" y="767.5" class="small" text-anchor="end">25</text>
-      <text x="457" y="767.5" class="skill" text-anchor="start">m-regime-matmul-and-quant-ladders</text>
-      <line x1="729" y1="764" x2="925" y2="764" class="axis" />
-      <line x1="729" y1="764" x2="840.72" y2="764" class="stem common" data-score-span="true" />
-      <circle cx="840.72" cy="764" r="4.4" class="mark common" />
-      <text x="953" y="767.5" class="score" text-anchor="middle">5.7</text>
-      <text x="984" y="767.5" class="callout" text-anchor="start">W4A4 loses at small M</text>
-    </g>
-    <g id="rank-five-gate-verification-and-negative-results" data-score="4.0">
-      <title>five-gate-verification-and-negative-results 4.0: A teacher-forced cosine pass can conceal substantial multiplicative drift, and a passing state comparison can conceal an MoE expert tie flip; check norm and route/output boundaries.</title>
       <text x="445" y="791.5" class="small" text-anchor="end">26</text>
-      <text x="457" y="791.5" class="skill" text-anchor="start">five-gate-verification-and-negative-results</text>
+      <text x="457" y="791.5" class="skill" text-anchor="start">m-regime-matmul-and-quant-ladders</text>
       <line x1="729" y1="788" x2="925" y2="788" class="axis" />
-      <line x1="729" y1="788" x2="807.4" y2="788" class="stem common" data-score-span="true" />
-      <circle cx="807.4" cy="788" r="4.4" class="mark common" />
-      <text x="953" y="791.5" class="score" text-anchor="middle">4.0</text>
-      <text x="984" y="791.5" class="callout" text-anchor="start">Cosine misses scale drift</text>
+      <line x1="729" y1="788" x2="840.72" y2="788" class="stem common" data-score-span="true" />
+      <circle cx="840.72" cy="788" r="4.4" class="mark common" />
+      <text x="953" y="791.5" class="score" text-anchor="middle">5.7</text>
+      <text x="984" y="791.5" class="callout" text-anchor="start">W4A4 loses at small M</text>
     </g>
     <rect x="425" y="802" width="738" height="21" rx="4" fill="var(--zebra)" />
+    <g id="rank-five-gate-verification-and-negative-results" data-score="4.0">
+      <title>five-gate-verification-and-negative-results 4.0: A teacher-forced cosine pass can conceal substantial multiplicative drift, and a passing state comparison can conceal an MoE expert tie flip; check norm and route/output boundaries.</title>
+      <text x="445" y="815.5" class="small" text-anchor="end">27</text>
+      <text x="457" y="815.5" class="skill" text-anchor="start">five-gate-verification-and-negative-results</text>
+      <line x1="729" y1="812" x2="925" y2="812" class="axis" />
+      <line x1="729" y1="812" x2="807.40" y2="812" class="stem common" data-score-span="true" />
+      <circle cx="807.40" cy="812" r="4.4" class="mark common" />
+      <text x="953" y="815.5" class="score" text-anchor="middle">4.0</text>
+      <text x="984" y="815.5" class="callout" text-anchor="start">Cosine misses scale drift</text>
+    </g>
     <g id="rank-router" data-score="1.0">
       <title>router 1.0: A unified-memory marketing label hides opposite mmap policies; architecture and driver tuple matter more than brand.</title>
-      <text x="445" y="815.5" class="small" text-anchor="end">27</text>
-      <text x="457" y="815.5" class="skill" text-anchor="start">router</text>
-      <line x1="729" y1="812" x2="925" y2="812" class="axis" />
-      <line x1="729" y1="812" x2="748.6" y2="812" class="stem router" data-score-span="true" />
-      <rect x="744.2" y="807.6" width="8.8" height="8.8" rx="0.8" class="mark router" />
-      <text x="953" y="815.5" class="score" text-anchor="middle">1.0</text>
-      <text x="984" y="815.5" class="callout" text-anchor="start">UMA label hides four paths</text>
+      <text x="445" y="839.5" class="small" text-anchor="end">28</text>
+      <text x="457" y="839.5" class="skill" text-anchor="start">router</text>
+      <line x1="729" y1="836" x2="925" y2="836" class="axis" />
+      <line x1="729" y1="836" x2="748.60" y2="836" class="stem router" data-score-span="true" />
+      <rect x="744.20" y="831.60" width="8.8" height="8.8" rx="0.8" class="mark router" />
+      <text x="953" y="839.5" class="score" text-anchor="middle">1.0</text>
+      <text x="984" y="839.5" class="callout" text-anchor="start">UMA label hides four paths</text>
     </g>
   </g>
   <g role="group" aria-label="C. Reversals and undocumented hardware, compiler, or OS behavior">
     <title>C. Reversals and undocumented hardware, compiler, or OS behavior</title>
-    <rect x="26" y="398" width="374" height="439" rx="12" fill="var(--panel)" />
+    <rect x="26" y="398" width="374" height="463" rx="12" fill="var(--panel)" />
     <text x="44" y="427" class="paneltitle" text-anchor="start">C  |  What drives the surprise?</text>
     <text x="44" y="447" class="label" text-anchor="start">S1 reversal vs S2 undocumented behavior</text>
     <line x1="77" y1="483" x2="77" y2="707" class="axis" />
     <line x1="77" y1="707" x2="363" y2="707" class="axis" />
-    <text x="77" y="724" class="small" text-anchor="middle">0</text>
+    <text x="77.0" y="724" class="small" text-anchor="middle">0</text>
     <text x="68" y="710.4" class="small" text-anchor="end">0</text>
     <line x1="134.2" y1="483" x2="134.2" y2="707" class="axis" />
     <line x1="77" y1="662.2" x2="363" y2="662.2" class="axis" />
@@ -440,20 +450,20 @@
     <line x1="248.6" y1="483" x2="248.6" y2="707" class="axis" />
     <line x1="77" y1="572.6" x2="363" y2="572.6" class="axis" />
     <text x="248.6" y="724" class="small" text-anchor="middle">6</text>
-    <text x="68" y="576" class="small" text-anchor="end">6</text>
+    <text x="68" y="576.0" class="small" text-anchor="end">6</text>
     <line x1="305.8" y1="483" x2="305.8" y2="707" class="axis" />
     <line x1="77" y1="527.8" x2="363" y2="527.8" class="axis" />
     <text x="305.8" y="724" class="small" text-anchor="middle">8</text>
     <text x="68" y="531.2" class="small" text-anchor="end">8</text>
-    <line x1="363" y1="483" x2="363" y2="707" class="axis" />
-    <line x1="77" y1="483" x2="363" y2="483" class="axis" />
-    <text x="363" y="724" class="small" text-anchor="middle">10</text>
+    <line x1="363.0" y1="483" x2="363.0" y2="707" class="axis" />
+    <line x1="77" y1="483.0" x2="363" y2="483.0" class="axis" />
+    <text x="363.0" y="724" class="small" text-anchor="middle">10</text>
     <text x="68" y="486.4" class="small" text-anchor="end">10</text>
     <text x="220" y="745" class="small" text-anchor="middle">S1 · Conventional-wisdom reversal</text>
     <text x="47" y="595" class="small" text-anchor="middle" transform="rotate(-90 47 595)">S2 · Silicon / compiler / OS</text>
     <g id="point-router" data-s1="1.5" data-s2="0.5" data-x="119.9" data-y="695.8">
       <title>router · S1 1.5, S2 0.5</title>
-      <rect x="114.8" y="690.7" width="10.2" height="10.2" rx="0.8" class="mark router" />
+      <rect x="114.80" y="690.70" width="10.2" height="10.2" rx="0.8" class="mark router" />
     </g>
     <g id="point-five-gate-verification-and-negative-results" data-s1="3.5" data-s2="2.5" data-x="177.1" data-y="651">
       <title>five-gate-verification-and-negative-results · S1 3.5, S2 2.5</title>
@@ -494,6 +504,10 @@
     <g id="point-hybrid-recurrent-and-sparse-attention" data-s1="8.7" data-s2="4.1" data-x="325.82" data-y="615.16">
       <title>hybrid-recurrent-and-sparse-attention · S1 8.7, S2 4.1</title>
       <circle cx="325.82" cy="615.16" r="5.1" class="mark common" />
+    </g>
+    <g id="point-multimodal-vision-audio-and-ple-disaggregation" data-s1="8.4" data-s2="6.2" data-x="317.24" data-y="568.12">
+      <title>multimodal-vision-audio-and-ple-disaggregation · S1 8.4, S2 6.2</title>
+      <circle cx="317.24" cy="568.12" r="5.1" class="mark common" />
     </g>
     <g id="point-multi-agent-program-scheduling-and-tool-wait-kv" data-s1="9.5" data-s2="3.9" data-x="348.7" data-y="619.64">
       <title>multi-agent-program-scheduling-and-tool-wait-kv · S1 9.5, S2 3.9</title>
@@ -559,14 +573,14 @@
       <title>metal-simdgroup-nax-and-quant-kernels · S1 9.8, S2 10.0</title>
       <polygon points="357.2800,477.9000 362.3800,483.0000 357.2800,488.1000 352.1800,483.0000" class="mark platform" />
     </g>
-    <circle cx="55" cy="779" r="4.5" class="mark common" />
-    <text x="65" y="783" class="small" text-anchor="start">Common</text>
-    <polygon points="145.0000,774.5000 149.5000,779.0000 145.0000,783.5000 140.5000,779.0000" class="mark platform" />
-    <text x="155" y="783" class="small" text-anchor="start">Platform</text>
-    <rect x="234.5" y="774.5" width="9" height="9" rx="0.8" class="mark router" />
-    <text x="249" y="783" class="small" text-anchor="start">Router</text>
-    <text x="44" y="810" class="small" text-anchor="start">Mean S2: Platform 9.23 vs Common 4.81</text>
+    <circle cx="55" cy="791" r="4.5" class="mark common" />
+    <text x="65" y="795" class="small" text-anchor="start">Common</text>
+    <polygon points="145.0000,786.5000 149.5000,791.0000 145.0000,795.5000 140.5000,791.0000" class="mark platform" />
+    <text x="155" y="795" class="small" text-anchor="start">Platform</text>
+    <rect x="234.5" y="786.5" width="9" height="9" rx="0.8" class="mark router" />
+    <text x="249" y="795" class="small" text-anchor="start">Router</text>
+    <text x="44" y="822" class="small" text-anchor="start">Mean S2: Platform 9.23 vs Common 4.91</text>
   </g>
-  <text x="26" y="863" class="small" text-anchor="start">Weights: reversal 35% · undocumented 25% · elegance 20% · severity 20%</text>
-  <text x="1174" y="863" class="small" text-anchor="end">Expert judgments · measurements are corpus-reported</text>
+  <text x="26" y="887" class="small" text-anchor="start">Weights: reversal 35% · undocumented 25% · elegance 20% · severity 20%</text>
+  <text x="1174" y="887" class="small" text-anchor="end">Expert judgments · measurements are corpus-reported</text>
 </svg>

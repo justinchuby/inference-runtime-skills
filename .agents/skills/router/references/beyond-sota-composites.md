@@ -1,79 +1,172 @@
-# Beyond-SOTA Cross-Runtime Composite Architectures
+# Beyond-SOTA composite architectures
 
-Distilled from the 6 Phase 2 cross-pollination studies ([master-blueprint.md](../../../../docs/cross-pollination/master-blueprint.md), [speculative-and-hybrid-attention.md](../../../../docs/cross-pollination/speculative-and-hybrid-attention.md), [quantization-graph-fusion-and-collectives.md](../../../../docs/cross-pollination/quantization-graph-fusion-and-collectives.md), [attention-uma-and-register-diet.md](../../../../docs/cross-pollination/attention-uma-and-register-diet.md), [async-pipeline-kv-lifecycle-and-moe.md](../../../../docs/cross-pollination/async-pipeline-kv-lifecycle-and-moe.md), [cold-start-npu-disaggregation-and-sampling.md](../../../../docs/cross-pollination/cold-start-npu-disaggregation-and-sampling.md)). No single engine today implements all components of these composites simultaneously.
+These are co-design hypotheses distilled from multiple engines, not implementations or measured aggregate speedups.
+SOTA means state of the art; combine individual techniques only when their arithmetic and resource contracts are compatible.
+The [novice primer](genai-perf-primer-for-novices.md) defines the base workloads and profiling metrics.
 
----
+## Foundational composites
 
-## 1. `CAPE-Spec` — Concurrency-, Acceptance- & Predictability-Elastic Speculation
+### CAPE-Spec: adaptive speculation
 
-Unifies `TensorRT-Edge-LLM` (`DFlash2` + `DDTree`), `vLLM` (EMA cost-per-token gate + bilinear draft selector), `SGLang` (3-graph zero-sync `FutureMap`), and `TensorFold` (`p_survive` depth truncation):
-- **Closed-Loop Controller**: Tracks rolling acceptance $\hat{\alpha}_{\text{EMA}}$ and concurrency $c$.
-- **Regime Switch**: Bypasses speculation when $c \ge 32$ or $\tau_{\text{EMA}} < 1.35$; selects sequential EAGLE-3/4 + `DDTree` online-LSE pruning when $\hat{\alpha}_{\text{EMA}} \ge 0.72$; switches to 1-pass block-diffusion `DFlash2` on high-entropy reasoning ($\hat{\alpha}_{\text{EMA}} \in [0.40, 0.72)$) with `64K` draft-only frequency-sorted vocab (`never <= 32K`).
-- **Controller-Coupled Benchmarking**: Evaluates kernel speedups with the adaptive controller **active**, catching second-order controller shifts where faster target verification tightens draft survival gates.
+- Track acceptance with an exponentially weighted moving average (EMA) and measure accepted tokens per second.
+- Above acceptance ~0.72, trial sequential EAGLE-3/4 with DDTree pruning; below, trial one-pass DFlash2.
+- Use a draft-only vocabulary large enough to avoid out-of-vocabulary losses; 32K was too small in one edge model.
+- Bypass rather than overconsume the target when concurrency reaches roughly 32 or modeled speedup falls below 1.35.
+- Queue the next graph before reading the current token where dependency and cancellation semantics permit.
+- Compare controllers active and frozen, because faster verification can shift the optimum.
 
-## 2. `ZeroClone-HybridRadix` — Unified Hybrid Recurrent + Attention Arena & Speculative Verify
+### ZeroClone-HybridRadix: read-only verify
 
-Unifies `TensorRT-Edge-LLM` (`gdnTreeChunkKernels`), `SGLang` (`HiRadixCache`), `mlx-lm` (`ArraysCache` checkpoint ring + `<think>` eviction), and `LiteRT-LM`:
-- **Zero-Clone Tree Verify**: Evaluates arbitrary speculative trees over GDN/Mamba2 states **read-only** via bit-packed `uint64` ancestor masks (`K <= 64`), committing only the winning path via `replay_accepted_tokens` (`M <= 8`).
-- **3-Tier Prefix Radix Node**: Couples trimmable paged global KV, bounded modulo-ring SWA KV, and periodic non-trimmable recurrent state checkpoints (`every 256–512 tokens`) with automatic post-answer `<think>`/`<thought>` KV eviction (`pre-<think>` checkpoint + decode offload skip + async post-turn compaction).
+- Store paged global key/value (KV), bounded sliding-window (SWA) rings and recurrent checkpoints separately.
+- For trees up to 64 nodes, stage one 64-bit ancestor mask per row; reject out-of-range shift counts.
+- Read committed recurrent state without mutation; replay only accepted tokens after a branch is chosen.
+- Maintain periodic checkpoint offsets, including semantic boundaries around removable reasoning spans.
+- Verify skip/rollback parity through ring wrap and at prefix reuse.
 
-## 3. `MassGuarded-Cascade-DSA` — Lossless Prefix Cascade + Mass-Gated Sparse Tail Attention
+### MassGuarded-Cascade-DSA: shared prefix, sparse tail
 
-Unifies `FlashInfer` (`merge_states` online-LSE Cascade Attention), `mlx-lm` (DeepSeek `DSA` `blocked_topk` + `L==1` absorbed MLA), and `llama.cpp` (`r = m/s < 0.3` Skip-Softmax):
-- **Shared Prefix Pass**: Reads shared system/tool prefix KV once across the batch/tree at `B=1` bandwidth.
-- **Suffix Sparse Pass**: Uses `L==1` absorbed MQA (`576`-dim latent) or `DSA` Lightning Indexer `top-k`, gated per layer by offline calibration of softmax mass share $r = m/s < 0.30$ so hybrid few-global-attention models (`Qwen3.5`) never suffer sparse-tail collapse.
+- Batch shared system/tool prefixes as one KV scan when positional and cache identity match.
+- Keep independent normalized-attention partials as sum, maximum and weighted numerator for a common-frame merge.
+- Use the absorbed latent multi-head attention (MLA) form on suitable single-query decode.
+- Gate DeepSeek sparse attention (DSA) and skip-softmax by measured bytes and calibrated softmax mass.
+- On hybrid models, a few global layers can carry disproportionate retrieval information; don't prune them based on overall average.
 
-## 4. `PC-PMML` — Palette-Compensated Pre-Hoisted Mixed-Mantissa Matmul Ladder
+### PC-PMML: mixed mantissa matrix ladder
 
-Unifies `llama.cpp` (`block_q8_K.bsums`), `ExecuTorch` (rational `408/577` integer FWHT), `TensorRT-Edge-LLM` (`NVFP4` + post-FP32-MMA `W2A16` super-scale), and `MLX` (`qmv_mma`/`qmv_nax` + Metal 4 LUT):
-- **1-Copy Weight Storage** feeding 4 $M$-regimes (`GEMV -> streaming small-M MMA -> occupancy split-K -> large-tile TMA/NAX/Stream-K`).
-- **Zero-Overhead Outliers & Asymmetric Zero-Points**: Integer `408/577` Walsh-Hadamard rotation amortizes activation outliers once per token; `bsums` hoists asymmetric zero-point correction out of the inner dot loop; super-block scales multiply **after** FP32 MMA accumulation.
+- Keep one weight buffer driving vector, narrow matrix, medium reduction-split, and dense tiled paths.
+- Use `bsums` to hoist affine offsets, and palette-index repeated scale/bias pairs.
+- Where calibrated, fuse an integer Hadamard butterfly with companion activation preparation once per row.
+- Multiply independently scaled dot groups in 32-bit floating point after the matrix operation.
+- Cold-sweep all row regimes. Avoid four-bit activations during decode.
 
-## 5. `SVH-VCA` — Static-View-Erased Two-Phase Graph + Chunked PDL Executor
+### SVH-VCA: stable graph and address plan
 
-Unifies `llama.cpp` (`alloc_dep` + 2-phase fusion), `ExecuTorch` (zero-copy view erasure + 3-arena packing), `MLX` (`compile` + untracked encoder), and `TensorRT-Edge-LLM` / `vLLM` (512-node chunked CUDA Graphs + PDL):
-- **Phase 1 (Compile/Load)**: Erases `view`/`reshape`/`permute` metadata nodes into stride descriptors, injects `alloc_dep` liveness edges, packs immutable/mutable/scratch arenas, and partitions graphs into `<= 512`-node executable chunks (`<= 128` Vulkan dispatches / untracked Metal encoder scopes).
-- **Phase 2 (Step Dispatch)**: Evaluates runtime $M$-regime kernel selection and PDL overlap audited by `audit_ptx_pdl_and_spills.py` with zero dynamic heap allocations.
+- Convert reshapes and views into byte ranges and strides, preserving ownership and alias constraints.
+- Insert lifetime-only `alloc_dep` edges before packing into planned arenas.
+- Separate structural eligibility from row-count-specific kernel profitability.
+- Chunk graph capture to avoid update or submission overhead (examples: at most 512 CUDA graph nodes or 128 Vulkan dispatches per chunk; calibrate).
+- Audit programmatic dependent launch (PDL) waits in final assembly; no launch overlap may depend on stale reads.
 
-## 6. `TS-SWC` — Topology-Symmetric Sub-15 µs Wire Collectives + Skew-Safe MoE SBO
+### TS-SWC: symmetric transport
 
-Unifies `TensorFold` (`T_wire` pre-rounding + `-41%` MoE Row Reduce-Scatter), `llama.cpp` (PCIe 64B cache-line flag ring), `MLX` (TB5 `jaccl` RDMA + `N24/48/72/80` MoE tiles), and `FlashInfer` / `SGLang` (`multimem.red` + Single-Batch Overlap):
-- **Bit-Identical Multi-Rank Arithmetic**: Pre-rounds partial sums to wire precision (`BF16`/`FP16`) before cross-rank reduction (`rank 0 == rank k == TP1`).
-- **Sub-15 µs Small-Payload Transport**: Bypasses NCCL/RCCL for `<= 256 KB` decode collectives via PCIe BAR1 64B tokens, NVSwitch `multimem`, ConnectX-7 fused `NVFP4+AllReduce`, or TB5 `jaccl`, overlapped with shared-expert compute via SBO.
+- Pre-round each rank's partial to the agreed wire type before collective accumulation; compare the single-rank reference with the same contract.
+- Threshold small payloads by measured startup overhead, e.g. up to 256 KiB for a suitable low-latency path.
+- Trial 64-byte cache-line flags, switch multicast reduction, or Thunderbolt remote direct memory access (RDMA) where supported.
+- Overlap a true shared expert with network work; preserve causal order for consumers.
+- Compare transfer latency, effective overlap and token parity separately.
 
-## 7. `Elastic-Quadrant-VMM` — OS-Aware 4-Quadrant Unified & Virtual Memory Manager
+### Elastic-Quadrant-VMM: memory placement first
 
-Unifies `MLX` (sharded `<= 32` `MTLResidencySet`), `llama.cpp` (UMA `mmap` disable + `cuMemMap`), `TensorRT-Edge-LLM` (in-place arena repack + `MADV_DONTNEED`), and `LiteRT-LM` / `ExecuTorch` (single-delegate `-3 GB` weight drop + `AHardwareBuffer`):
-- Automatically selects Q1 (Apple `mmap` + sharded residency), Q2 (Linux/Win iGPU `mmap=off` direct upload), Q3 (non-coherent Tegra `cudaMalloc` + `fread` + `< 16 KB` pinned metadata), or Q4 (mobile 3-arena + zero-copy `DMA-BUF`/`AHardwareBuffer` + immediate source-page eviction), bounding cold-start RSS to `<= 1.05x` model size.
+- Coherent Apple: aligned file-backed read-only weights, bounded dynamic residency sets.
+- Desktop integrated GPUs: verify page-cache duplication and stream to a device heap where needed.
+- Noncoherent Tegra: explicit spans and cached device allocations, not fault-driven migration.
+- Mobile neural accelerator: planned arenas and producer/importer-shared hardware buffers.
+- Virtual memory management (VMM) reserves stable addresses and maps physical pages on demand, respecting outstanding readers.
 
-## 8. `Fused-TQ4-DP4A` — Hadamard-Rotated 4-Bit Codebook KV + Register-Resident Decode
+### Fused-TQ4-DP4A: packed cache arithmetic
 
-Unifies `ExecuTorch` (`TurboQuant` `TQ4` Walsh-Hadamard codebook KV), `llama.cpp` (deferred periodic KV rotation), `MLX` (`qmul` threadgroup Q-sharing + 2-pass FlashDecode), and `Intel Xe2` (`(rows, heads, slices)` L2-hot KV grid):
-- Compresses KV cache by `3.8x` with `< 0.02` PPL delta while fusing codebook LUT dequantization directly into register-resident `DP4A` / `simdgroup` / `SIMD16` 2-pass GQA decode.
+- Use the TurboQuant-style rotated 4-bit codec only where its quality and throughput envelopes fit.
+- Decode selected tiles directly into registers; packed integer dot instructions such as DP4A sum four byte products.
+- Fold grouped-query heads across row tiles and split the key range as needed.
+- Invert the transform only after merging the value numerator.
+- Report memory reduction independently of decoding speed; 4-bit can win capacity and lose latency.
 
----
+## Chimera designs D1–D10
 
-## Wave 3–6 Chimera Designs (`D1..D9` across 14 Engines)
+### D1 — ShadowHeap-MoE-Spec
 
-Synthesized from [wave3-14-runtime-synthesis.md](../../../../docs/cross-pollination/wave3-14-runtime-synthesis.md), [multi-agent-and-multi-model-serving.md](../../../../docs/cross-pollination/multi-agent-and-multi-model-serving.md), [x86-cpu-moe-and-multimodal-synthesis.md](../../../../docs/cross-pollination/x86-cpu-moe-and-multimodal-synthesis.md), [mlx-metal-moe-and-multimodal-synthesis.md](../../../../docs/cross-pollination/mlx-metal-moe-and-multimodal-synthesis.md), [master-negative-result-ledger.md](../../../../skills/common/five-gate-verification-and-negative-results/references/master-negative-result-ledger.md), and [chimera-beyond-sota-architectures.mmd](../../../../docs/diagrams/chimera-beyond-sota-architectures.mmd):
+Combine Magnitude's marginal saved seconds per byte with Strata's physical page donation and Basalt's residency tiers.
+Mixture of experts (MoE) candidate tree width changes the number of cold experts.
+If each of `m` independent rows selects `k` of `E` equally likely experts, expected union size is `E*(1-(1-k/E)^m)`.
+Example: 8 rows, 2 of 16 experts each, expect about 10.5 distinct experts, not 2 nor necessarily 16.
+Use measured correlated routes if the independence assumption is wrong; shrink verify trees before paging destroys throughput.
 
-1. **`D1: ShadowHeap-MoE-Spec` (`Magnitude` + `Strata` + `Basalt` + `TRT-Edge`)**:
-   - Couples `Magnitude` KKT `s/B` shadow-price VRAM arbitration (`ExpertBank <-> KV <-> PrefixCache <-> Draft`), `Strata` `KvElastic` 2 MiB VMM donation + `RouterLookahead v2`, and the MoE coupon-collector speculative tree width clamp $U(m) = E(1 - (1 - k/E)^m)$ so speculative trees shrink automatically when expert PCIe/NVMe miss cost rises.
-2. **`D2: RotAbsorb-LazyFA4` (`uzu` + `Strata` + `Magnitude` + `Basalt`)**:
-   - Pairs `Strata` `SealKV` `lag=32 > W_verify` FP16 recent-token ring with `uzu` RHT-INT8 `QK^T` + `log2(v_scale)` logit absorption (`UINT8×UINT8` integer `PV` on AGX3 `igemm16x16x16.fp` / `dp4a`), `Magnitude` zero-decode `absorb_affine` `K8V4`, and FA-4 `8.0`-unit lazy online-softmax rescaling (`-90%` accumulator rescales), verified by Opus Gate `G3` (`--kl-p99` + RULER + JSON/code).
-3. **`D3: SubtreeWY-SemanticRadix` (`uzu` + `Basalt` + `Strata` + `SGLang`)**:
-   - Combines `uzu` warp-specialized subtree-masked WY `TreeVerify` (Warp 0 SIMD inverse, Warps 1..16 `H_0` MMA), `Basalt` 4-boundary semantic `<think>` checkpoints + live zero-recompute `</think>` soft-stop latch, `SGLang` cost-aware quadratic `StateCost` `SLRU` eviction, and `Strata` `FP64` RoPE + $O(1)$ two-sided linear $A \cdot S \cdot B$ GDN + 12-token tail-replay cross-model `Cache Bridge`.
-4. **`D4: AssociativeSplitK-Trellis` (`TensorFold` + `Magnitude` + `uzu` + `Basalt`)**:
-   - Pairs `TensorFold` batch-invariant associative `int32` Split-K (`atom.add.acq_rel.gpu` last-arriver RNE no-FMA epilogue) with `uzu` reversed-tape pure-ALU `QtipGaussian` / LUT-free `E2M1` register bit-unpacking and `Magnitude` `ROTATION_LAYERS = 4` cold-LLC autotuning gated by the $\alpha \le 8.0$ storage-resolution noise yardstick.
-5. **`D5: ZeroROCm-CoopMat-UMA` (`Magnitude` + `RustingStrata` + `llama.cpp` + `uzu`)**:
-   - Delivers zero-ROCm `632+ tok/s` inference on consumer RDNA3/4, `Strix Halo`, Intel `Xe2`, and Qualcomm Adreno via Vulkan 1.4 `KHR_cooperative_matrix` (`OpFmaKHR` + single `coopmat(0.0)` helper), `MOVNTDQA + mfence` WC bypass, `VK_EXT_conditional_rendering` `2^19`-poll TDR-safe GPU loops, and OS-aware geometric NVMe/`WorkingSetLedger` streaming.
-6. **`D6: ShadowPriced-Residency-Ladder` (`vLLM` + `torch_memory_saver` + `SGLang` + `Magnitude` + `FlashInfer`)**:
-   - Unifies KKT `s/B` shadow pricing across `ActiveKV`, `ToolWaitKV`, `ExpertBank`, `PrefixCache`, `SleepingModel` ($\lambda_m T_{\text{wake}}/W$), and rank-bucketed `AdapterSlots`, paired with VA-preserving L1/L2 VMM sleep/wake (`cudagraph_scratch` release + quiescent TP barriers), `GDSF` clock eviction, `LoRADrainer` + Cake MoE `(adapter, expert)` binning, and 8-SM Green Context spatial co-residency ($G > 1.12$).
-7. **`D7: CriticalPath-Agent-Fabric` (`SGLang` + `vLLM` + `FlashInfer` + `Basalt` + `Strata`)**:
-   - Couples `PLAS` critical-path MLFQ + bounded-window (`W=64`) LPM + monotone newest-evict/oldest-restore swap, Soft-Hold + async host KV offload ($\rho < 1$, stabilizing $\rho_{\text{eff}} = \rho(1 + m\kappa) < 1$), TPOT-safe canonical-grid prefill chunking ($C^*$), refcounted CoW + `Cascade Attention` ($P > P^*$), `CacheBlend` non-prefix selective recompute, and `Gate G11-B` single-hop `Bridge-then-Heal` Scout$\to$Reasoner escalation.
-8. **`D8: CCD-Tiled-Hybrid-Expert-Fabric` (`SGLang kt-kernel` + `llama.cpp` + `vLLM` + `Strata` + `RustingStrata` + `Magnitude`)**:
-   - Partitions large MoE + multimodal models across discrete GPU VRAM and x86-64 host DDR using the token-density crossover $M_e^* = b_w / [2 \cdot \text{BW}_{\text{PCIe}}(1/F_{\text{CPU}} - 1/F_{\text{GPU}})]$: cold experts with $M_e \le M_e^*$ execute on P-core-pinned CCD/NUMA worker pools (`M <= M*_AMX` packed `AVX-512 VNNI`/`VBMl` `VPSHUFB` GEMV; `M > M*_AMX` `AMX-INT8`/`AMX-BF16` with `TILERELEASE`; `>= ceil(BW_DDR/BW_GMI)` CCD span + `1.5 µs` hierarchical barriers), dense experts ($M_e > M_e^*$) stream over PCIe overlapped with shared experts, `MOVNTDQA + _mm_mfence()` guards WC Vulkan BARs while cached host mailboxes drive CUDA pinned rings, and compute-bound `AMX-BF16` ViT prefill + host `PLE` row gather run concurrently off VRAM, enforced by Gate `G12`.
-9. **`D9: ZeroCopy-UMA-NAX-Engine` (`MLX` + `uzu` + `llama.cpp` + `Strata` + `TensorFold` + `vLLM Metal` + `Magnitude`)**:
-   - Unifies Apple Silicon `g13..g18` execution: 4-stage quantized linear ladder (`qmv` $\to$ `qmv_mma`/`qmv_nax` `M<=16` $\to$ `qmm_splitk_nax` $\to$ public MPP `qmm_int_nax` `M>=32` / M6 `igemm8x16x16`), `[64, 4E)` MoE sort-gap elimination + single-dispatch `MoeMega` (`Apple9+`, `batch<=32`) with `>=64B` `BypassL1L2=3` cold expert streaming, `RHT-INT8` `QK^T` + `log2(v_scale)` unsigned `UINT8` `igemm` $PV$ (zero NAX 10-bit TF32 bias + zero 3-launch quantized SDPA materialization), packed varlen ragged batching (`3.02×`), first-fit `<=32` `MTLResidencySet`s + default-on `100 ms` keepalive + `QD>=8` `F_NOCACHE` `pread` CLOCK/`FSR` MoE/PLE streaming (`5.07–7.43×`, zero UMA CPU offload), bimodal phone-vs-Mac ANE ViT + `VisionFeatureCache`, and TB5 `jaccl` UC-QP RDMA TP ($\alpha < \alpha^* \approx 25\ \mu\text{s}$), enforced by Gate `G13`.
+### D2 — RotAbsorb-LazyFA4
 
+Keep the recent FP16 ring immutable to sealing until speculative acceptance settles.
+Use uzu randomized Hadamard `INT8` and base-two value-scale folding for unsigned byte probability/value products.
+Maintain the denominator and unsigned-value bias separately; apply one inverse transform.
+Magnitude affine pre-folding may substitute for part of the arithmetic when per-head scale and bias are static.
+Gate long-document quality, deterministic tie-breaking, software unpack cost and lazy scale thresholds independently.
 
+### D3 — SubtreeWY-SemanticRadix
+
+Use uzu subtree-masked block recurrence; never carry updates from siblings into a winning candidate.
+Combine semantic boundaries from Basalt with SGLang cost-aware cache eviction.
+For Strata-style model-state bridging, map compatible recurrent states via a calibrated two-sided linear map and replay a short tail.
+Keep reconstructed states tagged as bridged until healed by exact recomputation.
+Permit no bridge-to-bridge chain; test tool arguments and long-document KL as well as fast time to first token (TTFT).
+
+### D4 — AssociativeSplitK-Trellis
+
+Keep integer dot partials within overflow bounds or aggregate floats in fixed rank order with explicit rounding.
+Use reversed-register trellis and bitwise low-bit unpacking to avoid table traffic on the hot path.
+Persist calibration by capability/driver/row class, rotate at least four weights and twice last-level cache.
+Validate under different batch peers and resident expert assignments.
+Reject candidates exceeding eight times measured output perturbation caused by storage-resolution noise.
+
+### D5 — ZeroROCm-CoopMat-UMA
+
+On validated Vulkan targets, request the actual cooperative-matrix and subgroup features and use a single zero-accumulator helper where a driver requires it.
+Use native fused operations with tested rounding when compiler lowering would otherwise rewrite a fused multiply-add.
+Bound GPU waits so the operating system watchdog can recover; use cached mailboxes with appropriate acquire semantics.
+Sequence non-temporal host access and fences for write-combining mappings only under the mapping's documented contract.
+Combine direct storage and unified allocation policies; don't assume all AMD or Vulkan devices match a tested receipt.
+
+### D6 — ShadowPriced-Residency-Ladder
+
+Price live KV, tool-wait KV, experts, prefixes, model wake and adapter slots under one memory budget.
+Quiesce tensor-parallel (TP) users before unmapping physical pages; preserve valid virtual addresses for captured graphs.
+Bucket low-rank adapters by rank and immutable version, and bin expert work by adapter/expert when profitable.
+Reclaim graph scratch and use guarded sleep/wake capacity. Select spatial coexistence only when the measured throughput gain exceeds administrative cost.
+Compare against static partitioning and test reload epochs.
+
+### D7 — CriticalPath-Agent-Fabric
+
+Prioritize workflow dependencies and combine bounded longest-prefix matching with arrival fairness.
+Hold waiting KV briefly, then offload asynchronously when the tool wait justifies it.
+Resume oldest swapped work first where eviction chooses newest, preventing starvation.
+Refcount copy-on-write branch cache and share prefix attention rather than cloning it. Recompute the appropriate non-prefix segments.
+Keep decay or bridge heuristics subordinate to the per-token latency budget and no-cross-tenant guarantees.
+
+### D8 — CCD-Tiled-Hybrid-Expert-Fabric
+
+Place sparse host expert work on performance-core pools separated from the accelerator submit thread.
+Span enough chiplet dies (CCDs) and memory domains to use memory bandwidth; measure barrier tail rather than counting logical cores.
+Compare `host_time(rows)` and `transfer_time + accelerator_time(rows)` using observed throughput, overlaps and row padding.
+Use advanced matrix extensions (AMX) for sufficiently dense work, with process feature permission and tile release.
+Place compute-heavy vision on a separate capable accelerator/CPU and gather PLE rows near their owning memory.
+Gate both signed byte saturation and latency under skewed expert traffic.
+
+### D9 — ZeroCopy-UMA-NAX-Engine
+
+Run Apple vector, narrow-matrix, split-reduction and dense kernels according to measured chip/format row crossovers.
+In MoE, enable sorting if and only if grouped matrix dispatch will consume the sorted tokens; avoid the measured `[64,4E)` gap.
+For quantized KV, prefer a fused tile path and measure precision truncation in matrix units, not only instruction throughput.
+Shard Apple residency, renew idle dynamic allocations when warranted, and keep file-backed weights out of the wrong residency set.
+Use direct reads, bounded staging and CLOCK for cold tables; CPU execution on the same UMA bus is not an independent bandwidth source.
+Compose media and distributed transfers only with measured fence and coherence costs.
+
+### D10 — Disaggregated Zero-Copy Omni & PLE Pipeline
+
+**Intent:** keep dense image/audio compute off the decode critical path without wiring large random-gather tables or confusing cache identity.
+
+```text
+media_worker -> layout-qualified encoder -> fenced feature handoff
+           -> original-position DART compaction -> language model
+           -> deadline-ranked codebook predictor -> audio output
+PLE IDs -> dedupe -> RAM / batched direct SSD -> CLOCK slot -> language model
+```
+
+- Treat image patches and audio frames as matrix rows even for batch size one; compare CPU AMX, GPU and neural accelerator using the full transfer and synchronization cost.
+- Run DART outside the monolithic model engine. Carry the original three-axis positions, selected indices and pruning policy through the splice.
+- Chain prefix hash over parent, IDs, canonical media digest, position grid, immutable adapter/model epochs and tenant salt. Separately version feature cache semantics.
+- Keep media input conversion on disjoint host workers. Import shared buffers only with compatible dtype, alignment, shape, addresses and fences.
+- Track owner, lease generation and last-use completion for the encoder arena. On idle expiry, reclaim only unpinned capacity; lend to expert tails and refill under contention across shape classes.
+- Deduplicate PLE rows by table epoch and row, then coalesce aligned SSD spans into at most the host staging cap. Preserve duplicate output order using a reverse map.
+- Grow prompt chunks from 256 tokens by at most `11/5` when previous GPU work can hide the next read. Never use this as a byte-span formula.
+- Admit talker compute based on audio deadline and budget; stream priority does not preempt a running thread block.
+- Validate G14: hash isolation, original three-axis positions and task fidelity, bounded memory, generation fences and time-to-first-audio tails.
+- Measure cold and feature-hit turns separately; don't multiply literature speedups or credit avoided work to a faster kernel.
+
+**Provenance:** TensorRT-Edge-LLM `2add2e29`/`e649dadc`, TensorFold #1462, uzu geometric prefill, LiteRT-LM staged leases, llama.cpp independent media worker pool, and MLX/Metal encoder traces. These components are measured independently.

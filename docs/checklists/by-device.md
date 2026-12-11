@@ -1,6 +1,6 @@
 # Inference runtime checklists by device
 
-[Quick-jump matrix and gain labels](README.md) · [Workload checklists](by-scenario.md). Every gate below supplements the [canonical verification contract][Verify]. Sweep cold and warm weights, single-stream decode, batched verify and prefill independently; rotate at least four weight buffers totaling at least twice the relevant last-level cache for cold tests. Report end-to-end effects separately from kernel gains.
+[Quick-jump matrix and gain labels](README.md) · [Workload checklists](by-scenario.md) · [Compiler & shader flags](compiler-and-shader-flags.md). Every gate below supplements the [canonical verification contract][Verify]. Sweep cold and warm weights, single-stream decode, batched verify and prefill independently; rotate at least four weight buffers totaling at least twice the relevant last-level cache for cold tests. Report end-to-end effects separately from kernel gains.
 
 ## D1. x86-64 CPUs
 
@@ -40,7 +40,7 @@ Skills: [x86 CPU], [Matmul], [MoE], [Arenas], [Attention], [Tuning], [Async].
 - [ ] **D2.4 · P1 · Keep PLE rows and ViT residency on separate budgets** [Expected] — **Gain:** Strata reports ~1.3 GB reclaimed on idle vision eviction and ~6–30× warm GPU vs CPU encode for the cited timings (~0.1–0.5 s vs ~3 s, excluding 1.2–1.4 s restart). **Mechanism:** keep the large PLE/n-gram table on host/SSD; gather unique rows and upload compact features, not the table. Give ViT a workspace lease; lend only evictable expert slots, release after use/idle and refill by predicted demand. **Do not apply:** evicting before outstanding encoder/projector reads finish or evicting a hot tower with no memory pressure. **Gate:** measure image TTFT, text-only TPOT, restored expert hit rates and peak combined residency on mixed turns.
 - [ ] **D2.5 · P2 · Clamp pageable/pinned tiers against live budgets** [Trap/Surprising] — **Gain:** avoids the corpus-reported ~10× WDDM paging cliff; 1.00× expected when already safely resident. **Mechanism:** read current local-memory budgets on growth, reserve an OS guard band, bound pinning by NUMA watermarks, and keep mapped/copy lifetimes explicit. **Do not apply:** treating startup free VRAM or nominal lane rates as a steady-state budget. **Gate:** introduce competing graphics load and idle/resume; require no demotions, leaks or blocking reclaim.
 
-Skills: [x86 CPU], [MoE], [OS I/O], [Memory], [Vulkan], [Arenas].
+Skills: [x86 CPU], [MoE], [Multimodal], [OS I/O], [Memory], [Vulkan], [Arenas].
 
 ## D3. NVIDIA CUDA
 
@@ -60,7 +60,7 @@ Skills: [CUDA ISA], [CUDA graphs], [Collectives], [Matmul], [KV].
 - [ ] **D4.4 · P1 · Route ANE vs Metal ViT by form factor and TB5 `jaccl` TP by $\alpha^*$** [Trap/Surprising] — **Gain:** ~8× faster ViT on iPhone `A18 Pro` (`61.8 vs 487.8 ms`, `uzu`) vs desktop M5 Max parity (`76.5 vs 74.2 ms`), and ~300→8.9–25 µs TB5 `jaccl` UC-QP RDMA collectives ($\alpha^* \approx 25\ \mu\text{s}$ MoE TP crossover vs $\approx 547\ \mu\text{s}$ dense). **Mechanism:** delegate ViT to CoreML ANE on iOS/thermal-capped devices, inside Mac `L_patch in [75, 1205)`, or overlapped concurrently with GPU decode (`ane_fp16 + model <= 0.70 * RAM`) behind `VisionFeatureCache`; never split decode MLP columns across GPU+ANE (`M1 Ultra` `-75%` 5.6K TTFT + FP16 token flips). Use TB5 `jaccl` RDMA TP when $\alpha < \alpha^*$, else Reverse-Rank PP. **Do not apply:** desktop ANE ViT at large $L$ (`32 MB` SRAM $O(L^2)$ spill) or GPU+ANE token-step column splits. **Gate:** `python .../apple_metal_mlx_and_uma_advisor.py multimodal-ane --chip m5max --ram-gb 128 --model-gb 40 --tokens 2048` and `tb5-cluster --chip m3ultra --nodes 4 --model-gb 400 --active-gb 20`.
 - [ ] **D4.5 · P2 · Gate `Apple9+` `BypassL1L2=3` and `.ll` AIR `igemm` on `>=64 B` sectors** [Trap/Surprising] — **Gain:** preserves GPU L1/L2 for hot activations/KV while still hitting SLC (`uzu`); avoids `2–4×` LSU sector amplification on `<64 B` strided loads. **Mechanism:** enable `device_load<BypassL1L2>` on `Apple9+` (`M3+`, `__HAVE_BFLOAT__`) only when each simdgroup consumes `>= 64 B` contiguous sectors and `>= 320 KiB` in-flight bytes; qualify `.ll` AIR `igemm16x16x16` (M5) vs `igemm8x16x16` (`2×`-rate narrow M6) per compiler/OS with public MPP `qmm_int_nax` fallback. **Do not apply:** narrow/strided `<64 B` bypass loads or unguarded private AIR symbols. **Gate:** inspect sector counters and verify public MSL fallback parity (G13).
 
-Skills: [Metal kernels], [Metal residency], [OS I/O], [Attention], [KV], [Async].
+Skills: [Metal kernels], [Metal residency], [Multimodal], [OS I/O], [Attention], [KV], [Async].
 
 ## D5. AMD ROCm/HIP and zero-ROCm Vulkan 1.4
 
@@ -91,7 +91,7 @@ Skills: [Xe2 and WebGPU], [Attention], [Async], [Arenas].
 - [ ] **D7.5 · P1 · Disaggregate phases only over a compatible shared buffer** [Expected] — **Gain:** 100% of host-staging copy bytes removed for successfully imported compatible buffers; no universal TPOT win. **Mechanism:** price compute-heavy NPU prefill then CPU/GPU decode versus static shared-weight NPU decode; import `AHardwareBuffer`/DMA-BUF on Android or IOSurface on iOS, preserving strides, ownership/fences and cache visibility. Write sequentially to WC staging when a conversion is unavoidable. **Do not apply:** format/quantization mismatch, missing interop fences, or crossing engines for every bandwidth-bound token. **Gate:** verify zero staging copies and output parity, then check TTFT/TPOT, tokens/J, and encoder release before LLM scratch peak.
 - [ ] **D7.6 · P2 · Initialize KV in its storage domain** [Trap/Surprising] — **Gain:** 1.00× budgeted (silent-error guard). **Mechanism:** derive the code representing real zero from the delegate's affine convention (`zp` for `real = scale*(q-zp)`); clamp ring visibility to committed/valid tokens. **Do not apply:** raw byte zero for an asymmetric cache or assuming every delegate stores the offset with the same sign. **Gate:** poison unused slots, exercise empty, padded and rejected verify windows, and compare logits and masks to the unpadded reference.
 
-Skills: [ARM kernels], [NPU], [Arenas], [KV].
+Skills: [ARM kernels], [NPU], [Multimodal], [Arenas], [KV].
 
 [AMD kernels]: ../../skills/platforms/amd-rocm-hip/rdna-cdna-wmma-and-vgpr-discipline/SKILL.md
 [Arenas]: ../../skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md
@@ -107,6 +107,7 @@ Skills: [ARM kernels], [NPU], [Arenas], [KV].
 [Metal kernels]: ../../skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/SKILL.md
 [Metal residency]: ../../skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md
 [MoE]: ../../skills/common/moe-routing-and-out-of-core-streaming/SKILL.md
+[Multimodal]: ../../skills/common/multimodal-vision-audio-and-ple-disaggregation/SKILL.md
 [NPU]: ../../skills/platforms/mobile-npu-arm-cpu/heterogeneous-npu-disaggregation-and-zero-copy/SKILL.md
 [OS I/O]: ../../skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md
 [Tuning]: ../../skills/common/determinism-batch-invariance-and-autotuning/SKILL.md

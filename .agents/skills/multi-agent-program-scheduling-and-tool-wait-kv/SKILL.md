@@ -11,69 +11,108 @@ effectiveness_tier: 3
 
 ## When to Use
 
-Load this skill when building or tuning an inference runtime for **multi-turn tool-use loops, multi-agent DAG workflows, parallel branch fan-out (`K >= 2`), heterogeneous JSON/grammar constraints, or multi-tenant prefix caching**:
+### Mental Model (First Principles)
 
-- **HBM fills with paused KV blocks during `1–60 s` external tool calls**, triggering `14×` recompute thrash when fair schedulers interleave workflows without an async host offload tier.
-- **Greedy longest-prefix-match (`LPM`) or per-call shortest-job scheduling starves cold-prefix sessions (`7×` p99)** or schedules non-critical leaf sub-agents ahead of critical-path blockers.
-- **Sub-agent fan-out (`K` branches) re-reads identical system/tool-schema KV `K` times per decode step**, or reordered mid-prompt RAG/tool blocks invalidate suffix KV hashes.
-- **Per-request JSON schema compilation leaks `250–380 MB` host RSS per schema**, or unsalted side caches (`mm_hash`, drafters, in-flight coalescers) leak cross-tenant state.
+An agent workflow is a directed acyclic graph (DAG): calls depend on earlier calls, and independent branches can run while a slow tool is waiting.
+The model's key/value (KV) cache stores attention history so each new token can read the prior conversation without replaying it.
+An idle call may still occupy 2 GiB (gibibytes) of graphics processing unit (GPU) memory; pausing ten such calls can crowd out work that is ready to run.
+Copying those 2 GiB to host memory can take about 40 milliseconds each way on a fast link, while rebuilding a long conversation can take seconds.
+Look here if tool-heavy traces show many paused bytes, repeated prompt work, and rising time to first token (TTFT), even when individual model kernels have not slowed down.
 
-Deep-dive references: [`references/tool-wait-and-program-scheduling-matrix.md`](references/tool-wait-and-program-scheduling-matrix.md), [`references/fanout-cascade-and-tenant-isolation.md`](references/fanout-cascade-and-tenant-isolation.md), and [`docs/cross-pollination/multi-agent-and-multi-model-serving.md`](../../../docs/cross-pollination/multi-agent-and-multi-model-serving.md).
+Distinguish workflow completion time from call latency; the **critical path** is the longest dependency chain to completion, not the queue of shortest individual model calls.
+In the `B16–B24` failure cases, fair interleaving without offload drove a reported 14× goodput collapse (goodput counts completed workflows, not repeated tokens).
+Cold-prefix starvation, duplicate prefills at fan-out, and host memory growing with each output schema are separate diagnoses.
+Use the [scheduler playbook](references/tool-wait-and-program-scheduling-matrix.md) and [fan-out and isolation playbook](references/fanout-cascade-and-tenant-isolation.md) for layouts, pseudocode, and gate fixtures.
 
 ## Quantitative Crossovers & Equations
 
-Let $L$ be context tokens, $b$ be KV bytes/token across all layers, $B = L \cdot b$, $R_{\text{pf}}$ be prefill throughput (`tok/s`), $\text{BW}$ be host/storage link bandwidth (`B/s`), and $T_{\text{tool}}$ be external tool-wait duration (`s`):
+**Law 1 — Price a paused context.** Let $L$ be context length in tokens, $b$ bytes per token over all layers, $B=Lb$ payload bytes, $R_{\mathrm{pf}}$ prefill (prompt-processing) throughput in tokens/s, and $\mathrm{BW}$ effective host-link bandwidth in bytes/s.
+The round-trip offload versus replay ratio is $\rho=(2B/\mathrm{BW})/(L/R_{\mathrm{pf}})=2bR_{\mathrm{pf}}/\mathrm{BW}$; if already backed up, the read-only ratio is half.
+At 32,000 tokens, 64,000 bytes/token, 8,000 tokens/s and 50 GB/s (decimal gigabytes/s), replay is 4 s; transfer of 2.048 GB each way takes 81.92 ms total ($\rho=0.02048$).
+Under pressure, a wall-time heuristic is $T^*=2B/\mathrm{BW}+w/(\mu\,\mathrm{BW})$, where $w$ is queued interfering bytes and $0<\mu\le1$ the effective link fraction for those bytes.
+With $w=0.5$ GB and $\mu=0.5$, the heuristic is 101.92 ms; if advance notice covers the 40.96 ms restore and its interference, use 81.92 ms instead.
+For economic decisions, compare transfer cost with occupancy rent over estimated tool wait $T$; the reference distinguishes per-allocation rent from per-byte rent.
 
-1. **Tool-Wait Offload vs. Recompute & Hold Crossover (`Laws 1–2`)**:
-   $$\rho = \frac{2 b \cdot R_{\text{pf}}}{\text{BW}} \quad (\text{write-through read-only: } \rho_{\text{load}} = \frac{b \cdot R_{\text{pf}}}{\text{BW}}), \qquad T^* = \frac{2 B}{\text{BW}} + \frac{w}{\mu \cdot \text{BW}}$$
-   Offload strictly beats recompute iff **$\rho < 1$**. Under HBM contention, `Hold` beats `Offload` iff $T_{\text{tool}} < T^*$ ($T^*_{\text{prefetch}} = 2B/\text{BW}$ when tool-return notice arrives $\ge B/\text{BW}$ early). Unpinned `Soft-Hold` blocks survive in LRU with $P_{\text{surv}}(T) \approx \exp(-T \cdot r_{\text{alloc}} / C_{\text{ahead}})$. System stability requires $\rho_{\text{eff}} = \rho_0 (1 + m \cdot \kappa) < 1$: **always deploy async host-RAM offload (cutting $\kappa$ by $1/\rho_{\text{load}}$) before enabling workflow-interleaving schedulers**.
+Soft-Hold keeps lookups after unpinning. Its survival estimate is $P_{\mathrm{surv}}(T)\approx\exp(-Tr_{\mathrm{alloc}}/C_{\mathrm{ahead}})$, with allocation rate $r_{\mathrm{alloc}}$ in bytes/s and $C_{\mathrm{ahead}}$ evictable bytes ahead of the entry.
+After 4 s at 0.5 GB/s with 4 GB ahead, survival is about 0.61: stage the dirty tail rather than counting on a hit.
+For hybrid recurrent state (an updated summary that cannot be truncated), checkpoint spacing is $\Delta^*=\sqrt{2LS_{\mathrm{rec}}T_{\mathrm{hold}}\lambda R_{\mathrm{pf}}/P_{\mathrm{div}}}$ tokens.
+Here $S_{\mathrm{rec}}$ is bytes per snapshot, $T_{\mathrm{hold}}$ seconds retained, $\lambda$ compute seconds charged per byte-second, and $P_{\mathrm{div}}$ the chance of interior divergence.
+With $L=32{,}768$, $S_{\mathrm{rec}}=8$ MiB, $T_{\mathrm{hold}}=5$ s, $\lambda=10^{-12}$, $R_{\mathrm{pf}}=8{,}000$, and $P_{\mathrm{div}}=0.25$, $\Delta^*\approx297$ tokens. Round only to legal checkpoint boundaries.
 
-2. **Hybrid Recurrent Checkpoint Spacing & TPOT-Safe Chunk Size (`Laws 1 & 4`)**:
-   $$\Delta^* = \sqrt{\frac{2 L \cdot S_{\text{rec}} \cdot T_{\text{tool}} \cdot \lambda \cdot R_{\text{pf}}}{P_{\text{div}}}}, \qquad C^* = \left\lfloor \frac{F \cdot \left(\text{TPOT}_{\text{SLO}} - B_{\text{dec}} / \text{BW}_{\text{mem}}\right)}{2 P_{\text{active}}} \right\rfloor$$
-   Non-trimmable `GDN`/`Mamba2` state ($S_{\text{rec}}$ bytes) combines boundary probes (`user_turn`, `pre_think`, `post_tool`) with $\Delta^*$ periodic snapshots and endpoint-only `forkable_at` guards. Snap $C^*$ down to canonical batch-invariance grid multiples (`256`/`512`) and yield cooperatively when $2 L_{\text{short}} \le L_{\text{long}}$.
+**Law 2 — Stabilize before interleaving.** Require $\rho_{\mathrm{eff}}=\rho_0(1+m\kappa)<1$: $\rho_0$ is utilization without misses, $m$ is miss probability, $\kappa$ is miss cost divided by ordinary turn cost.
+At $\rho_0=0.8$, $m=0.5$, $\kappa=1$, demand is 1.20× capacity; replacing replay with a host restore that makes $\kappa=0.05$ reduces it to 0.82.
 
-3. **Cascade Fan-Out Crossover ($P^*$) & Chained Isolation Key (`Law 5`, `Gate G9`)**:
-   $$P^* = \frac{L_{\text{layers}} \cdot t_{\text{ovh}} \cdot \text{BW}_{\text{mem}}}{(K - 1) \cdot b}$$
-   Switch $K$-way shared-prefix decode from flat CoW paged attention to 2-stage `CascadeAttention` (`merge_states` base-2 online LSE) iff $K \ge 2$ and $P > P^*$. Key every block by chained SHA-256 over `(parent_hash, tokens, mm_spans, pos_3d)` seeded at block 0 with `(cache_salt, model_digest, weight_version, adapter_id_ver, numerics_id)`.
+**Law 3 — Schedule the program.** Program-Level Attained Service (PLAS) charges used GPU time to the workflow; ATLAS-style service charges the longest already-served dependency path.
+If two parents have 120 and 300 ms of path service and a child has used 50 ms, the child's path charge is 350 ms, not 470 ms.
+Use a multilevel feedback queue (MLFQ) of service quanta, hard aging at 20–30 s, and longest-prefix match (LPM) only among the oldest $W=64$ eligible ties.
+Stamp monotone admission order `t0`; under pressure swap newest out, then restore oldest before new admissions.
+
+**Law 4 — Cap chunks by decode latency.** Time per output token (TPOT) is the interval between emitted tokens; set its service-level objective (SLO) to $T_{\mathrm{SLO}}$ seconds.
+For decode traffic $B_{\mathrm{dec}}$ bytes, device memory bandwidth $\mathrm{BW}_{\mathrm{mem}}$ bytes/s, sustained $F$ floating-point operations/s, and $P_{\mathrm{active}}$ active parameter count, use
+$C^*=\lfloor F(T_{\mathrm{SLO}}-B_{\mathrm{dec}}/\mathrm{BW}_{\mathrm{mem}})/(2P_{\mathrm{active}})\rfloor$ tokens, then clamp and round down to a legal grid.
+For a 12 ms target, 4 ms decode floor, 800 trillion operations/s and 10 billion active parameters, $C^*=320$ tokens; a 256-token grid admits 256.
+Basalt's `BYIELD` rule yields at an actual checkpoint if $2L_{\mathrm{short}}\le L_{\mathrm{long}}$ (remaining prompt lengths in tokens); 128 versus 512 qualifies.
+
+**Law 5 — Share reads as well as storage.** Copy-on-write (CoW) shares immutable pages until a branch writes. For $K$ branches, prefix length $P$ tokens, $b$ all-layer bytes/token and extra all-layer merge time $t_{\mathrm{merge}}$ seconds, use
+$P^*=t_{\mathrm{merge}}\,\mathrm{BW}_{\mathrm{mem}}/((K-1)b)$ for $K\ge2$.
+With 40 layers, 2 microseconds overhead per layer, 1 TB/s (terabyte/s) and $b=100{,}000$ bytes/token, four branches cross over at about 267 prefix tokens. Use measured effective bandwidth and round the dispatch threshold up.
+`merge_states` uses stable log-sum-exp to combine separately normalized prefix and suffix outputs; it does not average them.
 
 ## Step-by-Step Optimization Recipe
 
-1. **Implement the 4-tier Tool-Wait KV lifecycle (`Hold -> Soft-Hold -> Async Offload -> Recompute`)**:
-   - On turn completion (`finish_reason == tool_calls`), drop active `ref_cnt` to `0` (`Soft-Hold` in hash-indexed LRU scored by Laplace marginal worth $w_i = (p_i - p_{\text{fallback}})\frac{h_i+1}{\ell_i+2}$) **and** asynchronously DMA dirty tail blocks to L2 pinned host RAM on a dedicated copy stream whenever $\rho < 1$.
-   - For hybrid recurrent + attention models, run 3-probe synthetic `0xE000` template renders at admission to snapshot before `<think>` stripping and tool-call boundaries, enforce `forkable_at` endpoint-only reuse on recurrent layers, and strip volatile harness headers so history stays append-only.
-2. **Schedule by Program/Critical-Path Attained Service (`PLAS`/`ATLAS`) + Bounded LPM + Monotone Swap**:
-   - Aggregate GPU service $A_{\text{crit}}(w)$ across each agent `workflow_id`'s ancestor chain into $4$ discretized MLFQ quanta (`Q_{k+1} = 2 Q_k`) with hard `20–30 s` starvation promotion.
-   - Break ties **only inside a bounded cohort (`W = 64`)** by longest prefix match (`bounded_lpm`), never globally.
-   - Stamp active sessions with monotonic birth time `t0`: under HBM pressure, **evict youngest (`max t0`) to RAM first; restore oldest (`min t0`) swapped session first** to eliminate swap limit cycles.
-3. **Accelerate sub-agent fan-out, in-flight cold bursts, and mid-prompt RAG**:
-   - Coalesce simultaneous cold identical-prefix sub-agents onto `0` follower KV slabs until leader prefill completes (`shared_with_prompt_of`), then fork via refcounted CoW / 64-bit cell owner bitmasks.
-   - Enable 2-level `CascadeAttention` dynamically when $K \ge 2$ and shared prefix $P > P^*$. For reordered mid-context RAG/tool chunks, inverse/forward re-RoPE cached chunk keys and selectively recompute only the top `~15%` highest-KV-deviation tokens (`CacheBlend`).
-4. **Bound structured-output FSM compilation and thread `cache_salt` everywhere**:
-   - Maintain a size-bounded (`~1 GiB`) background LRU cache of compiled grammar tables; allocate per-request lightweight `GrammarMatcher` cursors writing into pinned UVA bitmask rows `[R, ceil(V/32)]` (skipping rejected speculative subtrees via Euler-tour `dead_until`).
-   - Propagate `(cache_salt, weight_version, adapter_id_ver, numerics_id)` across L1/L2/L3 KV, multimodal encoder caches, in-flight coalescers, speculative ngram/EAGLE proposers, and prefix-aware routers.
-5. **Validate thresholds with the bundled stdlib advisor**:
-   - Run `python skills/common/multi-agent-program-scheduling-and-tool-wait-kv/scripts/agent_scheduler_and_kv_advisor.py --self-test` and query `tool-wait`, `chunk`, `fanout`, `schedule`, and `keycheck` for target hardware.
+### Naive (Slow/Broken)
+
+```text
+on_tool_wait(req): keep_pinned_forever(req.pages)
+pick_next(): return globally_longest_cached_prefix(ready)
+fork(req): return duplicate_all_pages(req)
+```
+
+### Optimized (Fast/Exact)
+
+```text
+on_tool_wait(req):
+    endpoint = committed_hybrid_checkpoint(req)
+    if fits_headroom_and_short_wait(req): return hold(endpoint)
+    if transfer_beats_replay(endpoint):
+        begin_copy_with_read_lease(endpoint, dirty_tail_only=True)
+    drop_active_pin(endpoint)  # copy lease survives until publish or failure
+    return soft_hold_hash(endpoint)
+
+pick_next():
+    if oldest_swapped_fits(): return restore_oldest_swapped()
+    if aged_ready(): return oldest_aged_fifo()
+    return best_prefix_among_oldest_64_in_selected_service_bucket()
+```
+
+1. Make host offload stable first. Publish a host copy only after its transfer completes; return device pages only after all reader leases end. On a missing or invalid copy, replay tokens.
+2. Observe real template output. Three private-use `U+E000` sentinel renders establish last-message, last-user, and next-turn divergence. Do not fork inside a recurrent checkpoint; match attention and recurrent endpoints.
+3. Join simultaneous cold prefixes by the same fully scoped key; park followers with zero KV slabs. Close the leader's commit fence, attach immutable prefix leases, then use CoW for divergent tails. Enable cascade only above its measured crossover.
+4. For reordered retrieval-augmented generation (RAG) or tool chunks, adjust cached key positions with rotary position embeddings (RoPE), the position-dependent rotations applied to attention keys and queries. `CacheBlend` recomputes the highest-deviation ~15% of tokens; unlike cascade, this path is approximate and needs an accuracy gate.
+5. Cache compiled finite-state machines (FSMs), which track what tokens a schema permits next, in a byte-bounded, approximately 1 GiB least-recently-used (LRU) store. Independent cursors write pinned mask rows `[R, ceil(V/32)]`: $R$ request rows, $V$ vocabulary entries, 32 bits per word, rounded up.
+6. Bind the chained cache key to tenant salt, model identity, weight generation, immutable adapter identity and version, and numerical contract. Apply the same root namespace to multimodal hashes (`mm_hash`), coalescer, drafter and routing; timing padding, when required, is a separate measured feature.
 
 ## Cross-Engine Evidence
 
-| Runtime | Commit / Module | Mechanism | Measured / Verified Effect |
-| :--- | :--- | :--- | :--- |
-| `SGLang` | `#48409`, `#34012`, `#50122`, `HiRadixCache` | `W=64` `bounded_lpm` + L1/L2/L3 async write-through + `T-LRU` / `StateCost` | Eliminates `7×` cold-prefix p99 starvation & `14×` tool-wait recompute thrash |
-| `vLLM V1` | `#59335` (`b67dfdd2`), `#45087` (`11eb6a2b`) | Immutable adapter identity + `cache_salt` APC keys; `1 GiB` XGrammar LRU cache | Fixes stale-KV adapter collisions & `250–380 MB/schema` host RSS leak |
-| `Magnitude` | `#309` (`5360997a`), `prefix_cache.rs`, `preparation.rs` | `0`-slab in-flight peer coalescing + `0xE000` 3-probe + Laplace $w_i$ + `forkable_at` | Zero duplicate cold fan-out slabs; safe hybrid recurrent endpoint branching |
-| `Basalt` | `session_engine.cpp:1789`, `43e47bd0` | Monotone `t0` newest-out/oldest-in RAM swap + `BYIELD` + SHA-256 scoped disk KV | Zero swap oscillation under overload; cooperative short-turn latency protection |
-| `FlashInfer` & `ExecuTorch` | `cascade.py:303`, `cell_cache.cpp:103` | Base-2 online LSE `MultiLevelCascadeAttentionWrapper`; 64-bit bitmask `seq_clone` | Single shared-prefix KV read across $K$ branches; $O(\text{cells})$ zero-copy fork |
+| Runtime | Engine mechanism | Evidence and scope |
+|---|---|---|
+| SGLang | `HiRadixCache`, bounded LPM, recurrent `StateCost` | `#48409` addresses ~7× cold-tail starvation; `#34012`, `#50122` cover retention/eviction |
+| vLLM V1 | Zero-reference cache, asynchronous `KVConnector`, cryptographic block keys | `#63919` backup; `#59335` stale adapter slot collision; `#45087` after 250–380 MB (megabytes) per schema host growth |
+| Magnitude | `shared_with_prompt_of`, `forkable_at`, template probes | `#309` parks followers without slabs; coalesces only matching namespace and spans |
+| Basalt | Monotone `t0`, `BYIELD`, scoped disk store | `session_engine.cpp:1789`, `43e47bd0`; yield preserves a committed partial prefix |
+| FlashInfer / ExecuTorch | `cascade.py:303`, `CellCache::seq_clone` | Shared-prefix reads / 64-bit per-cell ownership, respectively |
+| TensorRT-Edge-LLM | Quantization, tree drafts, hybrid prefix reuse | 6.4× on Thor over 1,007 sequential turns, not proof of concurrent workflow scaling |
 
 ## Anti-Patterns & Reverted Traps
 
-- **Never enable workflow-interleaving / fair scheduling without async host KV offload when $\sum B_{\text{paused}} > B_{\text{HBM}}$**: Maximizing concurrent paused sessions drives $m \to 1$ and $\rho_{\text{eff}} > 1$ (**`14×` goodput collapse**, `Opus B16`).
-- **Never run unbounded global longest-prefix-match (`LPM`)**: Chatty warm cohorts starve cold-prefix requests by **`7×+` p99** (`SGLang #48409`, `Opus B17`); cap LPM lookahead to `W = 64` with aging.
-- **Never evict oldest active slots or restore newest swapped slots**: Causes limit-cycle swap ping-pong (`Opus B19`).
-- **Never omit `cache_salt` from `EncoderCacheManager` (`mm_hash`), in-flight coalescers, or speculative drafters**: Leaks cross-tenant prompt/image presence even when token KV blocks are salted (`Opus B22`).
-- **Never slice interior positions of recurrent (`GDN`/`Mamba`) or draft-coupled checkpoints**: Corrupts recurrent state summaries (`Magnitude prefix_cache.rs:2591`).
+- Do not enable fair interleaving over an unstable offload tier or treat all concurrent tool waits as memory-free.
+- Do not run prefix-first priority globally, favor cheap but blocked-path leaves, or evict oldest and restore newest.
+- Never infer recurrent validity by trimming attention pages; never treat reordered chunks as an exact prefix hit.
+- Do not use integer adapter slots as persistent identity. Salting KV alone does not isolate a shared encoder, drafter or in-flight table.
+- Do not unpin DMA (direct memory access) inputs before the copy fence or compile each schema inline on the decode thread.
 
 ## Verification Contract
 
-1. **Gate `G9` (Multi-Tenant & Version Isolation)**: Replay identical text + multimodal prompts across two distinct `cache_salt` tenants, swapped adapter versions, and post-reload weights; assert **zero** cross-hits across L1/L2/L3 KV, encoder caches, coalescers, and drafters.
-2. **Gate `G10` (Tool-Loop Goodput, Fairness & Bounded RSS)**: On a 64-workflow DAG trace (`1–30 s` tool waits, `4`-way fan-out, 10% cold prefixes, 32 JSON schemas at >90% HBM), verify $\rho_{\text{eff}} < 0.95$, cold p99 TTFT $\le 2.5\times$ median, decode p99 TPOT $\le 1.05\times$ SLO, `0` swap oscillations, and grammar RSS $\le 1.1\times$ LRU cap.
-3. **Gate `G1/G2` (Cascade & Re-RoPE Accuracy)**: Verify `CascadeAttention` matches flat paged attention within `lossless` tier (`KL p99 <= 1e-4`), and selective `CacheBlend` recompute stays within `quantized` tier (`KL p99 <= 5e-3`) on [`dual_accuracy_gate.py`](../../../skills/common/five-gate-verification-and-negative-results/scripts/dual_accuracy_gate.py).
+1. `G9` isolation: identical text and media across tenants, adapter slot reuse, and weight reload must yield zero cross-domain hits across every tier and side cache. Measure hit/miss TTFT distributions with padding on; output isolation alone is insufficient.
+2. `G10` goodput: replay 64 workflows, 1–30 s waits, four-way fan-out, 10% cold prefixes and 32 schemas near 92% memory load. Require $\rho_{\mathrm{eff}}<0.95$, cold p99 (99th percentile) TTFT at most 2.5× median, p99 TPOT within 1.05× SLO, grammar-related resident set size within 1.1× cap, and zero swap oscillations.
+3. Compare cascade to flat attention (99th-percentile Kullback–Leibler distribution divergence at most `1e-4`); gate approximate mid-prompt reuse separately (`5e-3`). Test empty suffix, divergent tails, leader cancel, bad disk geometry, page reuse and a recurrent edit before the checkpoint.

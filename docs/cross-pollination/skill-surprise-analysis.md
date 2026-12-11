@@ -1,14 +1,14 @@
 # What surprised an inference-runtime engineer?
 
-**27 skills, 1.0–9.8/10.** Mean **7.76**, median **8.1**, population SD **1.86**. Platform averaged **8.93** vs **7.24** for Common and **1.0** for the single Router. 10 of 12 Platform skills land in Tier 4. Common gets its highest scores from precision, lifecycle, and scheduling inversions rather than from hidden ISA behavior.
+**28 skills, 1.0–9.8/10.** Mean **7.76**, median **8.1**, population SD **1.82**. Platform averaged **8.92** vs **7.29** for Common and **1.0** for the single Router. 10 of 12 Platform skills land in Tier 4. Common gets its highest scores from precision, lifecycle, multimodal/PLE disaggregation, and scheduling inversions rather than from hidden ISA behavior.
 
-![27-Skill Surprise Distribution](../diagrams/skill-surprise-distribution.svg)
+![28-Skill Surprise Distribution](../diagrams/skill-surprise-distribution.svg)
 
 > **Canonical machine-readable dataset:** [`skills/surprise_scores.json`](../../skills/surprise_scores.json) (also persisted in every `SKILL.md` frontmatter via `surprise_score`, `surprise_tier`, `effectiveness_score`, and `effectiveness_tier`). Companion effectiveness & 2×2 quadrant audit: [`skill-effectiveness-and-quadrant-analysis.md`](skill-effectiveness-and-quadrant-analysis.md).
 
 ## Scope, calibration, and evidence
 
-Audits all 27 tracked `SKILL.md` files on `main`: `1` Router, `14` Common, and `12` Platform across `7` hardware tracks (`cuda-nvidia`, `apple-silicon-metal`, `amd-rocm-hip`, `vulkan-intel-xpu-webgpu`, `mobile-npu-arm-cpu`, `host-os-storage-io`, and `x86-cpu`), alongside the [Wave 3 14-runtime synthesis](wave3-14-runtime-synthesis.md), [Wave 4 multi-agent & multi-model synthesis](multi-agent-and-multi-model-serving.md), [Wave 5 x86-64 CPU, MoE & multimodal synthesis](x86-cpu-moe-and-multimodal-synthesis.md), and [Wave 6 Apple Silicon / Metal / MLX synthesis](mlx-metal-moe-and-multimodal-synthesis.md).
+Audits all 28 tracked `SKILL.md` files on `main`: `1` Router, `15` Common, and `12` Platform across `7` hardware tracks (`cuda-nvidia`, `apple-silicon-metal`, `amd-rocm-hip`, `vulkan-intel-xpu-webgpu`, `mobile-npu-arm-cpu`, `host-os-storage-io`, and `x86-cpu`), alongside the [Wave 3 14-runtime synthesis](wave3-14-runtime-synthesis.md), [Wave 4 multi-agent & multi-model synthesis](multi-agent-and-multi-model-serving.md), [Wave 5 x86-64 CPU, MoE & multimodal synthesis](x86-cpu-moe-and-multimodal-synthesis.md), and [Wave 6 Apple Silicon / Metal / MLX synthesis](mlx-metal-moe-and-multimodal-synthesis.md).
 
 The 14 engine/family labels are TensorRT-Edge-LLM, TensorFold, llama.cpp, mlx-lm, MLX, LiteRT-LM, SGLang, vLLM, FlashInfer, ExecuTorch, uzu, Basalt, Strata/RustingStrata (one family), and Magnitude. This is an audit of the skill corpus, not fourteen independent reproductions.
 
@@ -30,7 +30,7 @@ The 14 engine/family labels are TensorRT-Edge-LLM, TensorFold, llama.cpp, mlx-lm
 |---|---:|---:|
 | 1 · Foundational / Expected | 0.0–4.4 | 2 |
 | 2 · Nuanced Crossovers | 4.5–6.4 | 3 |
-| 3 · Counterintuitive Traps | 6.5–8.2 | 10 |
+| 3 · Counterintuitive Traps | 6.5–8.2 | 11 |
 | 4 · Paradigm-Shifting / Folklore-Breaking | 8.3–10.0 | 12 |
 
 | Rank | Skill | Layer | Score | Tier | S1 | S2 | S3 | S4 | Flagship |
@@ -51,17 +51,18 @@ The 14 engine/family labels are TensorRT-Edge-LLM, TensorFold, llama.cpp, mlx-lm
 | 14 | [memory-arbitration-elastic-kv-and-expert-tiering](#memory-arbitration-elastic-kv-and-expert-tiering) | Common | **8.1** | 3 | 8.6 | 6.5 | 9.4 | 8.0 | All layers share a VMM page |
 | 15 | [multi-model-residency-lora-and-sleep-wake](#multi-model-residency-lora-and-sleep-wake) | Common | **8.1** | 3 | 8.3 | 6.0 | 9.3 | 9.0 | Bridge once; heal exact KV |
 | 16 | [multi-agent-program-scheduling-and-tool-wait-kv](#multi-agent-program-scheduling-and-tool-wait-kv) | Common | **8.0** | 3 | 9.5 | 3.9 | 9.1 | 9.4 | Fairness can collapse goodput |
-| 17 | [hybrid-recurrent-and-sparse-attention](#hybrid-recurrent-and-sparse-attention) | Common | **7.8** | 3 | 8.7 | 4.1 | 9.5 | 9.0 | Sparse softmax hurts retrieval |
-| 18 | [intel-xe2-sycl-and-webgpu-streaming](#intel-xe2-sycl-and-webgpu-streaming) | Platform | **7.8** | 3 | 8.0 | 8.5 | 7.0 | 7.2 | Grid order rescues KV reuse |
-| 19 | [moe-routing-and-out-of-core-streaming](#moe-routing-and-out-of-core-streaming) | Common | **7.8** | 3 | 8.7 | 5.6 | 7.6 | 9.1 | One ULP splits TP ranks |
-| 20 | [adaptive-speculative-decoding](#adaptive-speculative-decoding) | Common | **7.7** | 3 | 9.5 | 3.5 | 8.7 | 8.7 | Faster verify, slower decode |
-| 21 | [attention-kernel-scheduling-and-split-kv](#attention-kernel-scheduling-and-split-kv) | Common | **7.7** | 3 | 8.3 | 5.0 | 9.7 | 8.1 | Reverse K, zero V loads |
-| 22 | [determinism-batch-invariance-and-autotuning](#determinism-batch-invariance-and-autotuning) | Common | **6.9** | 3 | 7.1 | 4.5 | 7.9 | 8.3 | One kernel, exact Split-K |
-| 23 | [radix-kv-prefix-and-swa-caching](#radix-kv-prefix-and-swa-caching) | Common | **6.2** | 2 | 7.3 | 2.5 | 7.6 | 7.4 | Replay answer after `<think>` |
-| 24 | [zero-bubble-async-pipeline-and-sampling](#zero-bubble-async-pipeline-and-sampling) | Common | **5.9** | 2 | 6.3 | 4.0 | 6.2 | 7.3 | Skip final-block prompt work |
-| 25 | [m-regime-matmul-and-quant-ladders](#m-regime-matmul-and-quant-ladders) | Common | **5.7** | 2 | 6.3 | 3.6 | 6.4 | 6.5 | W4A4 loses at small M |
-| 26 | [five-gate-verification-and-negative-results](#five-gate-verification-and-negative-results) | Common | **4.0** | 1 | 3.5 | 2.5 | 3.8 | 6.8 | Cosine misses scale drift |
-| 27 | [router](#router) | Router | **1.0** | 1 | 1.5 | 0.5 | 0.5 | 1.3 | UMA label hides four paths |
+| 17 | [multimodal-vision-audio-and-ple-disaggregation](#multimodal-vision-audio-and-ple-disaggregation) | Common | **7.9** | 3 | 8.4 | 6.2 | 8.5 | 8.6 | PLE != MoE; keep 3D-mRoPE coords |
+| 18 | [hybrid-recurrent-and-sparse-attention](#hybrid-recurrent-and-sparse-attention) | Common | **7.8** | 3 | 8.7 | 4.1 | 9.5 | 9.0 | Sparse softmax hurts retrieval |
+| 19 | [intel-xe2-sycl-and-webgpu-streaming](#intel-xe2-sycl-and-webgpu-streaming) | Platform | **7.8** | 3 | 8.0 | 8.5 | 7.0 | 7.2 | Grid order rescues KV reuse |
+| 20 | [moe-routing-and-out-of-core-streaming](#moe-routing-and-out-of-core-streaming) | Common | **7.8** | 3 | 8.7 | 5.6 | 7.6 | 9.1 | One ULP splits TP ranks |
+| 21 | [adaptive-speculative-decoding](#adaptive-speculative-decoding) | Common | **7.7** | 3 | 9.5 | 3.5 | 8.7 | 8.7 | Faster verify, slower decode |
+| 22 | [attention-kernel-scheduling-and-split-kv](#attention-kernel-scheduling-and-split-kv) | Common | **7.7** | 3 | 8.3 | 5.0 | 9.7 | 8.1 | Reverse K, zero V loads |
+| 23 | [determinism-batch-invariance-and-autotuning](#determinism-batch-invariance-and-autotuning) | Common | **6.9** | 3 | 7.1 | 4.5 | 7.9 | 8.3 | One kernel, exact Split-K |
+| 24 | [radix-kv-prefix-and-swa-caching](#radix-kv-prefix-and-swa-caching) | Common | **6.2** | 2 | 7.3 | 2.5 | 7.6 | 7.4 | Replay answer after `<think>` |
+| 25 | [zero-bubble-async-pipeline-and-sampling](#zero-bubble-async-pipeline-and-sampling) | Common | **5.9** | 2 | 6.3 | 4.0 | 6.2 | 7.3 | Skip final-block prompt work |
+| 26 | [m-regime-matmul-and-quant-ladders](#m-regime-matmul-and-quant-ladders) | Common | **5.7** | 2 | 6.3 | 3.6 | 6.4 | 6.5 | W4A4 loses at small M |
+| 27 | [five-gate-verification-and-negative-results](#five-gate-verification-and-negative-results) | Common | **4.0** | 1 | 3.5 | 2.5 | 3.8 | 6.8 | Cosine misses scale drift |
+| 28 | [router](#router) | Router | **1.0** | 1 | 1.5 | 0.5 | 0.5 | 1.3 | UMA label hides four paths |
 
 ## Top 15 counterintuitive findings
 
@@ -305,6 +306,18 @@ At **1.0**, `router` is an index and bottleneck triage workflow; its best surpri
 - **[Surprising / Counterintuitive]** Side-caches and immutable adapter/weight/numerics identity must share the same isolation contract; bounded grammar caches and sparse subtree skip protect host RSS and wasted work.
 
 **Flagship evidence:** Wave 4 Laws 1–5, B16–B24, G9–G10; corpus source anchors SGLang HiRadixCache/#48409, Basalt session_engine.cpp:1789 and FlashInfer cascade.py:303. The reported 14x/7x figures are not independently reproduced.
+
+### multimodal-vision-audio-and-ple-disaggregation
+
+**7.9/10 · Tier 3 · Common / cross-runtime** — Multiple sharp cross-modality reversals: deterministic Per-Layer Embeddings (`PLE`) behave nothing like routed MoE, compacting pruned VLM tokens silently warps 3D-mRoPE spatial geometry, and phone-vs-desktop ANE crossover reverses sign across Apple SoCs. Source: [SKILL.md](../../skills/common/multimodal-vision-audio-and-ple-disaggregation/SKILL.md).
+
+- **[Expected Baseline]** Batch image/audio tiles, overlap preprocessing with inference, and cache content-addressed media embeddings separately from text KV.
+- **[Expected Baseline]** Use hardware zero-copy handles (`AHardwareBuffer`, `DMA-BUF`, `IOSurface`) across camera/NPU/GPU boundaries and evict idle encoder arenas before LLM prefill.
+- **[Surprising / Counterintuitive]** Per-Layer Embeddings (`PLE`) are token-ID deterministic: prefetch all `L` layer rows at step `t` via zero-sync `cudaHostRegisterMapped` (`+18.4%` E2E) or deduplicate unique prompt token IDs on UMA (`+38.7%` prefill on M5 Max) rather than routing them through MoE LRU caches.
+- **[Surprising / Counterintuitive]** Pruning `75–89%` of visual tokens requires keeping original un-compacted `(t, h, w)` 3D-mRoPE coordinates; re-indexing surviving tokens to `0..K-1` collapses bounding-box and OCR localization.
+- **[Surprising / Counterintuitive]** Mobile ANE wins `8×` on phone ViTs (`A18 Pro`) while tying or losing on wide desktop `M5 Max` GPUs and stalling inside `[75, 1205)` ANE batch buckets; audio encoders also require exact `conv1/conv2` tail parity across chunk boundaries and FP16/FP32 protection on post-projection norms (`W4` audio clip collapse).
+
+**Flagship evidence:** TensorFold `cb860a0d` (`+18.4%` mapped-host PLE) & `736522e7` (`+38.7%` M5 Max unique-ID PLE gather), TensorRT-Edge-LLM Eagle2/Qwen-VL `mRoPE` pruning (`2.6×` TTFT), LiteRT-LM `72695230` (`3–3.7×` audio Mel-STFT), and ExecuTorch `#15636` (`15×` AMX-BF16 ViT).
 
 ### hybrid-recurrent-and-sparse-attention
 

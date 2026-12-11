@@ -10,101 +10,87 @@ effectiveness_tier: 4
 # Adaptive Speculative Decoding (`CAPE-Spec`)
 
 ## When to Use
+### Mental Model (First Principles)
+A cheap drafter guesses future tokens, and the target model checks several guesses in one forward pass instead of running once per token.
+This pays off when checking more rows barely changes the time to read the target weights from device memory.
+A long conversation can reverse that logic: each row may reread the large attention history, and expert models can fetch different weights for sibling guesses.
+Rejected rows still cost time; only tokens actually emitted repay the round, and the verifier must still produce the target's next-token law.
+In a profiler, compare bytes and wall time per emitted token, and look for gaps between draft, verify, and cache update kernels.
 
-Load this skill whenever building, tuning, or debugging speculative decoding, Multi-Token Prediction (MTP), or grammar-constrained fast-forwarding:
-
-- **Autoregressive drafter (`EAGLE-3/4`) slows down** on moderate-entropy chat/reasoning (`AL` drops from `9+` on code to `~4`), where 8–12 serial draft steps dominate wall-clock round latency.
-- **Fixed-width speculative trees collapse at long context (`-51%` at `121K`) or high concurrency (`-33%` at `c=256`)** because unshared KV reads or compute-bound target verify tiles explode.
-- **Draft `lm_head` consumes excessive VRAM/bandwidth** on `128K–256K` vocabularies.
-- **Host-device sync stalls (`~0.5 ms/round`)** between `[Draft -> Verify -> Extend]` or broken greedy acceptance on MoE targets.
-
-Deep-dive matrices: [`references/drafter-and-controller-matrix.md`](references/drafter-and-controller-matrix.md) and [`docs/cross-pollination/speculative-and-hybrid-attention.md`](../../../docs/cross-pollination/speculative-and-hybrid-attention.md).
+- Use for device-bound small-batch decode, copy-heavy stretches, native Multi-Token Prediction (MTP), or grammar-constrained generation.
+- Diagnose low acceptance, long-context or high-batch regressions, and graphics processing unit (GPU) to host synchronization separately.
+- Read the [drafter and controller matrix](references/drafter-and-controller-matrix.md) for executable contracts, layouts, and fallback rules.
 
 ## Quantitative Crossovers & Equations
 
-> *Note (`Opus B11`)*: Specific `ms` and `AL` examples below are SKU-tagged (`calibrate:` on your target GPU/UMA via startup sweep or `spec_decode_advisor.py`).
+### Exactness before throughput
+At a verified prefix, let `p(i)` and `q(i)` be the target and actual proposal probabilities (dimensionless) for token ID `i`, conditional on that same prefix. Use normalized vectors over the **entire target vocabulary**; preserve every ID with positive target mass, and represent excluded proposal IDs by zero. Apply the intended history, temperature, penalties, and filters before normalizing each law. The proposal does not need strictly positive mass on every target ID.
 
-1. **Serial (`EAGLE-4`/`DFly2`) vs 1-Pass Block-Diffusion (`DFlash2`/`DSpark`/`DMTP` + `DDTree`) Crossover**:
-   $$\text{Choose 1-pass iff } \frac{\text{AL}_{\text{1-pass}}}{T_{\text{draft,1-pass}} + T_{\text{verify}}(M_{\text{tree}})} > \frac{\text{AL}_{\text{serial}}}{k \cdot T_{\text{draft,step}} + T_{\text{verify}}(M_{\text{tree}})}$$
-   - **Code / Low-Entropy (`calibrate: AL >= 6.5` on Thor/Blackwell)**: Serial `EAGLE-4` or `Strata DFly2` (`0.8B` self-recurrent anchor-conditioned head) wins (**6.04×** on Qwen3.8-27B Thor).
-   - **Chat / Reasoning (`calibrate: AL < 5.5`)**: 1-pass `DFlash2` (`9.75 ms` vs `23.81 ms` on Thor, **+33%**), `Strata DSpark` (cross-attention tap of `[3,12,21,30,39]` + adaptive `ConfidenceHead`), or `Basalt DMTP` (reusing native MTP layer in parallel on `[A, T1, MASK*6]` with zero extra weights, `AL=2.87`, **1.92×**!).
-   - **Zero-Weight Fallbacks**: `Strata LiLiCorr` rank-16 bonus projector (`< 1 MB`) or 48-row N-gram (`+15.6%`).
+1. Draw `x ~ q`. Accept it with probability `min(1, p(x)/q(x))` using a fresh independent uniform draw.
+2. At first rejection, draw from weights `[p(i) - q(i)]₊ = max(p(i) - q(i), 0)` normalized over the entire vocabulary, emit that token, and stop the round.
+3. If all proposals pass, draw a bonus token from the target at the extended prefix, unless a stop condition already fired.
 
-2. **Out-of-Core MoE Speculative Expert-Union Equation (`Opus B1, D11`)**:
-   Evaluating $m$ tree candidates on an $E$-expert top-$k$ MoE activates a coupon-collector union of unique experts:
-   $$U(m) = E \left(1 - \left(1 - \frac{k}{E}\right)^m\right), \qquad \text{Speedup}(m) = \frac{\text{AL}(m) \cdot T_1}{T_{\text{draft}}(m) + T_c(m) + L_{\text{MoE}} \cdot \tau_{\text{miss}} \cdot \mu_m \cdot U(m)} > 1$$
-   On `Qwen3.5-397B` ($E=512, k=10$): $U(1)=10$ vs $U(16) \approx 140$ (`14×` NVMe/PCIe miss amplification!). Cap $m \le 2..4$ or disable speculation whenever $\mu_m > 0.05$ (`spec_decode_advisor.py --num-experts 512 --top-k 10 --expert-miss-rate 0.15 --expert-miss-ms 0.08`).
+The accepted mass `min(p(i),q(i))` plus the unconditional residual mass `[p(i)-q(i)]₊` equals `p(i)`. Example: `p=(.50,.30,.20)`, `q=(.25,.75,0)` gives acceptance probabilities `1` and `.40` on the two proposed IDs. Rejection probability is `.45`; its residual weights `(.25,0,.20)` recover the missing mass including the omitted third ID. This is a distribution guarantee with correct scoring and sampling, not equal seeded trajectories across sampler designs.
 
-3. **Joint Batch-Compute, Context-KV & Closed-Loop EMA Circuit Breaker (`vLLM #47808` × `TensorFold` × `LiteRT-LM 952bf286`)**:
-   Shrinks `15 -> 3` nodes at $L_{\text{kv}} \ge 64\text{K}$ (`-51% -> +6.17%`) and $m=0$ at $c \ge 128$; trips when $\text{EMA}_{32}(\Delta t)/\text{EMA}_{32}(\Delta n) > 1.05 \cdot \hat{C}_{\text{plain}}$.
+Tree caveat: pruning or selecting branches changes the proposal law; a block marginal or a score from a tree ranker is not the conditional `q`. If you cannot account for selection, sample **the target** at each visited prefix, follow a matching child only, and emit the target draw even on a miss. For zero temperature use target argmax with a fixed tie rule. Never independently reject each sibling and choose any survivor.
 
-4. **Asymmetric KV Rewind (`mlx-lm dfd2d3e`) & Coupled Gumbel-Max (`Strata`)**:
-   Rewind target KV by $D - A$ and autoregressive draft KV by $\max(D - A - 1, 0)$. At $T > 0$, share deterministic token-keyed Gumbel noise `hash(seed, step, token_id)` (`CoupledDraft`) across draft and target to lift $T>0$ acceptance above independent Neumann rejection!
+### Price completed work, not acceptance alone
+Let `AL` be mean emitted tokens per completed round (including a correction or bonus where emitted); record accepted draft count separately. Let `t_d`, `t_v`, and `t_o` be draft, verify, and other nonoverlapping round costs in milliseconds (ms), and `t_1` matched plain cost in ms/token. Approximate speedup as `AL × t_1 / (t_d + t_v + t_o)`. Measure round wall time directly when stages overlap.
+
+- **Worked crossover:** on Thor, Qwen3.8-27B serial feature-fused EAGLE-4 code yielded `9.13 / (23.81+68.36) × 1000 ≈ 99 tok/s` (6.04× vs 16.39 tok/s). Twelve serial draft passes repeatedly read weights. On chat EAGLE-4 did 47.41 tok/s (`AL=4.37`); one-pass DFlash2 plus DDTree did `5.01 / (9.75+69.92) × 1000 ≈ 63 tok/s` (+33%). Acceptance length alone, including suggested `6.5`/`5.5` crossover bands, is a fixture heuristic.
+- **Batch and context:** `M = B + sum(m_b)` verify rows, with `B` active lanes and `m_b` proposed rows for lane `b`; `L_kv` is live key/value (KV) history in tokens. Profile linear layers by `M` and attention by `L_kv`, row count, sharing, and dequantization. For a chain with `m` proposals and conditional acceptance fractions `c_j` at depth `j`, expected emissions before stop clipping are `1 + sum_{i=1..m} product_{j=1..i}(c_j)`. Three `.7` chances yield `2.533` tokens, not `3.1`. For trees use measured reach by depth, not independent sibling products.
+- **Out-of-core mixture of experts (MoE):** `U(m) = E[1-(1-k/E)^m]` expected distinct experts per layer for `m` routed rows, `E` experts and `k` selected experts per row, assuming independent uniform routes. With `E=512,k=10`, one row touches `10`, 16 touch about `139`. Multiply by measured bytes per missed expert, or price exposed miss time, then compare against observed unions; skew, reuse and overlap break the model. At ~87% acceptance, a random-access memory (RAM)-spilled fixture still lost 11–13%. Start at width 0–2 on spill and expand only if measured tokens/ms improves.
 
 ## Step-by-Step Optimization Recipe
 
-1. **Run the speculative crossover & tree-budget advisor**:
-   ```bash
-   python skills/common/adaptive-speculative-decoding/scripts/spec_decode_advisor.py \
-     --batch-size 1 --kv-len 32768 --mean-accept-rate 0.72 --draft-ms-serial 23.8 --draft-ms-onepass 9.75 --verify-base-ms 14.0
-   ```
-2. **Compress `lm_head` via Exact 2-Stage Readout (`q2g64` / `vhead_bitplane`) or `64K` `d2t` Map**:
-   - On `248K–256K` vocabs (`Qwen3.5`), run a **2-stage coarse-to-fine readout**: `Basalt q2g64` (`Q2` scan $\to$ exact `BF16` top-`256`, **`0.51 ms -> 0.08 ms`, `6.4×`**, `100%` argmax match) or `Strata vhead_bitplane` (`1.5 µs` MSB seed pass $\to$ full weights on `~0.6%` survivors), or map draft `lm_head` to top **`64K` target tokens** (`affine4`, **never `< 48K`**, `TRT-Edge f98267ff`).
-   - Keep EAGLE-4 `fc` and DFlash's final decoder layer in **FP16/BF16**, and early-exit non-final prompt chunks at $L_{\text{tap}}$ (**-11.7% TTFT**, `TensorFold #2941`).
-3. **Prune trees on-device (`DDTree` + Euler-tour `dead_until` grammar skip)**:
-   - Run 2-stage GPU log-prob pruning (`DDTree`) emitting packed `[T_exec, ceil(S/32)]` ancestor masks; when grammar rejects node $i$, set `i = dead_until[i]` via precomputed Euler-tour subtree bounds (`uzu`, $O(1)$ dead-branch skip) and mask unused verify slots to a self-attending dummy state (`TRT-Edge 23aa9e4d`).
-4. **Stitch `[Draft -> Verify -> Extend]` with zero D2H sync & grammar jump-forward**:
-   - Update `seq_lens`, paged KV block tables, and recurrent state indices via **in-graph GPU fixup kernels** (`SGLang #32219`, `#56601`) + `FutureMap` / `HandlesInput()` token relay.
-   - Snapshot CFG/JSON parser stacks before speculation (`SGLang #49655`) and graft deterministic forced grammar substrings straight into the verify tree without running the drafter (`TRT-Edge 471d34d6`).
-5. **Wrap with `MtpGatingPolicy` closed-loop probe breaker**:
-   - Discard cold step `0`, require `min_samples = 16`, trip when $\hat{C}_{\text{spec}} > 1.05 \hat{C}_{\text{plain}}$, and re-sweep adaptive depth thresholds whenever verify kernels speed up.
+1. **Capture a baseline.** Fix model, precision, hardware, driver, workload, and sampling policy. Sweep graph buckets, batch, context, and residency. Log emitted tokens, accepted proposals, draft/verify time, KV and expert miss bytes, and graph seams. Include depth/width zero in every plan.
+2. **Choose a proposal family.** Use feature-fused serial EAGLE-3/4 for predictable code. DFlash2 uses parallel masked rows, depthwise convolution, and a register-resident bilinear selector. Domino adds a gated recurrent unit (GRU) rollout to block-16. Compare DSpark, LiLiCorr, JetSpec, and native MTP; uzu chains DFlash → Weaver → ConfidenceHead. Diffusion-assisted MTP keeps `[A,T1,MASK*6]` (anchor, first proposal, six masks) in one graph. For copies, boot-check the 48-row N-gram path (no draft weights, some scratch).
+3. **Reduce draft-only bytes.** Calibrate a group-32 four-bit affine head (`affine4`) and 64K draft vocabulary; add least-recently-used (LRU) context rows. Keep the full target head and freeze the ID map per round.
+   Guard EAGLE feature fusion and DFlash's final layer in 16-bit floating point (FP16) or brain floating point (BF16). Recode MTP linears to microscaled FP8 (MXFP8) at load. For exact greedy target shortlisting, use safe bounds or full fallback.
+4. **Prune and stitch on device.** DDTree log-normalizes and ranks candidates, then selects a prefix-closed tree. Pack `[T_exec,ceil(S/32)]` 32-bit words for `T_exec` verify rows and `S` addressable key positions; use self-attending dummies without persistent writes.
+   Chain draft → verify → extend with device length, page and state fixups. Share draft matrix multiplies across greedy and sampled lanes, with independent request/position streams. Skip unread prefill outputs, never live state writes.
+5. **Make grammar and stochastic matches explicit.** For XGrammar jump-forward, graft only tokens forced under the actual tokenizer and grammar state; snapshot/restore parser before branch traversal. In depth-first Euler order skip dead subtrees with `dead_until = node.trie_end + 1`; processing a rejected node is constant-time, excluding any clearing of its skipped slots. For `CoupledDraft`, share token-keyed Gumbel noise `(seed,pos,token_id)` and commit the actual target draw, reusing a branch only on a match; do not combine this with the independent rejection ratio.
+6. **Commit with the correct counters.** Let `D` be proposals actually verified and `A` the accepted prefix of those proposals (counts, not emitted count). With one pending anchor, the target wrote `D+1` rows; the serial draft wrote `D`, ending just before its last proposal. Rewind target `D-A` and draft `max(D-A-1,0)`. With `D=4,A=1` trim 3 and 2, respectively. If `A=D`, the serial drafter must still absorb the final accepted proposal before the bonus; a committed-only block drafter or recurrent state uses a different contract.
+7. **Close the loop.** `MtpGatingPolicy` uses exponential moving average (EMA) of warmed milliseconds divided by EMA of emitted tokens. Skip step 0; use a 32-round half-life and 16 samples as a starting point.
+   Disable over `1.05×` plain cost and re-enable below `.95×` on four-step probes every `64 × 2^f ≤ 512` plain steps (`f` backoff exponent, capped at 3). Bootstrap plain cost first. `10 ms / 2 tokens = 5 ms/token` loses against a `4.5 × 1.05 = 4.725 ms/token` threshold.
 
-### Reference `CAPE-Spec` Controller & Asymmetric KV Rewind
+### Naive (Slow/Broken) vs. Optimized (Fast/Exact)
 
 ```python
-class CapeSpecController:
-    def __init__(self, plain_ms_per_tok: float, decay: float = 0.90):
-        self.plain_ms = plain_ms_per_tok
-        self.ema_dt, self.ema_dn = plain_ms_per_tok, 1.0
-        self.samples, self.disabled_left, self.fail_streak = 0, 0, 0
+# Naive: fixed width; uses draw(p) on rejection, which double-counts overlap.
+x = draw(q)
+emit(x if uniform() < min(1, p[x] / q[x]) else draw(p))
+```
 
-    def on_round_end(self, dt_ms: float, emitted_tokens: int, is_warmup_step0: bool = False) -> bool:
-        if is_warmup_step0:
-            return True  # Never poison EMA with cold step-0 compile/page-in latency
-        self.ema_dt = 0.90 * self.ema_dt + 0.10 * dt_ms
-        self.ema_dn = 0.90 * self.ema_dn + 0.10 * max(1, emitted_tokens)
-        self.samples += 1
-        if self.samples >= 16 and (self.ema_dt / self.ema_dn) > 1.05 * self.plain_ms:
-            self.fail_streak += 1
-            self.disabled_left = min(512, 64 * (2 ** (self.fail_streak - 1)))
-            return False
-        self.fail_streak = 0
-        return True
-
-def rewind_asymmetric_kv(target_kv, draft_kv, drafted: int, accepted: int) -> None:
-    target_kv.rewind(drafted - accepted)             # Target verified all D+1 positions
-    draft_kv.rewind(max(drafted - accepted - 1, 0))  # Drafter skipped its final token's KV write
+```python
+# Optimized inner step: p and q are full-vocabulary conditional probability rows.
+x = draw(q)
+if uniform() < min(1.0, p[x] / q[x]):
+    emit(x)                         # Continue to next verified prefix.
+else:
+    emit(draw_weights([max(a-b, 0.0) for a, b in zip(p, q)]))
+    end_round()                     # No later proposal is under the new prefix.
 ```
 
 ## Cross-Engine Evidence
 
-| Runtime | Commit / PR | Mechanism | Measured Result |
-| :--- | :--- | :--- | :--- |
-| `TensorRT-Edge-LLM` | `471d34d6`, `23aa9e4d`, `f98267ff` | EAGLE-4 vs DFlash2+DDTree + `64K` draft vocab + Domino | **6.04×** code (`AL=9.13`), **3.86×** chat (`+33%` vs EAGLE-4), **18.97×** Domino |
-| `TensorFold` | `b43b10f4`, `#2941` | `affine4` draft head + context-priced tree + chunk early-exit | **+16.4%** decode, **`121K` `-51% -> +6.17%`**, **-11.7%** TTFT |
-| `vLLM` | `#47808`, `#52228`, `#52816` | Survival-product × profiled CUDA-graph cost + DFlash2 | Prevents **-33% collapse** at $c=256$; **+34.4%** at $c=32$ |
-| `SGLang` | `#32219`, `#56601` | Zero-D2H 3-graph `[Draft->Verify->Extend]` Triton hooks | Eliminates **`~0.5 ms/round`** host sync seam |
-| `LiteRT-LM` | `952bf286`, `c31744fe` | Ratio-of-EMAs probe circuit breaker + INT8 split `head_<i>` | Zero negative-speedup turns; **2.7–3×** faster MTP (**-415 MB RSS**) |
+| Runtime / evidence | Mechanism and measured fixture (not a guarantee) |
+|---|---|
+| TensorRT-Edge-LLM `471d34d6`, `23aa9e4d`, `f98267ff` | Thor: EAGLE-4 6.04× code; DFlash2 3.86× chat; Domino+DDTree 18.97× vs FP16 but 5.55× vs matched low-bit baseline. DDTree +3.5–36.8% end to end for +4–9% verify time. |
+| TensorFold `a13efbe9`, `b43b10f`, `#2941` | 48-row copy +15.6–16.1%; affine4 +16.4% code; sampled MTP +15–24% at 4–5 streams; unread prompt tail −11.7% time to first token. At 121K context fixed width 15 lost 51% vs width 3; adaptive beat fixed 3 by 6.17%. |
+| vLLM `#47808`, `#52228`, `#52816`; SGLang `#32219`, `#56601` | Survival times profiled graph cost avoids B300's −33% fixed-depth loss at 256 concurrent lanes. In-graph metadata removes ~0.5 ms/round host seam; B200 DFlash +34.4% at 32 lanes. |
+| LiteRT-LM `952bf286`, `c31744fe`; mlx-lm `dfd2d3e` | Warmed probe breaker; split integer-eight-bit signatures 2.7–3× MTP speed, −415 MB resident memory; asymmetric rewind confirmed for serial draft. |
 
 ## Anti-Patterns & Reverted Traps
 
-- **Draft vocab truncation to `32K` (`TRT-Edge f98267ff`)**: Crosses a sharp OOV cliff (`0.97×` net regression); stay at `>= 64K`.
-- **Controller-coupled kernel speedup regression (`TensorFold #3305`)**: Making a 3–4 row verify kernel `+5.9%` faster shifted a time-based depth heuristic (`3.08 -> 2.98` tok/round) and **regressed 2-stream throughput by `-3.2%`**. Always re-profile controller cost tables after kernel changes.
-- **Unordered atomic FP16 MoE scatter-add (`TRT-Edge 23aa9e4d`)**: Flips borderline greedy tokens between draft and verify, crushing `AL`; reduce MoE partials in deterministic `0..topK-1` FP32 order.
-- **Draft `log_softmax` vs target raw logits mismatch (`TRT-Edge`)**: Silently biases rejection sampling; enforce explicit unit tests on the rejection sampler's probability-space contract.
+- **Faster kernel, slower engine:** TensorFold `#3305` sped 3–4 row verification by 5.9%, moved a time-based heuristic from 3.08 to 2.98 tokens/round, and lost 3.2% throughput at two streams. Refit the controller and re-run it end to end.
+- **32K vocab cliff:** 64K draft-only was 1.04× at unchanged target quality; 32K was 0.97× as out-of-vocabulary misses cost acceptance. No universal vocab floor; test rare tokens, tools, and code.
+- **Accidental law changes:** raw target logits are not draft log-softmax; never normalize both over the draft shortlist. Unordered FP16 MoE atomic sums can flip near-tie greedy results; sum in fixed routing order in 32-bit floating point.
+- **Graph correctness by shape alone:** poison padding in tests, fence alias reuse, retain live parser state, and keep recurrent commits off rejected branches. Fix both compute cost and state traffic before widening a tree.
 
 ## Verification Contract
 
-1. Run `python skills/common/adaptive-speculative-decoding/scripts/spec_decode_advisor.py --self-test`.
-2. Verify greedy `drafted == undrafted` exact `token_sha256` parity (`T = 0`) and KL $< 0.002$ distribution parity (`T = 1.0`).
-3. Benchmark across **3 regimes**: short code (`4K`), moderate-entropy chat (`32K`), and long-context/high-batch (`128K` or `c >= 64`) confirming zero negative speedup (`>= 0.99×` plain decode worst-case via EMA circuit breaker).
+1. Use plain decode as oracle: exact greedy token hash and next-state parity on singleton, mixed, and batched lanes. Check all-accept, immediate rejection, residual-only IDs, stop tokens, tree siblings, and every rewind boundary.
+2. At positive temperature, compare independently sampled conditionals against the full target using confidence intervals and Kullback–Leibler divergence (example budget `<.002` with adequate volume). Check seeded solo/batched identity only for the same sampler and counter policy.
+3. Compare warmed, interleaved runs on 4K code, 32K chat, 128K context, high concurrency, and spilled experts. Inspect room for cache growth and tail latency, report plain fallback/probe overhead and worst-case speedup; `≥0.99×` is a test target, not a promise.
+4. Verify no per-round host synchronization in device-resident paths; log trace and byte counters. Re-test bucket crossings, changed precision, grammar rollback and finite outputs after graph capture or driver changes.

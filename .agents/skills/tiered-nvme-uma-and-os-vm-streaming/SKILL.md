@@ -7,89 +7,86 @@ effectiveness_score: 8.5
 effectiveness_tier: 4
 ---
 
-# Host OS, Storage I/O, UMA Contention & Virtual-Memory Streaming
+# Host I/O, NVMe streaming, and unified-memory limits
 
 ## When to Use
 
-Load this skill whenever weights, KV caches, persistent prefix super-blocks (`.stratapc` / scoped disk KV), or MoE experts stream across **NVMe SSD $\leftrightarrow$ Host DRAM $\leftrightarrow$ GPU/UMA** on Linux, Windows (WDDM & WSL2), or macOS:
+### Mental Model (First Principles)
 
-- **First-token cold load or out-of-core MoE stalls** on small `4–8 KiB` reads, OS page-cache double-buffering (`kswapd` / Windows Standby thrash), or `15–50 ms` NVMe APST sleep wakeups between chat turns.
-- **Windows WDDM silently pages CUDA allocations over PCIe (`10×` cliff)** when Windows DWM/browser claims `10–15%` of physical VRAM, or `BELOW_NORMAL_PRIORITY_CLASS` + `VirtualLock` triggers a `30×` kernel stall (`Basalt #2115`, `Magnitude 1e5c83d5`).
-- **macOS Apple Silicon suffers `~1 s` latency spikes after short idle pauses** because XNU unwires idle `MTLResidencySet` pages (`Magnitude`), or multi-GB cache files trigger Time Machine / APFS swap amplification.
-- **UMA / APU hybrid CPU+GPU+NVMe execution (`Strix Halo`, `M-Max/Ultra`, `DGX Spark`) misses additive `tok/s` targets** because all engines contend for a single physical memory bus $\text{BW}_{\text{shared}}$.
+The operating system (OS) caches recently read file pages in main memory; `mmap` exposes those pages as addresses but a first access can fault and wait for storage.
+Sparse access can turn this into serialized 4- or 16-kibibyte (KiB) reads at queue depth one, so even a fast drive goes mostly idle.
+Direct input/output (I/O) bypasses or suppresses that cache and lets the engine issue several reads in advance into buffers it owns.
+On a unified memory architecture (UMA) system, cached file bytes and a separate packed graphics processing unit (GPU) copy occupy the same physical pool and can use nearly twice the model memory.
+On Windows the Windows Display Driver Model (WDDM) can also move supposedly device-local allocations to shared memory under pressure, so an address or successful allocation alone doesn't prove fast residency.
 
-Deep-dive reference: [`references/os-io-vmm-and-residency-matrix.md`](references/os-io-vmm-and-residency-matrix.md), [`docs/cross-pollination/wave3-14-runtime-synthesis.md`](../../../docs/cross-pollination/wave3-14-runtime-synthesis.md), and [`beyond-sota-composites.md`](../../../skills/router/references/beyond-sota-composites.md).
+Use for a model larger than fast memory, expert or embedding misses during decode, slow cold start, or suspicious first-token stalls after idle.
+First distinguish read latency, allocation pressure, and fabric contention using a timeline of drive, CPU (central processing unit), and GPU activity.
+See the [OS and I/O cookbook](references/os-io-vmm-and-residency-matrix.md) for admission formulas and API-specific details.
 
 ## Quantitative Crossovers & Equations
 
-1. **Geometric Cold-Start Byte Ramp & `uzu` N-Gram Token-Chunk Ramp (`uzu stream.rs:207–246`)**:
-   Fixed small reads (`16–64 KiB`) starve NVMe queue depth; fixed huge chunks (`64 MiB`) stall layer-0 / token-0 overlap. Grow transfer granularity geometrically by `11/5` (`2.2×`):
-   $$c_0 = 256\text{ KiB}, \quad c_{i+1} = \min\!\left(C_{\max},\ \left\lfloor \frac{11}{5} \, c_i \right\rfloor_{\text{4K}}\right); \qquad \text{N-gram SSD lookup}: n_0 = 256\text{ tok},\ n_{i+1} = \left\lfloor \frac{11}{5} \, n_i \right\rfloor$$
-   Cold-start byte ramps saturate `7+ GB/s` sequential NVMe by read `4`, while `uzu`'s `256, 563, 1239...` **token-chunk** ramp overlaps `55 µs/tok` QD64 SSD lookup (`F_NOCACHE=1, F_RDAHEAD=0`) behind `125 µs/tok` GPU prefill.
-
-2. **Apple/APU UMA `<= 1.0×` CPU-Miss Law (`Opus B12, B58` — Verified `0.99×` on M4 Pro)**:
-   On unified memory, GPU kernels, CPU SIMD miss-experts, and NVMe DMA share **one physical fabric** $\text{BW}_{\text{shared}}$ (with $\text{BW}_{\text{CPU}} \le \text{BW}_{\text{shared}}$):
-   $$T_{\text{UMA}}(f_{\text{CPU}}) = \max\!\left(\frac{B_{\text{step}}}{\text{BW}_{\text{shared}}},\ \frac{f_{\text{CPU}} B_{\text{step}}}{\text{BW}_{\text{CPU}}},\ \frac{(1 - f_{\text{CPU}}) B_{\text{step}}}{\text{BW}_{\text{shared}}}\right) + t_{\text{sync}} \ge \frac{B_{\text{step}}}{\text{BW}_{\text{shared}}} \implies \text{Speedup} \le 1.0\times$$
-   Moving memory-bound MoE decode experts onto UMA CPU cores **never beats `1.0×`** (`0.99×` measured on M4 Pro, vs `+90 GB/s` additive DDR5 on discrete PCIe x86)! Offload to CPU on UMA **only** when compute-bound or overlapping pure SSD latency.
-
-3. **OS Page-Cache Bypass & macOS `F_NOCACHE` `pread` vs `mmap` Faults (`llama.cpp #34226`, `Strata`)**:
-   $$\text{Enable Uncached Direct Pool } (\texttt{O\_DIRECT},\ \texttt{F\_NOCACHE} + \texttt{F\_RDAHEAD=0},\ \texttt{FILE\_FLAG\_NO\_BUFFERING}) \iff B_{\text{model}} > \frac{2}{3} \, M_{\text{free\_ram}}$$
-   On macOS, `mmap` cold faults serialize at `QD=1` (`16 KiB` pages $\approx 0.25\text{ GB/s}$), and `MTLIOCommandQueue` is **`2–5×` slower** on small random expert reads (`uzu`); an 8-thread `pread` pool (`~1 MiB` chunks, `F_NOCACHE=1`) hits `~5.1 GB/s` (**`21×`** faster miss bandwidth, **`5.07×–7.43×`** decode in `llama.cpp #34226` `4f70dda5` and **`2.37×`** decode / **`3.5×`** PP in `Strata`).
+- **Queue depth (QD) and span size:** effective bandwidth is bounded by `min(drive BW, QD * span_bytes / latency)`. For 16 KiB at 60 µs and QD=1, that's 0.27 GB/s. TensorFold measured 640 MB/s for strided 8 KiB vs 4.7 GB/s for 8 MiB spans (7.4×); coalesce only ranges whose useful bytes justify reading gaps.
+- **Linux switch:** llama.cpp `#33698` auto-selects unbuffered I/O when unpinned expert bytes exceed 1.2× *available* host memory or the applicable control-group allowance. This is a crossover prior. The related x86 tests in `#33490` showed 1.67–2.69× decode under pressure but 0.92× in a warm ~1.3× RAM case.
+- **Shared bus:** for memory-bound execution, moving misses to the CPU doesn't add bandwidth on UMA. If total bytes are $D$ and shared peak is $\beta$, ideal time is at least $D/\beta$ plus synchronization; Strata measured 0.99× on M4 Pro. Discrete GPU memory and processor memory may have independent buses.
+- **Tail overlap:** a nonvolatile memory express (NVMe) solid-state drive (SSD) with Autonomous Power State Transition (APST) can add 5–30 ms on first read after deep sleep. Try a bounded periodic direct read only if it improves the measured tail.
+- **Pipeline ramp:** uzu grows **n-gram token chunks**, not byte spans: use the geometric target $256(11/5)^n$ tokens, e.g. 256→563→1239. At 55 µs I/O/token and 125 µs GPU/token, the next chunk can be up to 2.27× as large as the current compute chunk without exposing I/O.
 
 ## Step-by-Step Optimization Recipe
 
-1. **Linux (`io_uring + O_DIRECT` + Zone Watermark + RADV Spill Guard)**:
-   - Open shards with `O_DIRECT` (`4 KiB`-aligned offsets & pinned buffers) and submit `>= 1–8 MiB` coalesced reads via `io_uring` (`TensorFold #3667`: **7.4×** faster than strided `pread`).
-   - Poll `/proc/zoneinfo` (`NR_FREE_PAGES` vs `high` watermark) before growing host pinned caches so Linux never enters synchronous `kswapd` direct reclaim.
-   - On Linux AMD RADV (`Vulkan`), cap persistent VRAM pools at **`75%` of `VK_MEMORY_HEAP_DEVICE_LOCAL_BIT`** (`RADV TtmSpill` ramp guard) so TTM never silently migrates hot command-buffer BOs into system GTT.
-2. **Windows Native & WSL2 (`IOCP` + WDDM `nvml` Clamp + Hysteresis)**:
-   - Use `CreateFileW(..., FILE_FLAG_NO_BUFFERING | FILE_FLAG_OVERLAPPED)` + `IOCP` completion rings for NVMe streaming (`Basalt`, `Magnitude`).
-   - Query live free VRAM via **`nvmlDeviceGetMemoryInfo_v2` / `IDXGIAdapter3::QueryVideoMemoryInfo`** before every slab expansion (`Magnitude 1e5c83d5`) and maintain a `512 MiB` `WorkingSetLedger` safety margin (`Basalt #2115`) so WDDM never demotes CUDA pages to shared PCIe RAM.
-   - **Under WSL2**: Store all GGUF/safetensors/prefix caches inside the native Linux `ext4.vhdx` filesystem (never `/mnt/c` `9P`/`drvfs`!), and **disable host-RAM KV streaming under WSL2** (`Strata`) where Hyper-V dynamic memory adds multi-ms page-pin stalls.
-3. **macOS Apple Silicon (`F_NOCACHE` `pread` Pool + CLOCK/`FSR` Slots + Idle Keepalive + Xattr)**:
-   - When `model > wired_budget`, **ban `mmap` expert faults and `MTLIOCommandQueue` random reads**: set `fcntl(fd, F_NOCACHE, 1)` and `fcntl(fd, F_RDAHEAD, 0)` and stream `~1 MiB` expert/PLE slices via a `QD >= 8` `pread` thread pool into pre-wired `MTLStorageModeShared` CLOCK / `FSR` ring slots (`llama.cpp #34226` **`5.07–7.43×`**, `Strata` **`2.37×`**, `TensorFold #3667` **`+84.8%` M6 FSR** & `#1462` **`+38.7%` M5 Max batched SSD PLE**).
-   - Enable default-on idle residency keepalive (`Magnitude d21dd16` `100 ms` `MTLResidencySet` worker, `llama.cpp` `5 ms` tick + dummy blit, `TensorFold` **`15×` post-idle TTFT**) whenever resident Metal buffers exceed `50%` of RAM.
-   - Stamp generated `.stratapc` / NPU / KV cache directories with `setxattr(..., "com.apple.metadata:com_apple_backup_excludeItem", ...)` so `backupd` (Time Machine) and Spotlight (`mds`) never steal SSD bandwidth during inference.
-4. **NVMe APST Autonomous Sleep Keepalive (`Basalt`)**:
-   - Consumer PCIe Gen4/Gen5 SSDs drop into `APST PS3/PS4` deep sleep after `50–200 ms` idle, adding `15–50 ms` wake latency on the first out-of-core expert miss of a new turn. Issue one `4 KiB` direct read every `100 ms` while an interactive out-of-core session is active (stop immediately on session idle timeout).
+1. **Shape the reads.** Repack repeatedly scattered experts into adjacent spans (candidate size 1–8 MiB), and deduplicate row IDs for per-layer embeddings (PLE). Keep open file descriptors and tag each completion with slot generation so a late read can't overwrite a new expert.
+2. **Linux:** `O_DIRECT` requests direct file I/O and `io_uring` queues requests/completions through shared rings. Discover alignment (including offsets and buffers); handle final tails explicitly. TensorFold `408e537a`: submit 32 × 1 MiB fixed-buffer reads, overlap checksum, and keep pinning bounded (2.637→7.808 GB/s).
+3. **Linux cache split:** if model exceeds RAM (random-access memory), drop original mapping pages (`madvise(MADV_DONTNEED)`) and advise file-cache eviction (`POSIX_FADV_DONTNEED`) for the hottest two-thirds *of GPU-cached experts*; retain the coldest third's file pages for likely swaps. Measure residency; advice isn't a guarantee. RustingStrata measured 5.5→1.6 s warm 512-token prefill (3.44×).
+4. **macOS:** `fcntl(F_NOCACHE,1)` discourages caching, `F_RDAHEAD=0` disables read-ahead, and position-explicit `pread` workers maintain QD≥8 into fixed `StorageModeShared` Metal slots. Compare ~1 MiB reads; cold mmap misses were ~21× slower in the cited comparison and Metal I/O command queue (`MTLIO`) 2–5× slower on small random reads.
+5. **Windows native:** use `FILE_FLAG_NO_BUFFERING | FILE_FLAG_OVERLAPPED` with completion dispatch through I/O Completion Ports (IOCP); query actual sector alignment. Clamp DirectX Graphics Infrastructure (DXGI) budget minus current usage/reserve by live physical free from NVIDIA Management Library (NVML). Exclude a secondary 256 MiB Base Address Register (BAR) aperture when identifying true integrated-GPU capacity.
+6. **Windows pinning:** track working-set floor with `VirtualLock` / `SetProcessWorkingSetSizeEx` and 512 MiB hysteresis; use ordinary pages if `SeLockMemoryPrivilege` (Lock pages in memory) isn't granted for a large-page path. Test scheduled launches at Normal priority under the required least-privilege account, not only an interactive administrator.
+7. **Linux UMA and RADV:** reserve free-zone high watermarks plus `min_free_kbytes`, conservatively floor at `min(total/64,2 GiB)`. Estimate available physical growth with `MemAvailable - Shmem - Dirty - Mlocked` and separately admit eligible free huge pages. For Radeon Vulkan (RADV), above 75% of video memory (VRAM) add a Translation Table Manager (TTM) spill guard of `2*(projected_used - 0.75*capacity)` against migration into Graphics Translation Table (GTT) system memory.
+8. **Windows Subsystem for Linux 2 (WSL2):** prefer the guest Linux filesystem in its virtual disk over host-mounted files. Enforce a measured, conservative pinned-memory cap; shrink the ring or avoid host-parked key/value cache (KV) if Windows/guest pressure makes locking unreliable.
 
-### Reference Geometric Chunk Schedule, WDDM Budget Clamp & Keepalive Guards
+### Naive (Slow/Broken) vs. Optimized (Fast/Safe)
 
-```python
-def geometric_nvme_chunks(total_bytes: int, c0: int = 262144, num: int = 11, den: int = 5, cmax: int = 16777216) -> list[int]:
-    chunks, rem, cur = [], total_bytes, c0
-    while rem > 0:
-        step = min(rem, max(4096, (min(cur, cmax) // 4096) * 4096))
-        chunks.append(step)
-        rem -= step
-        cur = (cur * num) // den
-    return chunks
+```text
+Naive:
+  touch_each_requested_expert_through_mmap_in_execution_order()
+  grow_pinned_buffers_using_startup_vram_estimate()
 
-
-def wddm_safe_grow_bytes(nvml_free_bytes: int, safety_hysteresis_bytes: int = 512 * 1024 * 1024) -> int:
-    """Magnitude 1e5c83d5 + Basalt #2115: never trust startup VRAM; clamp live WDDM budget."""
-    return max(0, nvml_free_bytes - safety_hysteresis_bytes)
+Optimized:
+  live_budget = min(dxgi_growth_after_reserve, nvml_physical_free)
+  misses = deduplicate_and_coalesce(pending_experts, measured_span_limit)
+  for available_slot in bounded_ring(live_budget, host_pin_budget):
+      submit_aligned_read(misses, available_slot, current_generation)
+  publish_only_complete_verified_slots_then_transfer_or_execute()
 ```
+
+This example shows the Windows GPU clamp; on other platforms use their OS-specific ledgers and keep pinned-system memory separate from device allocation limits.
+On macOS enable bounded automatic residency renewal for vulnerable large models (Magnitude 100 ms); exclude APFS (Apple File System) swap availability from usable memory and keep backup/indexing away from disposable generated caches where permitted.
+Set the engine's read-ahead and queue depth using cold/warm runs. Too much speculative I/O increases bandwidth contention and prolongs recovery under pressure.
+
+For each ring slot, record who owns it: the storage worker, verification, or GPU. Don't recycle it until the last owner signals completion.
+If a direct-read request is unsupported, report file, offset, length, alignment and the failing API (application programming interface); retry through a bounded buffered path only if that path meets the serving contract.
+Measure span efficiency as useful bytes divided by read bytes. Coalescing two 4 KiB rows 60 KiB apart can read 64 KiB for 8 KiB of useful data; one submission is not always cheaper.
+Where a KV transfer competes with experts on the same drive, admit critical fetches first and bound speculative work. Idle keepalive always yields to real reads.
+Use pressure hysteresis and separate headroom ledgers; returning a GPU allocation does not necessarily unpin the host buffer that staged it.
+If a process shares the machine with other models, reserve warm and in-flight bytes centrally rather than promising each worker the same available capacity.
 
 ## Cross-Engine Evidence
 
-| Runtime | Commit / PR | Mechanism | Measured Result |
-| :--- | :--- | :--- | :--- |
-| `Magnitude` & `RustingStrata` | `1e5c83d5`, `d21dd16`, `.stratapc` | WDDM `nvml` lazy budget clamp + `100 ms` Metal residency worker + geometry-checked NVMe KV | Eliminates WDDM `10×` cliff & `78.9%` paused-decode drop; **59.4×** warm prefix TTFT |
-| `Basalt` | `#2115`, `nvme_keepalive` | Windows `WorkingSetLedger` (`512 MiB` hysteresis) + APST keepalive + `IOCP` | Zero `VirtualLock` `30×` stalls; sub-ms Turn-N NVMe expert wake |
-| `uzu` | `stream.rs:207–246` | `256 * 11/5` n-gram token-chunk SSD ramp (`F_NOCACHE=1, F_RDAHEAD=0`) + cold byte ramp | Overlaps `55 µs/tok` QD64 NVMe lookup behind `125 µs/tok` GPU prefill |
-| `llama.cpp` & `TensorFold` | `#34226`, `#3667`, `#1462` | macOS `F_NOCACHE` `pread` MoE spill (`4f70dda5`) + `8 MiB` `io_uring` + `FSR`/SSD PLE | **5.07–7.43×** macOS MoE decode; **7.4×** Linux NVMe; **+84.8%** M6 FSR / **+38.7%** M5 PLE |
-| `Strata` & `RustingStrata` | `F_NOCACHE` arena, `Pages::Drop` | macOS `pread` MoE arena (`0.99×` CPU-miss proof) + `2/3` RAM drop + WSL2 guard | **2.37×** M4 Pro MoE decode (`3.5×` PP); zero `kswapd` OOM / WSL2 balloon thrash |
+| Receipt | What it shows |
+|---|---|
+| TensorFold `408e537a`, `#3667`, `#1462` | 3.0× fixed-buffer Linux read throughput; 7.4× coalesced-span advantage; separate macOS expert/PLE receipts +84.8% and +38.7%. |
+| llama.cpp `#33698`, `#33490`, `#34226`; Strata | Direct-read switch and x86 warm reversal; uncached Darwin `pread` 5.07–7.43× decode in llama.cpp and 2.37× in Strata. |
+| Magnitude `1e5c83d5`, `#458`; Basalt `#2115` | Live physical free clamp avoids the WDDM ~10× paging cliff, ignores secondary aperture, and bounds locked working sets. |
+| Strata `d3095e5` report; RustingStrata; uzu; Basalt | Task Scheduler startup I/O ~0.05 vs ~1.5 GiB/s (28–30× stall context); 3.44× cache split; n-gram token ramp; `PleReader::set_keepalive` avoids NVMe wake spikes. |
 
 ## Anti-Patterns & Reverted Traps
 
-- **Never combine Windows `BELOW_NORMAL_PRIORITY_CLASS` with heavy `VirtualLock` / `cuMemHostAlloc` pinning (`Basalt #2115`)**: Windows memory-manager priority inversion stalls page-locking threads by **`30×`**.
-- **Never trust startup `cudaMemGetInfo` for the lifetime of a Windows WDDM process**: Desktop apps dynamically steal local VRAM; without live `nvml` / `QueryVideoMemoryInfo` clamping, WDDM silently pages hot weights across PCIe (`Magnitude 1e5c83d5`).
-- **Never budget CPU + GPU bandwidth additively on UMA (`M-Ultra`, `Strix Halo`, `Spark`)**: Running `AVX-512`/`NEON` cold experts concurrently with bandwidth-saturated GPU decode slows GPU kernels 1-for-1 (`Opus B12`).
-- **Never stream weights from `/mnt/c/...` inside WSL2**: `9P` filesystem translation caps throughput at `< 200–400 MB/s` with high host CPU overhead vs `5–12 GB/s` on native `ext4.vhdx`.
+- Do not assume I/O behaves like direct storage because it uses `mmap`, or evict the entire useful warm cache to conserve memory.
+- Do not use startup WDDM numbers forever, or conflate budget, usage, available reservations and physical free bytes.
+- Do not combine a large locked working set with a `Below Normal` scheduled process and assume startup matches an interactive Normal-priority run; measure scheduler priority and privileges independently.
+- Do not run full-model pinned replicas, unconditional disk keepalives, or bulk page-cache flushes on shared hosts.
 
 ## Verification Contract
 
-1. **Cold-Cache & Idle-Pause Turn Gate**: Benchmark Turn 1 after explicit OS page-cache flush *and* Turn 2 after a `3.0 s` idle sleep; assert `< 5%` TTFT/decode degradation after the `3.0 s` pause (validates macOS `100 ms` residency renewal & NVMe APST keepalive).
-2. **Zero-Page-Fault / Zero-WDDM-Spill Telemetry Gate**: Assert `0` major OS page faults (`getrusage` / `WorkingSet`), `0` WDDM shared-VRAM demotions (`DXGI LocalUsage <= Budget`), and `>= 75%` raw `fio` sequential NVMe bandwidth during out-of-core streaming.
-3. **Accuracy Gate**: Pass `lossless` tier in [`dual_accuracy_gate.py`](../../../skills/common/five-gate-verification-and-negative-results/scripts/dual_accuracy_gate.py) comparing out-of-core streamed weights/prefixes against fully resident in-VRAM execution.
+1. Benchmark cold, warm, and post-idle reads with span/QD sweeps; report separate 99th-percentile stall and throughput numbers.
+2. Track page faults, pin bytes, hardware-local residency, memory pressure and actual GPU I/O overlap; exercise pressure added by a second process.
+3. Test unaligned tails, partial reads, failed completions, canceled requests, stale slot generations and device/host oversubscription. Verify byte integrity and model parity.
+4. On Windows and WSL2 compare service-token access/priority, pin denial, real effective disk throughput and live budget changes. Gate honest fallbacks before deploying.

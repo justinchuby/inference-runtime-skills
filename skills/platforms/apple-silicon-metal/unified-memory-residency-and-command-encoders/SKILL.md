@@ -7,90 +7,86 @@ effectiveness_score: 8.4
 effectiveness_tier: 4
 ---
 
-# Apple Unified Memory Residency, Command Encoders, Bimodal ANE & TB5 RDMA
+# Apple unified memory, Metal encoders, and Mac-to-Mac placement
 
 ## When to Use
 
-Load this skill whenever optimizing memory residency, Metal command encoding, ragged batching, Apple Neural Engine (`ANE`) multimodal routing, host wakeup latency, or multi-Mac Thunderbolt 5 (`TB5`) inference on macOS / iOS (`M1–M6`, `A17–A19`, `Mac Studio` clusters; complements [liveness-safe-graph-fusion-and-arenas](../../../common/liveness-safe-graph-fusion-and-arenas/SKILL.md) and [zero-bubble-async-pipeline-and-sampling](../../../common/zero-bubble-async-pipeline-and-sampling/SKILL.md)):
+### Mental Model (First Principles)
 
-- **Catastrophic `-98%` throughput collapse (`21.96 -> 0.39 tok/s`)** near `iogpu.wired_limit_mb`, or **`15×` post-idle TTFT / `78.9%` paused-decode stalls** when XNU silently unwires idle `MTLResidencySet` pages between turns (`Magnitude #318`, `TensorFold`).
-- **Multi-request continuous batching wastes `3×` prefill/decode compute** on left-padded rectangular batches (`mlx-lm BatchGenerator` vs `vLLM Metal` packed varlen).
-- **CPU encoding / barrier overhead across 60–100 layers**, crashes at Metal's `500,000` resource-descriptor limit, or **`15–25%` iOS decode loss** from XNU `waitUntilCompleted` P$\to$E core demotion (`LiteRT-LM`).
-- **Choosing ANE vs Metal GPU for ViT/audio encoders**, or **TB5 RDMA Tensor Parallelism (`TP`) vs Reverse-Rank Pipeline Parallelism (`PP`)** for dense vs sparse MoE models.
+Apple unified memory is one physical pool for the central processing unit (CPU) and graphics processing unit (GPU), and a Metal buffer in `StorageModeShared` exposes those bytes to both.
+XNU, the Apple operating-system kernel, keeps some pages wired (not reclaimable) while ordinary active or compressed pages can be reclaimed under pressure.
+Metal's `recommendedMaxWorkingSetSize` gives an advisory budget, and an `MTLResidencySet` lets the engine ask for a group of allocations to stay accessible, not demand unlimited wiring.
+Tracked resources let Metal enforce ordering for you; untracked resources can cost less to encode, but the engine must add barriers whenever queued operations overlap the same bytes and at least one writes.
+Thunderbolt 5 (TB5) remote direct memory access (RDMA) moves registered bytes between Macs, but each exchange has a fixed time cost that can dominate a tiny token step.
 
-Deep-dive reference: [references/metal-residency-encoder-and-tb5-matrix.md](references/metal-residency-encoder-and-tb5-matrix.md), [mlx-and-metal-fastpath-and-effectiveness.md](../../../../docs/forensics/mlx-and-metal-fastpath-and-effectiveness.md), and [mlx-metal-moe-and-multimodal-synthesis.md](../../../../docs/cross-pollination/mlx-metal-moe-and-multimodal-synthesis.md).
+Use when a large model stalls after seconds of idle time; an encoder serializes independent work; padded batches waste compute; or access to the Apple Neural Engine (ANE) or a second Mac might overlap GPU work.
+Record first-token latency (TTFT), pause lengths, physical/wired bytes, and exact traffic direction.
+See the [residency, encoder, and TB5 cookbook](references/metal-residency-encoder-and-tb5-matrix.md).
 
 ## Quantitative Crossovers & Equations
 
-1. **First-Fit Sharded `MTLResidencySet` & Idle Wire Keepalive (`mlx-core #4211, #4883`, `Magnitude d21dd16`, `TensorFold`)**:
-   macOS evicts `MTLResidencySet`s **all-or-nothing**. First-fit sharding across $S \le 32$ sets obeys:
-   $$S \le 32, \qquad \text{Cap}(\text{Set}_i) = \max\!\left(64\text{ MiB},\ 0.05 \cdot \text{RecommendedMaxWorkingSetSize}\right)$$
-   - Restores **`0.39 -> 21.96 tok/s` (`56.3×`)** on a 305 GB model (`512 GB` M3 Ultra); **exclude caller-owned/no-copy `mmap` (`bytesNoCopy`) and oversized single buffers** (`#4883`). Uncapping `ExpertBank` to `recommendedMaxWorkingSetSize` adds **`+69.9%` decode** (`Magnitude #383`).
-   - **Default-on idle keepalive (`model > 0.50 * RAM`)**: XNU unwires idle GPU sets after seconds of chat pause (`MLX resident.cpp:52` leaves refresh off by default!). Periodic keepalive (`Magnitude d21dd16` `100 ms` worker, `llama.cpp` `5 ms` `requestResidency` tick for `3 min` + 1B dummy blit, `TensorFold` idle keepalive) cuts post-idle TTFT **`15×` (`1.95–2.61 s -> 0.13–0.15 s`)**.
-
-2. **Bimodal ANE vs Metal GPU Multimodal Crossover (`LiteRT-LM`, `uzu`, `TensorFold #643`)**:
-   Per-layer unfused ANE working set $W_{\text{ANE}}(L) = 8Ld + 2HL^2$ spills ANE SRAM (`~24–32 MiB`) quadratically above $L_{\text{spill}}$, whereas Flash-style Metal GPU attention streams $O(Ld)$:
-   - **Phones (`A17/A18 Pro`, 6-core GPU vs 16-core ANE)**: ANE wins **`~8×`** (`61.8 ms vs 487.8 ms` on `A18 Pro`, `LiteRT-LM`).
-   - **Max/Ultra Macs (`40–80` GPU cores)**: Standalone ANE wins only inside a narrow mid-$L$ band (`L in [75, 1205)` at `d=1024, H=16`) or when **overlapped concurrently with live GPU decode** (`0.04` vs `3.36` decode tokens lost). Enforce `B_ane_fp16 + B_model <= 0.70 * RAM` (`TensorFold #643`: unmanaged CoreML weights caused `62 GB` swap) and gate FP16 precision drift (`-0.01%` decode / `-75%` TTFT @ 5.6K on M1 Ultra column split).
-
-3. **Thunderbolt 5 RDMA (`jaccl`) TP vs Reverse-Rank PP Break-Even $\alpha^*$ (`mlx-core`, `mlx-lm`)**:
-   With $N$ nodes, active step weights $W_{\text{active}}$ (`20 GB` MoE vs `400 GB` dense), fabric $\text{BW}_{\text{mem}}$, and $2L_{\text{layers}}$ `AllReduce`s per step ($2(N-1)\alpha$ latency):
-   $$\alpha^* \approx \frac{T_{\text{single}}(1 - 1/N)}{4 L_{\text{layers}} (N - 1) - N}, \qquad T_{\text{single}} = \frac{W_{\text{active}}}{\text{BW}_{\text{mem}}}$$
-   - **Dense `400 GB` (`M3 Ultra`)**: $\alpha^* \approx 547\ \mu\text{s}$ — both TB5 RDMA (`8.9 µs`) and TCP win with TP.
-   - **Sparse MoE `20 GB` active (`816B-A42B`)**: $\alpha^* \approx \mathbf{25\ \mu\text{s}}$ — TCP (`~300 µs`) collapses TP below 1-node speed, whereas TB5 UC-QP RDMA scales **`15.74` (2-PP) $\to$ `24.99` (2-TP) $\to$ `36.73 tok/s` (4-TP)**. Reverse-Rank PP (`last layers on rank 0`) gives **`1.8×` 64K TTFT** (`35 -> 63 tok/s`) and capacity scaling, never `BS=1` decode speed.
+- **Residency:** start capped first-fit placement into at most 32 `MTLResidencySet`s, aiming for `max(64 MiB, 0.05 * recommendedMaxWorkingSetSize)` each. At 128 GiB recommended, the target is 6.4 GiB; the targets do not multiply into a new global budget. Exclude externally owned, file-mapped (`mmap`) and `bytesNoCopy` buffers; reject allocations exceeding wired budget.
+- **Idle renewal:** default on in the at-risk regime (start at model bytes over half of physical memory), with pressure/teardown rules. Magnitude `d21dd16` renewed at 100 ms; llama.cpp used a 5 ms `requestResidency` heartbeat for 180 s plus a 1-byte teardown blit; MLX had refresh disabled by default.
+- **Command buffering:** split conservatively near 450,000 accumulated descriptor bindings versus the cited 500,000 limit. Count true bindings, not kernels. Overlap unordered disjoint work, not read-after-write (RAW), write-after-read (WAR), or write-after-write (WAW) ranges.
+- **Neural Engine:** for patch count $L$, width $d$, and $H$ attention heads, a rough unfused ANE footprint is $8Ld+2HL^2$ bytes. At $L=1205,d=1024,H=16$ it is about 54 MiB: capacity alone does not predict the measured latency crossover. The phone and Mac implementations are different regimes.
+- **Parallel Macs:** tensor parallelism (TP) splits tensor math and pays an AllReduce at each dependency; pipeline parallelism (PP) splits layers temporally. If $\beta$ is measured link bandwidth, $b$ bytes per effective collective, $A$ the number of collectives, and $N$ ranks, a first model is $\alpha^* = T_\mathrm{single}(1-1/N)/A - b/\beta$; use measured collective costs, not single-hop raw latency. Receipts cite about 25 µs for sparse mixture-of-experts (MoE), 547 µs for a large dense case.
 
 ## Step-by-Step Optimization Recipe
 
-1. **First-Fit `<= 32` Residency Shards + Default-On Idle Keepalive + Safe Teardown**:
-   - Pack dynamic KV, activations, and wired `ExpertBank` into `<= 32` `MTLResidencySet`s (`max(64 MiB, 5% rec_ws)` per set), excluding `bytesNoCopy` `mmap` buffers; synchronize all `MTLCommandQueue`s before lowering wired limits (`mlx-lm a72e31d`).
-   - Run an automatic keepalive worker (`5–100 ms` `requestResidency` bounded by a `3 min` idle timeout) whenever resident bytes exceed `50%` of RAM.
-2. **Byte-Range Untracked Single Encoder + 64-Node DAG Lookahead + Packed Varlen Batching**:
-   - Allocate buffers with `MTLHazardTrackingModeUntracked`, track `[offset, offset+len)` byte ranges (`uzu` `MTL4ComputeCommandEncoder` `RangeSet<u64>` or `llama.cpp` `mem_ranges`) rather than coarse whole-`MTLBuffer` sets, and run a **64-node greedy topological reorder** (`ggml-metal-common.cpp:384–573`, `-30–50%` barriers/token). Auto-split command buffers at **`450,000`** cumulative descriptors (Metal ceiling: `500,000`).
-   - For continuous batching (`BS > 1`), pack ragged `cu_seqlens` tokens into paged KV (`vLLM Metal 7c93bc0`: **`3.02×` faster**, `10.99 -> 3.64 s`, vs left-padded `BatchGenerator`).
-3. **ARM64 `LDAXR / WFE` Completion (`LiteRT-LM 39889f6f`) & `VisionFeatureCache`**:
-   - Signal an atomic word + `__sev()` inside `addCompletedHandler:` and wait in userspace via `LDAXR` + `WFE` + `CLREX` so XNU/CLPC never demotes the decode thread from P-cores to E-cores (**`+15–25%` decode** measured on iPhone 15 Pro `A17 Pro`).
-   - Cache vision/audio embeddings by content hash (`mlx-vlm VisionFeatureCache` **`6.1×`** multi-turn VLM; `LiteRT-LM` **`10.4×`** audio reuse) before routing encoders between ANE and Metal GPU.
-4. **TB5 `jaccl` UC-QP RDMA (`mlx-core #3927, #4824`)**:
-   - Elevate RDMA pollers to `QOS_CLASS_USER_INTERACTIVE`, pre-register `ibv_reg_mr` rings striped across dual TB5 cables, use **TP** when $\alpha < \alpha^*$ (mandatory RDMA for MoE!), and **chunked Reverse-Rank PP** for long-prefill or slow-link topologies.
+1. **Budget the whole host.** Use XNU wire count plus GPU bytes and pressure state; storage swap availability is not reclaimable memory. Magnitude `#383` excludes Apple File System (APFS) `vm.swapusage.xsu_avail` from headroom; one receipt is 17.3→29.4 tokens/s (~1.70×). Maintain a host-wide broker across runtime processes.
+2. **Separate residency classes.** Keep first-fit shards for engine-owned hot weights, activations and dynamic allocations. On the qualified Metal 4 path reserve sparse virtual key/value (KV) buffers and back them from `MTLHeapType::Placement` using device-supported pages (256 KiB in uzu's path). Release backing only after an event completes.
+3. **Keep hot residency alive by default.** Enable a bounded renewal worker for vulnerable active models; budget the wake cost. Stop or release under actual pressure or unload, and synchronize all affected queues before shrinking wired limits or releasing sets; restore earlier limits in a scoped cleanup.
+4. **Make resource dependencies explicit.** With `MTL4ComputeCommandEncoder`, register normalized half-open address ranges (`RangeSet<u64>` in uzu), issue dispatch-stage barriers on overlap, and reorder only within a legal dependence graph. llama.cpp examines up to 64 nodes; MLX batches near 20/40/50 operations on qualifying tiers, reuses `BufferCache`, and uses a fast atomic `fence_wait` kernel (`#4689`) where appropriate.
+5. **Pack ragged tokens instead of padding.** Cumulative sequence lengths (`cu_seqlens`), block tables and per-request position metadata preserve causal attention with unequal request lengths. vLLM Metal: 10.99→3.64 s on eight ragged requests.
+6. **Avoid scheduler migration on short completions.** On tested 64-bit Arm (ARM64), `LDAXR` is an acquire exclusive load; `WFE` waits for an event; `CLREX` clears the exclusive monitor. Store completion with release and signal with `__sev()` (send event) in `addCompletedHandler`. Use predicate loops and bounded fallback, not an unconditional spin. The 15–25% decode loss avoided was on iPhone 15 Pro.
+7. **Place vision by experiment.** Vision Transformer (ViT) encoding on A18 Pro: ANE 61.8 ms versus GPU 487.8 ms (~8×). On tested Max/Ultra Mac geometry, compare `[75,1205)` patches or concurrent ANE vision and GPU decode; keep ANE floating-point 16-bit (FP16) weights plus model under ~70% of physical memory. Don't column-split dense multilayer perceptrons (MLPs) onto ANE by default.
+8. **Qualify TB5 ranks.** `jaccl` uses InfiniBand-style verbs (`ibverbs`) and Unreliable Connected queue pairs (UC QPs), registered staging and mesh/ring schedules. Keep a distinct communication stream and bounded poller priority. Use reverse-rank chunked PP where TP's per-collective latency dominates.
 
-### Reference First-Fit Residency Sharder & Byte-Range Hazard Tracker
+### Naive (Slow/Broken) vs. Optimized (Fast/Safe)
 
-```cpp
-size_t assign_residency_set(std::vector<size_t>& set_bytes, size_t alloc_bytes, size_t rec_ws) {
-  const size_t cap = std::max<size_t>(64ULL << 20, rec_ws / 20); // max(64 MiB, 5% rec_ws)
-  for (size_t i = 0; i < set_bytes.size(); ++i)
-    if (set_bytes[i] + alloc_bytes <= cap) { set_bytes[i] += alloc_bytes; return i; }
-  if (set_bytes.size() < 32) { set_bytes.push_back(alloc_bytes); return set_bytes.size() - 1; }
-  auto it = std::min_element(set_bytes.begin(), set_bytes.end()); // Spill to emptiest of 32 sets
-  *it += alloc_bytes;
-  return static_cast<size_t>(it - set_bytes.begin());
-}
+```text
+Naive:
+  make_one_residency_set(every_buffer_including_mmap)
+  dispatch_untracked(node)
+
+Optimized:
+  first_fit_eligible_engine_owned_buffers(global_wired_budget)
+  renew_hot_sets_while_active_and_pressure_allows()
+  ranges = normalize_storage_intervals(node.views)
+  if dependencies_conflict(ranges): encode_barrier_then_clear_prior_ranges()
+  record_ranges_and_dispatch(node, ranges)
 ```
+
+The range tracker must distinguish same-storage views from unrelated resources; across queues use events/fences that cover the lifetime.
+For CPU or RDMA access, choose system-coherent ordering where supported; a device-scoped atomic is not a host visibility guarantee.
+Prove that a planned alias can be reused before making it available to the allocator.
+
+For example, a write to bytes `[0,64)` doesn't block a reader of `[64,128)`, but it must finish before a reader of `[32,96)`.
+If two views alias the same physical allocation, normalize them to the same storage coordinate system before comparing spans.
+An order enforced by one compute encoder doesn't retire work on a second queue; have that queue wait on a shared event.
+Fall back to tracked resources or a conservative whole-resource barrier when reliable byte intervals aren't available.
+Measure encoding time and GPU idle gaps separately to identify which layer actually improved.
 
 ## Cross-Engine Evidence
 
-| Runtime | Commit / PR | Mechanism | Measured Result |
-| :--- | :--- | :--- | :--- |
-| `mlx-core` & `Magnitude` | `#4211`, `#4883`, `d21dd16`, `#383` | `<=32` first-fit `MTLResidencySet` + `100 ms` keepalive + uncapped `ExpertBank` | **56.3×** (`0.39->21.96 tok/s`); fixes `78.9%` paused decode; **+69.9%** MoE |
-| `TensorFold` & `llama.cpp` | `idle_keepalive`, `ggml-metal` | Default-on idle wire keepalive (`5 ms`/dummy blit) + 64-node byte-range reorder | **15×** post-idle TTFT (`2.61->0.13 s`); `-30–50%` Metal barriers/tok |
-| `vLLM Metal` & `mlx-vlm` | `7c93bc0`, `30d5ef6` | Packed varlen ragged attention + paged KV; `VisionFeatureCache` LRU | **3.02×** batched serving (`10.99->3.64 s`); **6.1×** multi-turn VLM |
-| `LiteRT-LM` & `mlx-lm` | `39889f6f`, `#3927/#4824`, `909c081` | `LDAXR/WFE` wait (`A17 Pro`), `A18 Pro` ANE ViT, TB5 `jaccl` TP & Reverse-Rank PP | **+15–25%** phone decode; **8×** phone ANE ViT; **36.73 tok/s** 4-node 816B TP |
+| Receipt | What it shows |
+|---|---|
+| MLX `#4211/#4883`; Magnitude `#318`, `d21dd16` | `0.39→21.96` tokens/s (56.3×) sharding recovery; no-copy exclusion; 100 ms renewal fixes 78.9% paused decode on the display-on incident. |
+| TensorFold idle keepalive; llama.cpp `ggml-metal-device.m` | Roughly 15× post-idle TTFT on M3 Ultra (1.95–2.61→0.13–0.15 s); bounded heartbeat and dummy blit. |
+| uzu `sparse.rs`, `heaps.rs`, `RangeSet`; MLX `#4689`; LiteRT-LM `39889f6f` | Sparse heap and interval hazards, GPU wait improvement, and A17 Pro short waits. |
+| vLLM Metal `7c93bc0`; TensorFold ANE; MLX `jaccl`/`mlx-lm pipeline.py` | 3.02× ragged batch; M1 Ultra MLP split lost ~75% TTFT and flipped FP16 tokens; 1.8× 64K PP TTFT improvement, not batch-1 decode speed. |
 
 ## Anti-Patterns & Reverted Traps
 
-- **Leaving `MTLResidencySet` idle refresh disabled on `> 50%` RAM models (`MLX resident.cpp:52`, `Magnitude #318`)**: XNU silently unwires GPU pages during user reading pauses, causing `1.9–2.6 s` re-fault spikes on the next turn.
-- **Left-padded rectangular batching (`mlx-lm BatchGenerator`)**: Wastes attention/MLP FLOPs and KV bandwidth on pad tokens (**`3.02×` slower** than packed varlen).
-- **Routing desktop-Mac decode or `L > L_spill` ViT to CoreML/ANE, or exceeding `70%` RAM with unmanaged ANE weights (`TensorFold #643`)**: Triggers quadratic ANE SRAM spills, FP16 drift, and `62 GB` macOS swap storms.
-- **Running sparse MoE Tensor Parallelism over TCP (`alpha ~ 300 µs > alpha* ~ 25 µs`)**: `120+` per-step `AllReduce`s overwhelm `W_active` savings; require TB5 RDMA (`~9 µs`) or fall back to PP.
+- Don't count inactive swap disk as free physical memory or have each process independently claim the full GPU budget.
+- Don't put a caller-owned mapping in a shard; `bytesNoCopy` is a storage relationship, not consent to wire the entire file.
+- Don't treat no buffer-object identity conflict as no hazard: inspect underlying byte spans, asynchronous transfers and resource lifetime.
+- Don't transport sparse MoE TP over a ~250 µs software network if the measured break-even is ~25 µs; choose PP or a measured low-latency fabric.
+- Don't interpret the phone ANE win as a blanket Mac improvement; measure overlap and cold/warm component load separately.
 
 ## Verification Contract
 
-1. Validate residency sharding, ANE vs GPU encoder crossovers, and TB5 $\alpha^*$ break-even via `apple_metal_mlx_and_uma_advisor.py`:
-   ```bash
-   python skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/scripts/apple_metal_mlx_and_uma_advisor.py \
-     uma-residency --chip m3ultra --model-gb 305 --kv-gb 12 --idle-ms 2000 --json
-   python skills/platforms/apple-silicon-metal/metal-simdgroup-nax-and-quant-kernels/scripts/apple_metal_mlx_and_uma_advisor.py \
-     tb5-cluster --chip m3ultra --nodes 4 --model-gb 400 --active-gb 20 --json
-   ```
-2. Assert `vm_stat` `pageins == 0` and `< 5%` Turn-2 TTFT regression after a `5 s` idle pause on a `75–85%` RAM model, plus `0` `MTL_DEBUG_LAYER=1` untracked hazard errors (`< 450,000` descriptors/CB).
-
+1. Reproduce display-on idle, contention from a second engine, and pressured teardown; measure TTFT and page-in deltas against a matched idle baseline.
+2. Verify no file-backed allocation in residency tracking, no sparse access before mapping or after release, and no borrowed scratch crossing a queue lifetime.
+3. Compare tracked/untracked output under random interval aliasing, ragged empty requests and repeated resource reuse. Exercise descriptor-limit splitting and error exits.
+4. Benchmark ANE/GPU separately and overlapped, and TB5 collective latency and application speed across ranks and lengths. Check parity, tail latency, and lost decode tokens.

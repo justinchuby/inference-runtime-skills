@@ -1,6 +1,6 @@
 # Inference runtime engineering checklists
 
-Start with the [bottleneck router][Router], then pick a device **and** a workload below. The row and column link to checklists with the mechanism, expected gain, exclusion regime and verification gate. The three moves in each cell are ranked starting points for that pairing, not measured head-to-head rankings; skip any move whose prerequisites fail.
+Start with the [bottleneck router][Router] (and the [Novice GenAI Performance Primer][Primer] if you are new to rooflines, tiles, or KV paging), then pick a device **and** a workload below, and verify your build toolchain against the [Cross-backend compiler, shader & toolchain flags playbook](compiler-and-shader-flags.md). The row and column link to checklists with the mechanism, expected gain, exclusion regime and verification gate. The three moves in each cell are ranked starting points for that pairing, not measured head-to-head rankings; skip any move whose prerequisites fail.
 
 **Priority:** P0 = highest leverage or foundational; P1 = next measured win; P2 = tail optimization or silent-bug guard. **Gain:** reported numbers are scoped upstream/corpus comparisons, not reproduced here; model numbers are byte ratios or conditional estimates, and targets are acceptance criteria. `1.00× budgeted` means no speed benefit is assumed. Never multiply gains across overlapping critical paths. `[Expected]` describes a standard mechanism; `[Trap/Surprising]` highlights a reversal, portability trap or correctness hazard, independent of gain size.
 
@@ -28,13 +28,13 @@ Read the skill set for the selected row and column. The device pages cover platf
 |---|---|---|---|
 | [D1 · x86][D1] | [x86 CPU], [Matmul], [Tuning], [Attention] | [S1 · Decode][S1] | [Speculation], [Async], [Matmul] |
 | [D2 · PCIe + host][D2] | [x86 CPU], [MoE], [OS I/O], [Memory] | [S2 · MoE][S2] | [MoE], [Matmul], [OS I/O] |
-| [D3 · CUDA][D3] | [CUDA ISA], [CUDA graphs], [Collectives] | [S3 · Multimodal][S3] | [Arenas], [Prefix], [NPU] |
+| [D3 · CUDA][D3] | [CUDA ISA], [CUDA graphs], [Collectives] | [S3 · Multimodal][S3] | [Multimodal], [Arenas], [Prefix], [NPU] |
 | [D4 · Metal][D4] | [Metal kernels], [Metal residency], [KV] | [S4 · Long context][S4] | [Attention], [Recurrent], [KV] |
 | [D5 · HIP / Vulkan][D5] | [AMD kernels], [Vulkan], [KV] | [S5 · Agent work][S5] | [Agents], [Prefix], [Memory] |
 | [D6 · Xe2 / WebGPU][D6] | [Xe2 and WebGPU], [Attention], [Async] | [S6 · Models / LoRA][S6] | [Multi-model], [Memory], [Arenas] |
 | [D7 · NPU / ARM][D7] | [NPU], [ARM kernels], [Arenas] | All | [Verification] |
 
-**Compare like for like.** Record the target ISA and shipped codegen, cold microbench, teacher-forced cosine/norm/tail-KL, and cold/warm ABBA serving results at fixed quality and memory budget. Use TTFT (time to first token), TPOT (time per output token), throughput, and peak/backed bytes as separate metrics. Apply G9 for cache identity, G10 for tool-loop fairness, G11 for sleep/wake and state bridging, G12 for x86-64 ISA/CCD/hybrid-MoE compliance, and G13 for Apple Silicon UMA residency, NAX TF32 bias & MoE `[64, 4E)` regime compliance; see [Verification].
+**Compare like for like.** Record the target ISA and shipped codegen, cold microbench, teacher-forced cosine/norm/tail-KL, and cold/warm ABBA serving results at fixed quality and memory budget. Use TTFT (time to first token), TPOT (time per output token), throughput, and peak/backed bytes as separate metrics. Apply G9 for cache identity, G10 for tool-loop fairness, G11 for sleep/wake and state bridging, G12 for x86-64 ISA/CCD/hybrid-MoE compliance, G13 for Apple Silicon UMA residency, NAX TF32 bias & MoE `[64, 4E)` regime compliance, and G14 for multimodal vision/audio/PLE disaggregation & coordinate-safe pruning; see [Verification].
 
 [D1]: by-device.md#d1-x86-64-cpus
 [D1a]: by-device.md#d1a-intel-xeon-amx-spr--emr--gnr
@@ -68,9 +68,11 @@ Read the skill set for the selected row and column. The device pages cover platf
 [Metal residency]: ../../skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md
 [MoE]: ../../skills/common/moe-routing-and-out-of-core-streaming/SKILL.md
 [Multi-model]: ../../skills/common/multi-model-residency-lora-and-sleep-wake/SKILL.md
+[Multimodal]: ../../skills/common/multimodal-vision-audio-and-ple-disaggregation/SKILL.md
 [NPU]: ../../skills/platforms/mobile-npu-arm-cpu/heterogeneous-npu-disaggregation-and-zero-copy/SKILL.md
 [OS I/O]: ../../skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md
 [Prefix]: ../../skills/common/radix-kv-prefix-and-swa-caching/SKILL.md
+[Primer]: ../../skills/router/references/genai-perf-primer-for-novices.md
 [Recurrent]: ../../skills/common/hybrid-recurrent-and-sparse-attention/SKILL.md
 [Router]: ../../skills/router/SKILL.md
 [Speculation]: ../../skills/common/adaptive-speculative-decoding/SKILL.md

@@ -10,100 +10,83 @@ effectiveness_tier: 3
 # MoE Routing, Skew-Safe Tiling & Out-of-Core Streaming
 
 ## When to Use
+### Mental Model (First Principles)
 
-Load this skill whenever optimizing sparse Mixture-of-Experts (`Qwen3-MoE`, `DeepSeek-V3`, `GPT-OSS-120B`, `Nemotron-3-Super`, `Gemma-4-26B-A4B`, `Kimi-K2`) or large Per-Layer Embedding (`PLE`) models, either in-VRAM or out-of-core (`Model > VRAM/RAM`):
+A mixture-of-experts (MoE) layer picks a few small networks per token instead of using every weight. The chain is **Router → Top-K → Gather → Gate/Up → SwiGLU (Swish-gated linear unit) → Down → Weighted Combine**. When one or two tokens share an expert, moving its weights and launching kernels can cost more than the arithmetic. Sorting too early pays overhead without reuse, but a very busy expert can reread its full weights if it spills into a second tile. In a profiler, count tiny launches, rows per expert, bytes per weight pass and time waiting for expert transfers before changing the kernels.
 
-- **Small-batch MoE decode (`BS=1..8`) is slower with token sorting** due to radix-sort + permute/unpermute kernel launches, or **unfused MoE router chains (`~330` tiny ops/step)** and split `gate`/`up` launches bottleneck launch latency.
-- **Zipfian hot experts spill into a 2nd weight-streaming wave** (e.g., an expert receiving `65–80` tokens executes two `64`-row tiles, re-reading 100% of expert weights!), or token-major reshapes silently break horizontal `Gate + Up (+ Shared)` DualGEMM fusion.
-- **Greedy speculative decoding (`AL`) or multi-GPU Tensor Parallelism diverges** on MoE layers due to 1-ULP `atomicAdd` / ring-allreduce expert-router flips.
-- **Out-of-core MoE or PLE thrashing OS page cache (`mmap`)** drops NVMe throughput by `5×–10×` or breaks async GPU decode loops.
-
-Deep-dive reference: [`references/moe-regimes-and-slot-cache-matrix.md`](references/moe-regimes-and-slot-cache-matrix.md), [`docs/cross-pollination/async-pipeline-kv-lifecycle-and-moe.md`](../../../docs/cross-pollination/async-pipeline-kv-lifecycle-and-moe.md), and [`docs/cross-pollination/quantization-graph-fusion-and-collectives.md`](../../../docs/cross-pollination/quantization-graph-fusion-and-collectives.md).
+- Use for both in-memory experts and models larger than video random-access memory (VRAM) or host random-access memory (RAM), including large per-layer embedding (PLE) tables. Prefill ingests prompt tokens; decode generates new tokens; speculative verification processes several candidate rows at once.
+- If out-of-core, first compare required versus prefetched reads and count late arrivals; high cache hit rate does not guarantee low exposed input/output (I/O) latency.
+- If greedy tokens drift under batching or tensor parallelism (TP, model math split across devices), first inspect the router's ties, reductions and wire rounding rather than tuning tiles.
+- The [implementation matrix](references/moe-regimes-and-slot-cache-matrix.md) has layouts, numerical rules, storage fallbacks and device-specific cases.
 
 ## Quantitative Crossovers & Equations
 
-Let $R = B \cdot L \cdot k_{\text{top}}$ be actual routed `(token, expert)` pairs across $E$ experts:
+**Routing load.** `B` is sequences in the batch, `L` new rows per sequence, `T = B * L` real token rows (sum the actual lengths for ragged input), `E` the count of routed experts, `k` experts selected per token. There are `R = T * k` assignments. Let `m_e` be the measured rows for expert `e`.
 
-1. **Three-Regime MoE Dispatch Crossover**:
-   $$R = B \cdot L \cdot k_{\text{top}} \implies \begin{cases}
-   R \le 16 \text{ (or } < 64 \text{ discrete):} & \text{Skip token sort \& skip act-quant; direct } \texttt{gather\_qmv} \text{ (W4A16/W2A16).} \\
-   16 < R \le 640: & \text{Quantize } x \text{ ONCE } \to \text{resident-grid / adaptive-tile sorted } \texttt{gather\_qmm}. \\
-   R > 640: & \text{Device radix-sort } + \text{global atomic tile queue } + \text{per-tile SBO overlap.}
-   \end{cases}$$
+- Independent uniform top-`k` subsets give an unconditional mean `R/E` including empty experts, and an expected mean among selected experts of `(R/E) / (1 - (1 - k/E)^T)`. For `B=64`, `L=1`, `E=256`, top-4 gives **1 row per expert** unconditionally and about **1.575** among nonempty experts; top-8 gives **2** and about **2.30**. These are averages, not upper bounds; real Zipf-like routing concentrates load.
+- Tiny `R <= 16` (some unsorted vector paths win until `R < 64`): use direct quantized-weight matrix–vector gather (`gather_qmv`) without sorting or activation quantization. Intermediate work: quantize once if profitable, use a small resident grid or sorted grouped quantized matrix–matrix kernel (`gather_qmm`). Large work: grouped tiles and a device queue; on the SM120/121 Blackwell implementation, `R <= 640` uses a resident phase barrier, `R > 640` a producer/consumer queue. These are fixture dispatch edges, not universal.
+- Sort only when `sort_time + permute_time + grouped_time < direct_time`, all in seconds and including the inverse mapping. In the MLX `[64,4E)` dead zone the sort occurred without grouped execution; require `do_sort == use_grouped_qmm`. With `E=256` this avoids a sort-only band at `R=64..1023` on that dispatch.
 
-2. **Broadcast Activation Quantization & Horizontal `Gate || Up (+ Shared)` Fusion (`llama.cpp #25441, #26779, #31898`, `TRT-Edge nvfp4DualGemmPlugin`)**:
-   Quantizing hidden state $x_t$ **once** before broadcasting to $k_{\text{top}}$ experts cuts activation quantization work by $(1 - 1/k_{\text{top}})$ (**-61% MoE input quant time** at $k_{\text{top}} = 8$). Concatenating `W_gate || W_up` (plus `shared_gate || shared_up`, fusing up to **6 ops** with an in-register `SwiGLU`/`GeGLU` epilogue) halves activation reads, doubles column-tile utilization (**+10–12.4% at `B = 2..8`**), and eliminates intermediate `[R, 2I]` HBM writes before the `SwiGLU` activation.
+**Weight waves and quantization.** `B_M` is token rows/tile and `B_N` its output columns; `ceil(m_e/B_M)` estimates weight passes absent reuse through cache. For 73 rows, `N64` (a kernel name for a token tile) takes two waves, `N80` one; choose `N24/48/72/80` where supported. `B_N=64` covers the tail of 704 columns (`5 * 128 + 64`) without padding another 128. Quantizing the input once rather than per route avoids `1 - 1/k` of quantized input elements (87.5% for `k=8`); llama.cpp `#25441` measured **61% less input-quantization time**, not 87.5% less layer time.
 
-3. **Zipf-Safe Single-Weight-Wave Tile Set (`FlashInfer #7961` × `mlx-core #4554, #4853` × `TRT-Edge e649dadc`)**:
-   Never size MoE tiles from uniform mean load $R / E$ (`llama.cpp` revert `#28551` — hot experts get `8×–12×` mean load!). Select per-expert token tile $B_M \in \{8, 16, 24, 32, 48, 64, 72, 80, 128\}$ so $65\text{--}80$ tokens execute in **1 weight wave (`N72`/`N80`)** instead of 2 `N64` waves, and use **`BN = 64` column tiles** whenever $N_{\text{expert}} \equiv 64 \pmod{128}$ (**2.3×–3.8× speedup**).
+**Offload crossover.** On a discrete Peripheral Component Interconnect Express (PCIe) device, compare host compute for `m_e` rows to weight copy plus GPU (graphics processing unit) compute. For CPU (central processing unit) and GPU effective rates `F_CPU`, `F_GPU` in operations/s, weight bytes per element `b_w`, and effective `BW_PCIe` in bytes/s, the compute-bound marginal threshold is `M_e* = b_w / (2 * BW_PCIe * (1/F_CPU - 1/F_GPU))`. At 0.5 B/weight, 1.5 trillion operations/s CPU and 22 GB/s link (GB = billion bytes), with much faster GPU math it is about 17 rows. For isolated misses also include start-up, activation transfers and RAM read time.
 
-4. **Out-of-Core `O_DIRECT`, Shared-UMA Bus Law & Exact STQ Permanent Homes (`Opus B12`, `Magnitude`, `aesoteric-labs/basalt`)**:
-   - **Discrete PCIe vs Shared UMA (`Opus B12`)**: On discrete PCIe GPUs, splitting fraction $F^*$ of cache-miss experts onto CPU (`KleidiAI`/`AVX-512`) overlaps independent buses (`TensorFold #3667`, **+84.8% SSD decode**). On **UMA (`Apple`, `Strix Halo`, `DGX Spark`, `Tegra`)**, CPU + GPU + NVMe DMA share **one physical `BW_shared`**:
-     $$T_{\text{UMA\_MoE}} \ge \frac{\text{Bytes}_{\text{GPU}} + \text{Bytes}_{\text{CPU\_miss}} + 2 \cdot \text{Bytes}_{\text{NVMe\_DMA}}}{\text{BW}_{\text{shared}}}$$
-     Never run miss-experts on CPU threads while the UMA GPU is already DRAM-saturated!
-   - **Exact Per-Expert Variable-Length Homes (`aesoteric-labs/basalt`)**: Allocate permanent HBM/VRAM slots using **exact per-expert byte lengths** (`variable-rate STQ`) rather than `max(expert_bytes) * E` worst-case padding (**saves `40–50 GiB` HBM3e** on `1T` Kimi-K2.5!).
+With unified memory architecture (UMA) CPU, GPU and storage contend for `BW_shared` (measured bytes/s). Lower bound: `step_s >= (GPU_bytes + CPU_miss_bytes + staged_storage_bus_bytes) / BW_shared`. If staging writes and rereads are excluded from the first two counts, 2 MiB (mebibytes, `2^20` bytes each) of staged payload can add 4 MiB of bus traffic; never double count. At 1,000 GB/s, 400 MB (million bytes) of already-accounted GPU/CPU traffic alone costs at least 0.4 ms. Do not expect CPU execution to hide GPU misses on a saturated shared fabric.
 
 ## Step-by-Step Optimization Recipe
 
-1. **Fuse 18-Variant `TOPK_MOE` Router, Horizontal `Gate+Up+SwiGLU` & Pre-Scatter Quant**:
-   - Collapse the entire MoE gating chain (`softmax` / `sigmoid` / `sqrt_softplus` + expert routing bias + DeepSeek top-2 group-score masking + `top_k` warp register argsort + clamp/renormalize + output scale — **18 template variants**) into **1 warp-per-token FP32 register kernel** (`llama.cpp #25267, #31615` eliminating **~330 graph nodes/step** on 48-layer MoEs; `TRT-Edge moeSigmoidGroupTopkKernels.cu`), or piggyback multi-row speculative router GEMV + active-expert dedup onto the preceding norm/rotation prologue (`TensorFold #5471`: **+8.0% tok/s**). Keep Phase-1 router/MoE graph structure **100% batch-size-independent** (`llama.cpp #29986`) and compute router logits in **FP32 after symmetric `T_wire` TP rounding** (`#22299`).
-   - Quantize each token's input `x` (`FP4`/`Q8_K` + `bsums`) **once** `[T, H]` before indexing/scattering across `top_k` experts (`llama.cpp #25441`), and horizontally fuse contiguous `W_gate || W_up` (+ `shared_gate || shared_up`, up to **6 ops** in `llama.cpp #26779, #31898` **+10–12.4%**; `TRT-Edge nvfp4DualGemmPlugin`) with in-register `SwiGLU`/`GeGLU` epilogue.
-2. **Dispatch per-expert adaptive tiles (`MonoMoE SwapAB`, `MoeMega`, `N72/N80` + Vendor Gate)**:
-   - Keep $R \le 32$ on persistent `MoeMega` (`uzu`: fuses `RouterTopK -> Gather -> GateUp -> SiLU -> Down -> ScatterAdd` in 1 kernel with threadgroup barriers, saving `4–5` dispatches/layer), `Strata MonoMoE` **Weight-Major `SwapAB`** (`mma(W_tile, X_tile)` so tiny token counts `1..16` pack along the `8`-wide MMA operand rather than wasting `75–93%` of `16/64`-row tiles!), or `SM120/121` resident-grid MoE (`TRT-Edge 5136119f`).
-   - Add `N24/N48/N72/N80` wave-saving tiles (`FlashInfer #7961`) and `BN = 64` narrow-column tiles (`mlx-core #4853`). **Vendor divergence (`Strata #6791`)**: enable mid-regime adaptive per-expert kernel switching on **CUDA** (`+12%`), but keep it **OFF on AMD ROCm/HIP** (`hipModuleLaunchKernel` dispatch cost exceeds small-expert savings!).
-3. **Enforce Deterministic FP32 `top_k` Reduction & Algebraic Collective Cuts**:
-   - Write `down_proj` partials to `[T, top_k, H]` and sum in **fixed `0 .. top_k - 1` order in FP32** — never unordered FP16/BF16 `atomicAdd` (`TRT-Edge 23aa9e4d`).
-   - Sum `y_routed_local + y_shared_local` **before** TP `AllReduce` (`3 -> 2` collectives/block, `llama.cpp #26490`), use **Row Reduce-Scatter** on MoE prefill (**-41% fabric bytes, +33.9% PP**, `TensorFold #2977`), and overlap communication at small batches via **Single-Batch Overlap (`SBO`, `SGLang #9660`)**.
-4. **Build Out-of-Core Streaming on Non-Stalling `Mixed(1+K+F)` Foresight & `RouterLookahead v2`**:
-   - Maintain a GPU-resident `expert_id -> slot_id` table (`ClassLRU` `CRF` $H=128$, `llama.cpp #33963`) paired with [memory-arbitration-elastic-kv-and-expert-tiering](../memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md).
-   - **Probe $x_{\text{post\_attn}} + x_{\text{shared}}$ (`Strata RouterLookahead v2`)** to predict layer $l+1$'s experts (`~85–92%` recall) and embed **`F` non-stalling foresight prefetch rows (`Mixed(1+K+F)`, `Magnitude`)** directly inside layer $l$'s copy descriptor — if NVMe/RAM DMA misses layer $l+1$'s deadline, drop or CPU-assist without stalling the GPU queue!
+1. **Fuse routing without changing the model.** llama.cpp `#25267/#31615` uses 18 `TOPK_MOE` variants: a warp (GPU lockstep lane group) per token runs softmax, sigmoid or square-root softplus (`sqrt_softplus`), optional selection bias, DeepSeek sum-of-top-two group scores and group mask, then stable top-k, clamp/normalize and scaling as specified. Selection bias must not contaminate unbiased output weights. Keep structural graph matching independent of batch (`#29986`); select kernels by shape later.
+   - Use a single fused CPU router projection/vector selection pass to avoid thread barriers, or TensorFold `#5471`'s multi-row router in the normalization/rotation prologue, with expert deduplication (**+8%** fixture).
+2. **Fuse math and fix the layout.** Quantize `[T,D]` once (`D` hidden columns), then index it by token for all routes. Fused Gate+Up+Shared_Gate+Shared_Up plus routed/shared SwiGLU can replace six ops (`#26779/#31898`, **+10–12.4%** fixture). Keep gate/up intermediates in registers before down projection. In continuous integration (CI), count fused `DualGemm` layers; token-major reshaping silently broke matching (`e649dadc`). A true CPU level-2 cache (L2) or GPU static RAM (SRAM) path keeps only `[BLOCK_M,I_tile=256]` Gate+Up→SiLU (sigmoid-weighted linear unit) results then accumulates Down into a private output tile. Entire-batch scratch under one fused operator is **not** L2-resident.
+3. **Dispatch by actual load and hardware.** Small unsorted paths include MonoMoE `SwapAB`, placing weights first in `mma(W,X)` (matrix multiply-accumulate) so tiny token counts occupy the narrow operand, and uzu `MoeMega`, a single persistent dispatch for up to 32 token rows on supported devices. For skew, select tiles from actual counts; use the SM120 phase/queue split only with its residency conditions. Strata `#6791` mid-coverage **expert residency swaps** gained up to **9% on CUDA** (NVIDIA GPU platform) and lost **7.8% on AMD ROCm**; do not misread this as a universal kernel tile result.
+4. **Preserve canonical combine and shrink collectives.** Store partials by `[token, route_slot, hidden]`; multiply by gate weight and sum exactly in slot order `0..k-1` in 32-bit floating point (FP32), with one final cast. For TP, pre-round local partials through the same wire type `T_wire` as remote and accumulate in rank order (`#22299`). Where algebra permits, add local routed + shared expert contributions before AllReduce (sum across all ranks), **3→2** reductions/block. Keep prompt rows sharded through normalization with Row Reduce-Scatter (`#2977`: **−41%** fabric bytes, **+33.9%** prefill throughput fixture). Single-Batch Overlap (SBO, `#9660`) streams each completed Down tile into combine while the rest compute; Two-Batch Overlap (TBO) can starve rows by splitting a small batch.
+5. **Stream exact data, never predicted routing.** Use a device-resident expert→slot map with completion leases over the union of active rows. Start with CLOCK second-chance or `ClassLRU` (#31233/#33963), whose combined recency/frequency (CRF) score uses a 128-token half-life. Magnitude `Mixed(1+K+F)` runs `1` exact row, `K` candidate rows to verify and `F` non-stalling forecast rows; the latter can miss and issue prefetch requests but never commit results. Strata `RouterLookahead v2` predicts with `x_post_attn + alpha*x_shared` (post-attention vector plus scaled shared-expert residual; centered kernel alignment, CKA, was 0.91 in its fixture). Route required misses exactly by demand transfer or a validated CPU implementation.
+6. **Bound storage and slot bytes.** Use explicit asynchronous reads for oversubscribed expert/PLE data (`O_DIRECT` on Linux, `F_NOCACHE` on macOS, unbuffered on Windows). Deduplicate PLE token IDs, gather the active window only when the model allows, and lease its slots until device completion. Pack immutable variable-bitrate trellis-quantized (`STQ`) expert homes by each expert's exact bytes plus required alignment, not worst-case stride; keep size-classed swap slots. `aesoteric-labs/basalt` saved **40–50 GiB** of high-bandwidth memory (HBM3e) in reported packs.
+   - Reserve I/O credits for exact demand before issuing forecasts; a stale forecast may be dropped, an exact miss may not.
 
-### Reference Skew-Safe MoE Dispatch & Deterministic FP32 Combine
+### Naive (Slow/Broken)
 
-```cpp
-// 3-regime MoE dispatch + non-PoT wave-saving tile selector + deterministic FP32 combine
-int pick_expert_m_tile(int routed_rows) {
-  for (int tile : {8, 16, 24, 32, 48, 64, 72, 80, 128}) {
-    if (routed_rows <= tile) return tile; // 65..80 rows run in 1 N72/N80 wave, not 2 N64 waves!
-  }
-  return 128;
-}
+```text
+for token, route in all_routes:
+    w = fault_in_expert(route.expert)
+    atomic_add_half(y[token], run_expert(w, quantize(x[token])) * route.weight)
+```
 
-void dispatch_moe_layer(const half* x, int B, int L, int top_k, half* y_out) {
-  const int R = B * L * top_k;
-  if (R <= 16) {
-    launch_unsorted_gather_qmv_w4a16(x, B * L, top_k, y_out); // Skip radix-sort & act-quant!
-    return;
-  }
-  Q8Act x_q = quantize_activations_once(x, B * L);            // Quantize [B*L, H] ONCE (-61%)
-  ExpertBuckets b = group_by_expert_gpu(x_q, B * L, top_k);
-  launch_adaptive_grouped_qmm(x_q, b, /*allow_bn64=*/true);   // Signals per-tile SBO flag
-  // Deterministic 0..top_k-1 FP32 reduction + local shared-expert add BEFORE TP AllReduce:
-  combine_topk_fp32_plus_shared(b.partials, /*shared_local=*/y_shared, top_k, y_out);
-}
+### Optimized (Fast/Exact)
+
+```text
+routes = fused_router(x)                        # stable (token, slot, expert, weight)
+lease = exact_slots_for_union(routes.experts)   # ready before any consumer reads
+mode = choose_by_counts_and_measured_cost(routes)
+act = quantize_once(x) if mode.needs_quant else x
+partials = down_after_fused_gate_up(act, routes, lease, mode)
+for token in real_tokens:
+    y[token] = cast(sum_fp32_in_slot_order(partials[token], routes.weights[token]))
+release_on_gpu_completion(lease)
 ```
 
 ## Cross-Engine Evidence
 
-| Runtime | Commit / PR | Mechanism | Measured Result |
-| :--- | :--- | :--- | :--- |
-| `mlx-core` & `mlx-lm` | `#4508`, `#4554`, `#4853` | `N >= 64` sort gate + NVFP4 `gather_qmm` + `64-col` narrow MoE | **8.25–11.09×** MoE prefill; **2.3–3.8×** narrow-expert decode |
-| `TensorRT-Edge-LLM` | `e649dadc`, `5136119f`, `23aa9e4d` | `tn8..tn128` grouped TMA + `640`-row resident MoE + FP32 top-k sum | Graph-safe Blackwell MoE + exact greedy speculative `AL` |
-| `FlashInfer` / `vLLM` / `SGLang` | `#7961`, `#6346`, `sglang #9660` | `N72/N80` wave tiles + persistent GIN/NVLS `MegaMoE` + tile `SBO` | **-24% to -48%** MoE layer latency on B200 / 8×H200 |
-| `TensorFold` | `#2977`, `#3667`, `#5471`, `408e537a`, `e396771f` | MoE row reduce-scatter + prologue router dedup + `io_uring` `O_DIRECT` + SSD PLE | **+33.9% TP PP** (`-41%` bytes); **+8.0%** router; **7.4×** I/O; **+84.8%** SSD tok/s |
-| `llama.cpp` | `#25267`, `#31615`, `#26779`, `#31898`, `#25441`, `#33963` | 18-variant `TOPK_MOE` + 6-op `Gate+Up+Shared+GLU` + quant-once + `ClassLRU` | **-330 ops/step**; **+10–12.4%** `B=2..8`; **-61%** input quant; zero-D2H graph |
+| Runtime / anchor | Fixture evidence or implementation contract |
+|---|---|
+| llama.cpp `#25267/#31615/#29986`, `#26779/#31898`, `#25441` | ~330 router nodes removed per 48-layer step, batch-independent structural fusion, +10–12.4% at `B=2..8` and −61% input quant time in separate fixtures. |
+| TensorRT-Edge-LLM `e649dadc`, `5136119f`, `23aa9e4d` | `tn8..tn128` grouped variants, resident/queue split, DualGemm layer-count check and deterministic top-k reduction. |
+| MLX `#4508/#4554/#4853` | 8.25–11.09× NVFP4 (NVIDIA 4-bit floating-point) MoE prefill and 2.3–3.8× narrow-column kernel fixture; gate sort with grouped support. |
+| FlashInfer `#7961/#6346`, vLLM `#62603`, SGLang `#9660` | N72/N80, persistent distributed MegaMoE and per-tile SBO; −48% layer latency on 8×H200 and −24.2% on a separate B200 fixture. |
+| TensorFold `#2977/#3667/#5471/#1462` | −41% prompt fabric bytes / +33.9% prefill, +84.8% SSD expert decode, +8% router prologue, +38.7% batched Darwin SSD PLE; independent results. |
 
 ## Anti-Patterns & Reverted Traps
 
-- **Breaking horizontal `Gate+Up` (`DualGemm`) fusion via token-major reshapes without a CI fusion-count gate (`TRT-Edge e649dadc`, `ExecuTorch #25695`)**: Inserting non-canonical `view`/`reshape` ops before MLP projections silently caused the graph compiler to emit separate `gate` and `up` GEMMs, regressing prefill — always assert fused `DualGemm`/`MUL_MAT_ID+GLU`/`TOPK_MOE` op counts in CI (`llama.cpp test-fusion.cpp`).
-- **Sizing static MoE tiles from average density $R / E$ (`llama.cpp` revert `#28551`)**: Zipfian routing concentrates $30\%+$ of tokens onto 2–4 hot experts, causing overflow or catastrophic padding waste.
-- **Splitting small decode batches ($B = 16..64$) for Two-Batch Overlap (`TBO`)**: Halving $B$ starves `wgmma`/`tcgen05` `64`-row tiles; use **Single-Batch Overlap (`SBO`)** instead (`SGLang #9660`).
-- **Using buffered OS `mmap` for out-of-core MoE/PLE when `model > RAM` (`llama.cpp #33698`, `TensorFold 408e537a`)**: Evicts active GPU/Metal working sets and causes page-fault storms; switch to `O_DIRECT` / `F_NOCACHE` + explicit slot caches.
-- **Asymmetric TP local vs wire rounding before MoE router (`llama.cpp #22299`)**: 1-ULP rank divergence routes borderline tokens to different experts at layer $l+1$ and hangs/corrupts TP; always pre-round local partials through `T_wire` and accumulate in canonical rank order `0..R-1`.
+- Never install a tile from uniform mean occupancy (`#28551` reverted); assert overflow and skew behavior. Launch sort only with the grouped consumer, not by shape alone.
+- Do not force dynamic four-bit activation quantization in tiny decode; the changed rounding can destabilize expert choice and speculative acceptance. Sorting can also hide a broken top-k slot order.
+- Avoid asymmetric TP conversion, half-precision `atomicAdd`, and unmasked padded rows. Fixed-order local combine alone does not make different TP widths identical.
+- Avoid buffered file mapping (`mmap`) on a thrashing out-of-core workload; do not all-offload misses to CPU, count shared UMA buses twice or evict leased experts to fit a forecast.
+- Do not transplant CUDA adaptive swapping to ROCm without contention measurements, or replace SBO by TBO when half-batches do not fill the matrix tiles.
+- Do not serialize host submission to ask whether a cache hit completed; make dependencies device-visible and measure the graph's actual replay path.
 
 ## Verification Contract
 
-1. Assert `token_sha256` bit-identity across `BS=1` vs `BS=16` (`solo == concurrent`) and `TP=1` vs `TP=2/4` (`rank 0 == rank k`) over 256 greedy tokens on an MoE model.
-2. Enforce a **Fusion-Count Regression Gate** (`TRT-Edge e649dadc` / `llama.cpp test-fusion.cpp`): inspect the compiled engine/graph and assert exact expected counts of fused `TOPK_MOE` routers and horizontal `Gate+Up(+Shared)+SwiGLU` (`DualGemm`) ops across both decode and prefill buckets (`0` silent topology fallbacks across `ubatch` sizes, `#29986`).
-3. Sweep routed token counts $R \in \{4, 8, 16, 32, 64, 72, 128, 640, 2048\}$ under synthetic Zipfian skew ($s = 1.2$) and verify zero wave-spill regressions at `65..80` tokens/expert.
-4. On out-of-core runs (`VRAM = 0.5 * model_bytes`), verify zero OS page-cache growth (`RSS` flat within `<= 64 MiB` I/O ring budget) and zero D2H syncs on `ClassLRU`/CLOCK slot hits.
+1. Compare exact route IDs, top-k slot weights, pre-cast sums, a hash of 256 greedy tokens and fixed-seed tokens against the same numeric reference. Run solo vs concurrent and TP=1/2/4, checking rank agreement, ties, padding and speculative acceptance length (AL, accepted tokens/round); block any unsupported exactness claim.
+2. Count expected fused router/DualGemm layers and lifetime dependencies across decode and prefill buckets; trace actual kernel selection and absence of sort-only launches. Sweep `R=4,8,16,32,64,72,128,640,641,2048` and skew `65..80` rows/expert, recording tile spill and transfers.
+3. Stress GPU-to-host synchronization, pinned I/O and resident set size (RSS), dropped forecasts and cache leases at half model capacity. Compare streamed outputs with fully resident outputs. Start with a bounded 64 MiB staging fixture; report process RSS and operating-system (OS) file-cache growth separately.
+4. Report warm/cold median and tail latency, prefill/decode tokens/s, bytes by tier, collective bytes and interval-union busy time. Roll back optional fusion, offload or streaming if the complete workload loses or quality changes.

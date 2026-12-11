@@ -10,88 +10,83 @@ effectiveness_tier: 3
 # Hybrid Recurrent State & Sparse/Latent Attention
 
 ## When to Use
+### Mental Model (First Principles)
+An attention layer keeps past key and value rows, so dropping the last few rows can undo a speculative append.
+A recurrent layer instead overwrites a fixed summary of the past; moving a cursor cannot recover the previous summary.
+Copying that summary for every possible future spends memory and bandwidth on branches that will almost all be thrown away.
+Read one stable summary during verification, then advance it only along the chosen path; use separate rules for sliding-window overwrites and sparse attention.
+In a profiler, look for branch-sized state copies, strided loads, register spills, or an indexer that scans more bytes than the attention operation it was meant to help.
 
-Load this skill when working on **hybrid recurrent + attention models** (`Qwen3.5/3.8`, `Nemotron-H/Super`, `GLM-5`, `Jamba`, `Kimi Linear`), **Multi-Head Latent Attention (MLA)** (`DeepSeek-V2/V3/R1`), or **Dynamic Sparse / Skip-Softmax Attention** (`DSA`, `QSA`):
-
-- **Speculative tree verification (`M=16..64`) on GDN/Mamba2 OOMs or stalls** because naive implementations clone `[HV, K, V]` recurrent state per tree branch.
-- **Intermittent `NaN` explosions on recycled hybrid state slots** or sequence resets.
-- **Naive threshold Skip-Softmax causes `-18%` LongBench accuracy collapse** on hybrid models whose sparse global-attention layers have flat softmax distributions.
-- **MLA decode KV cache consumes 50–70+ GB** or MLA chunked prefill regresses compute by re-running absorbed MQA across multi-token queries.
-
-Deep-dive reference: [`references/hybrid-state-and-attention-matrix.md`](references/hybrid-state-and-attention-matrix.md), [`docs/cross-pollination/speculative-and-hybrid-attention.md`](../../../docs/cross-pollination/speculative-and-hybrid-attention.md), and [`docs/cross-pollination/attention-uma-and-register-diet.md`](../../../docs/cross-pollination/attention-uma-and-register-diet.md).
+- Use for hybrid models with Gated DeltaNet (GDN), Kimi Delta Attention (KDA), Mamba2 state-space layers, and short depthwise convolution (ShortConv), or for Multi-Head Latent Attention (MLA), Dynamic Sparse Attention (DSA), Qwen Sparse Attention (QSA), and Skip-Softmax.
+- Inspect when recycled device buffers produce not-a-number (NaN) values, long-context retrieval drops, or one-row decode disagrees with batched verification.
+- The [implementation matrix](references/hybrid-state-and-attention-matrix.md) defines ownership, branch-safe kernels, and checkpoint and profiling fixtures.
 
 ## Quantitative Crossovers & Equations
 
-1. **MLA Weight-Absorption Crossover (`L_q == 1` vs `L_q > 1`) (`mlx-lm #758`, `FlashInfer`)**:
-   - **Decode (`L_q == 1`, or small speculative verify $L_q \le 4$ with high GQA)**: Absorb `embed_q = q_nope @ W_uk^T` (`[B, H, 1, 512]`) and `v_up` into `o_proj`, attending directly over compressed latent `c_kv` (`576` dims vs unpacked `K+V`) $\implies$ **2.57× decode speedup**, **-71.3 GB KV RAM**.
-   - **Prefill / Chunked Extend (`L_q > 1` compute-bound)**: Uncompress `K, V` per chunk (`512` dims/head < `576` absorbed!) and run hardware FlashAttention.
+### State size, indexing, and replay
+Store append-only attention key/value (KV) tensors as `[L,H,D]` per tensor: `L` token rows, `H` heads and `D` elements per head. Trim a logical pointer or page length while retaining the visible prefix. Sliding-window attention (SWA) overwrites: reserve `W + F` rows for a window `W` tokens and up to `F` staged rows, or save the overwritten rows.
 
-2. **Offline Softmax-Mass-Share Gate for Skip-Softmax (`TRT-Edge 471d34d6`)**:
-   In hybrid models (`3:1` GDN:Attention), global attention layers carry dense, flat retrieval distributions. Skipping `V`-tile loads solely on `exp2(m_tile - m_running) < tau` drops massive probability mass. Enable Skip-Softmax on layer $l$ **if and only if** both runtime max-diff and offline/online non-sink mass share hold:
-   $$r_l = \frac{m_{\text{non-sink}}}{s_{\text{total}}} < 0.30 \quad \text{and} \quad 2^{\,m_{\text{tile}} - m_{\text{running}}} < \tau(L_{\text{kv}})$$
-   Layers failing $r_l < 0.30$ must stay dense (avoids `-18%` LongBench cliff while preserving `+15–25%` attention speedup on spiky layers).
+GDN's fixed state is `[H_v,D_v,D_k]`: `H_v` value heads, `D_v` value channels, `D_k` key channels. KDA uses similar state with channelwise decay; Mamba2 has model-specific state axes, and ShortConv stores only the tap history. All overwrite their state. A 32-bit floating-point (FP32) state with `64×128×128` elements occupies 4 MiB per layer; cloning it for 64 nodes costs 256 MiB per layer. With 30 layers, one base is 120 MiB before convolution or metadata; zero-clone removes branch copies, not per-node scratch.
 
-3. **Sparse Block Indexer Compaction Gate (`llama.cpp #33682`, `mlx-lm #2013`)**:
-   $$\text{Dispatch sparse gather/FA iff } L_{\text{kv}} > 2048 \quad \text{and} \quad B_{\text{selected}} \le \frac{1}{4} B_{\text{total}}; \quad \text{else run zero-overhead dense FA.}$$
+For one GDN head, call the prior state matrix `S`, decay `g` and update gate `β` (unitless), normalized key `k` (`D_k` elements) and value `v` (`D_v` elements). In one common convention `X = g S`, then `S_next = X + β (v - X k) kᵀ`. Replay the model's actual gate placement, order, and casts. With one channel, `S=2`, `g=.5`, `β=.5`, `k=1`, `v=3` gives `X=1`, `S_next=2`; the result is not a history buffer.
 
-4. **6-Multiply Neumann Intra-Chunk Inverse (`mlx-core #5074`)**:
-   For strictly lower-triangular $A \in \mathbb{R}^{C \times C}$ ($C = 32$, $A^{32} = 0$), compute $(I + A)^{-1}$ via repeated squaring:
-   $$(I + A)^{-1} = (I - A)(I + A^2)(I + A^4)(I + A^8)(I + A^{16})$$
-   paired with right-to-left associative decay reorder (`64 -> 8` state registers/thread, eliminating register spill).
+### Chunk inverse, latent absorption, and sparsity
+- **Masked chunk solve.** In a chunk of `C` rows, `A` is the strictly lower-triangular, dimensionless key-interaction matrix (zero between siblings), `I` the identity, and `A^C=0`. Thus `(I+A)^−1 = I−A+A²−…+(-A)^(C−1)`. For `C=2` and `A[1,0]=.25`, the inverse has `-.25` there and ones on the diagonal. For `C=32`, the product `(I−A)(I+A²)(I+A⁴)(I+A⁸)(I+A¹⁶)` gives the same inverse; it is an identity, not a literal count of the six multiplies in the specialized MLX kernel.
+- **Absorption crossover.** `L_q` is query rows per request. At `L_q=1`, fold the key up-projection into the non-rotary query and the value expansion into the output projection; cache 512 latent and 64 rotary channels per token in the DeepSeek fixture. At two bytes per element that is 1,152 bytes/token/layer. Multi-row absorbed verification can still win with high Grouped-Query Attention (GQA) reuse; benchmark 2–4 rows. For compute-bound prefill or chunked extend, expand per chunk and use fused dense attention when faster; never persist the expanded copies solely for this path.
+- **Density and mass gates are different.** Start by testing compact sparse gather when `L_kv` (live KV tokens) is `>2048` and selected blocks are at most a quarter of visible blocks, e.g. 16 of 128. Dense fallback must preserve the checkpoint's sparse semantics (same selected-set mask), or be explicitly qualified as a different model path. For optional Skip-Softmax, let `r=m/s`, where `m` is non-sink exponential weight sum and `s` total sum on the same scale; use the offline starting gate `r<.30`. At runtime also require `2^(a-b) < τ(L_kv)`, where `a` is tile max and `b` running max in base-2 logit units, and `τ` is a dimensionless calibrated threshold. Example: `m=20,s=100` passes offline; `a-b=-8` gives `.003906` and passes a `.005` threshold. Neither gate proves exact softmax or bounds aggregate skipped mass by itself.
 
 ## Step-by-Step Optimization Recipe
 
-1. **Transpose persistent recurrent state to `K`-contiguous `[Pool, HV, V, K]` (`SGLang #20283`)**:
-   - Making reduction axis `K` (`128`/`256`) unit-stride enables coalesced `float4` / 128-bit vector loads during `S @ k` and `S += outer(v, k)` (**+25–40%** recurrent kernel bandwidth).
-   - Store only **one live state bank** (never copy dead ping-pong halves into prefix checkpoints: `-50%` snapshot RAM, `TensorFold d3e06e76`).
-2. **Implement Zero-Clone Subtree-Masked WY `TreeVerify` + `DeltaTape`/`rs_replay` (`TRT-Edge bb8a1d18`, `uzu`, `Magnitude`)**:
-   - **Never clone `S_0` across $M_{\text{tree}}$ branches**. Run subtree-masked WY `TreeVerify`: Warp 0 computes the masked triangular inverse $(I + A \odot M_{\text{tree}})^{-1}$ via registers while Warps `1..16` concurrently stream `H_0` tiles (`uzu` Metal/CUDA `tree_verify`), or record a lightweight `DeltaTape`/`SsmTape` of `(k_norm, log_decay, beta, v)` (`Magnitude`) and replay `[0..A_prev)` inside the next round's prologue (`rs_replay`, `llama.cpp #31669`).
-   - **Enforce `GdnHeadPairing` Contract (`Strata`)**: Verify model config explicitly before fusing QKV$\to$GDN heads — `Qwen3.5` uses **`Grouped` (`repeat_interleave`, `k_h = v_h * K / V`)**, whereas `Gemma-4` / `Nemotron-H` use **`Tiled` (`v_h % K`)**; mixing them silently scrambles heads with zero shape errors!
-3. **Enforce the Single-Predicate Consumer-Mask `fill(0)` Law (`llama.cpp #31913`, `vLLM #35219`, `Opus B7`)**:
-   - **Never decay-reset recurrent state via `state *= 0.0f`** (`0.0 * NaN == NaN`!).
-   - Derive recurrent/conv state zeroing **from the exact same boolean predicate** that skips the upstream RMSNorm/QKV producer (`if (!slot_active) memset(slot, 0)`): if producer and consumer predicates diverge on padded speculative/mixed batches, uninitialized scratch `NaN`s poison persistent state!
-   - Always `memset(..., 0)` recycled unified-pool blocks (`ChainAllocator` / `CanonicalKVCaches`) before binding GDN/Mamba slots.
-4. **Upgrade hybrid chunked prefill (`bf16_hi + bf16_lo`) & Cross-Model `Cache Bridge` (`llama.cpp #33868`, `Strata`)**:
-   - Decompose FP32 state as `s_hi = bf16(S)`, `s_lo = bf16(S - float(s_hi))` for 3-MMA Tensor Core updates. For instant Scout$\to$Reasoner context handoff, `Strata Cache Bridge` (`3b4c803c4`) un-rotates RoPE in **IEEE FP64**, applies multi-layer ridge + target token embedding $E_T(\text{id}_t)$, maps GDN states in $O(1)$ via a **learned two-sided linear map $A \cdot S \cdot B$**, and replays the final `12` tokens natively ([multi-model-residency-lora-and-sleep-wake](../../../skills/common/multi-model-residency-lora-and-sleep-wake/SKILL.md)).
-5. **Deduplicate Sparse Indexers across shared prefixes & SRAM-share latent gathers**:
-   - Score `DSA` / `QSA` lightning indexers **once per shared Radix prefix node** across concurrent streams (`-22.2%` latency at `1M` ctx, `TensorFold 1ed0204b`), compact active blocks via warp `__ballot_sync` + `__popc`, and load each selected `[BK=32, 576]` latent tile **once into SMEM/TMEM** across all folded `GQA * T_verify` query heads (`mlx-lm #2027`).
+1. **Give each layer a state contract.** Track per-layer lengths, physical capacity, active banks, and producer completion. Prefix caches may slice pure global KV but must restore recurrent/ShortConv at exact endpoints or replay from an earlier checkpoint. SWA needs still-live window rows. Co-publish target/draft KV, sparse-index sidecars and recurrent state atomically.
+2. **Make reduction loads contiguous.** Use `[Pool,HV,V,K]` for GDN (`Pool` physical slots, `HV=H_v`, `V=D_v`, `K=D_k`), with key axis contiguous. Vectorize aligned loads; translate external layouts once. With `HK` query/key heads and `VPK=HV/HK` value heads per key head, `GdnHeadPairing` is Tiled `vh % HK` vs Grouped `vh / VPK` (integer quotient, `vh` value head index). Read the imported layout, not just model name. Round in-round ShortConv taps to the cached brain floating-point 16-bit (BF16) precision before the dot product; `cold == resumed` at that boundary.
+3. **Choose a zero-clone verifier.**
+   - uzu subtree-masked WY (compact triangular transform) `TreeVerify`: warp 0 uses single instruction, multiple data (SIMD) for the 16×16 inverse; warps 1–16 prefetch state and run matrix multiply-accumulates (MMAs). Three `simd_shuffle` hops handle four-tap convolution.
+   - TensorRT-Edge's 919-line `gdnTreeChunkKernels.cu`: 64 ancestor-masked nodes with read-only base, then accepted vector replay. llama.cpp `rs_replay` (`#31669`): one base plus an `n_pend` accepted-step ring, replayed at the next prologue.
+   - vLLM `#51674` `fused_gdn_decode_post_conv_mtp` rewinds linear Multi-Token Prediction (MTP) recurrence inside the kernel, not arbitrary trees. Magnitude logs `DeltaTape`/`SsmTape` forward innovations; SGLang `#24954` donates finished slots to the prefix tree without copying.
+4. **Zero at the consumer boundary, not by multiplying.** Share one predicate between the projection/normalization producer and all recurrent consumers. `memset(0)` or `fill(0)` actual bytes before any masked kernel reads recycled cross-type buffers or unproduced rows; predicate off persistent writes. Skip clearing pages proven unreachable, not those masked via arithmetic. Snapshot only `cur`, with parity recorded; the `1-cur` bank must be fully written before any read.
+5. **Optimize one chunk kernel at a time.** Use `hi=bf16(x)`, `lo=bf16(x−fp32(hi))` for an FP32 operand `x`, accumulating `hi×hi + hi×lo + lo×hi` in FP32 for three-MMAs (llama.cpp `#33868`). In MLX `#5074`, use masked Neumann plus right-to-left decay contraction to shrink live registers. Compare both to serial teacher-forced state; three-MMAs improve precision, not bitwise equivalence by theorem. Profile persistent FlashInfer `qwen_3_5_gdn_block` (“frost”) for launch-bound decode/MTP.
+6. **Share sparse work with a valid cache key.** DSA prefix scores can be shared across streams only when query/indexer inputs, positions, visible prefix, and parameters agree or when the shared computation is query-independent. Merge per-lane suffix results; use ballot and population count to compact, then stage selected `[32,576]` latent tiles once per group in on-chip memory. Calibrate mass gates per layer and prefill/decode bin; keep diffuse retrieval layers dense. A learned cross-model cache bridge is separately accuracy-gated, not exact prefix reuse.
 
-### Reference Read-Only GDN Tree Verify & `NaN`-Safe Pool Recycle
+### Naive (Slow/Broken) vs. Optimized (Fast/Exact)
 
-```cpp
-// Zero-clone speculative tree verification over [Pool, HV, V, K] recurrent state
-void gdn_verify_and_stage_replay(
-    const float* __restrict__ S0,        // [HV, V, K] read-only base state (K unit-stride!)
-    const uint32_t* ancestor_bits,       // [T_exec, ceil(T_exec/32)] packed DDTree bitmask
-    const GdnStepTuple* tree_tuples,     // (k_norm, log_g, beta, v) for all T_exec candidates
-    GdnStepTuple* replay_ring,           // Committed in next round's prologue once A_accepted is known
-    float* out_attn, int T_exec);
+```python
+# Naive: one full matrix copy per branch; rejected rows and stale NaNs leak.
+branch_states = [base.copy() for _ in tree]
+inactive_slot *= 0.0
+base = branch_states[-1]  # Last packed row is not the winning branch.
+```
 
-// Mandatory unified-pool block recycle law: NEVER use `state *= 0.0f` (0.0f * NaN == NaN!)
-void recycle_pool_block_for_recurrent_slot(void* block_ptr, size_t byte_len, cudaStream_t s) {
-  cudaMemsetAsync(block_ptr, 0, byte_len, s); // Scrubs attention KV padding NaNs deterministically
-}
+```python
+# Optimized: no branch writes to base; canonical model updates on the winner.
+for slot in slots:
+    if recycled_across_types(slot) or not active(slot):
+        zero_bytes(slot.consumer_storage)  # Ordered after old owner, before use.
+outputs, steps = verify_read_only(base, conv_tail, tree.ancestor_bits, tree.rows)
+for node in accepted_chain(outputs):       # Parent before child; empty is valid.
+    base, conv_tail = canonical_step(base, conv_tail, steps[node])
+publish_state_after_commit(base, conv_tail)
 ```
 
 ## Cross-Engine Evidence
 
-| Runtime | Commit / PR | Mechanism | Measured Result |
-| :--- | :--- | :--- | :--- |
-| `TensorRT-Edge-LLM` | `bb8a1d18`, `471d34d6` | Read-only GDN tree verify + $r = m/s < 0.3$ Skip-Softmax gate | **6.4×** MLPerf agentic throughput; `0` bytes branch-clone VRAM |
-| `mlx-lm` & `mlx-core` | `#758`, `#2013`, `#5074` | `L==1` MLA absorption + `sparse_mla_attend` + Neumann GDN | **2.57×–3.69×** decode, **-71.3 GB** KV, `8×` fewer GDN registers |
-| `SGLang` & `vLLM` | `#20283`, `#35219` | `[N, HV, V, K]` GDN layout + unified pool recycle zeroing | Eliminates GDN stride bottleneck & cross-pool `NaN` crashes |
-| `llama.cpp` | `#31669`, `#31913`, `#33868` | `rs_replay` static ring + `fill(0)` + `bf16_hi/lo` 3-MMA GDN | Zero graph realloc on tree verify + FP32-grade Tensor Core prefill |
-| `TensorFold` | `1ed0204b`, `d3e06e76` | Cross-stream shared DSA prefix scoring + dead-half elision | **-22.2%** `1M`-context step latency; **-22%** recurrent cache RAM |
+| Runtime / evidence | Mechanism and measured fixture (not a guarantee) |
+|---|---|
+| uzu `#1387–1389`, TensorRT-Edge `bb8a1d18` | uzu avoided up to 41% small matrix-unit inverse penalty. Edge's 6.4× Thor agentic result stacked quantization, prefix headroom and tree verify; not a kernel-only speedup. |
+| SGLang `#20283`, `#20627`, `#24954`; vLLM `#35219`, `#51674` | K-minor GDN layout had 16–32× wider contiguous transactions (not 32× throughput); packed decode folds six ops; donated slots and pre-zeroed byte arenas prevent reuse failures. |
+| llama.cpp `#31669`, `#31913`, `#33868`; MLX `#5074` | Static replay ring, real zero-fill, split BF16 prefill. MLX GDN `1.99 → 1.32 ms` (1.51×), live intermediate state `64 → 8` floats/thread. |
+| mlx-lm `#758`, `#839`, `#2013`, `#2027` | Absorbed MLA 2.57× and −71.3 GB at 16K; shared sparse gather 3.69× at 128K, separate fixture. |
+| TensorFold `d3e06e76`, `1ed0204b` | Dead-half elision saved 68 MiB/rank/turn (~22% total cache); 1M-token DSA index reuse `98.47 → 76.56 ms` (~22.2%, also reported −22.7%). |
 
 ## Anti-Patterns & Reverted Traps
 
-- **Trimming recurrent state like KV cache (`mlx-lm`, `SGLang`)**: Attention KV is O(1) position-trimmable; GDN/Mamba state is **non-trimmable** ($S_t$ cannot invert $S_{t-k}$). Only restore recurrent state at exact saved boundary checkpoints (`C_pre`, turn boundaries, or modulo-$W$ SWA landmarks).
-- **Enabling Skip-Softmax globally on hybrid models (`TRT-Edge 471d34d6`)**: Regresses LongBench by `-18%`; always gate per layer on $r_l = m/s < 0.30$.
-- **Running sparse gather kernels when selected blocks $> 25\%$ (`llama.cpp #33682`)**: Indirection overhead loses to dense FlashAttention; dynamically branch to dense FA above `n_kv / 4`.
-- **1-ULP BF16 WMMA drift in recurrent state updates (`TensorFold 57805d5f`)**: Mixing RDNA4 BF16 WMMA verify with `v_dot2` 1-row decode shifts greedy trajectories (`-6.2%` code tok/s); use `bf16_hi + bf16_lo` or exact accumulator parity.
+- **Pointer rewind is not recurrent rollback.** Do not reuse the tentative ShortConv tail on reject or allow tree siblings to share live writes. Never dereference a recurrent state checkpoint at an interior prefix.
+- **Zero times NaN is not zero.** `#35219` is recurrent-to-attention stale bits; `#31913` is multiplicative reset; `23aa9e4d` is unsafe padded tree rows; `4d4fd6e5` is an uninitialized rank-zero adapter buffer. Test each hazard instead of assuming clean allocator memory.
+- **State shape is not head pairing.** Wrong layout showed cosine similarity `.41 → .008` with finite outputs. RDNA4 BF16 verify matrix arithmetic vs one-row dot order showed one-unit-in-last-place drift and −6.2% code throughput (`57805d5f`).
+- **Do not skip all global layers or assume compaction always pays.** Hybrid LongBench lost up to 18.2% with indiscriminate Skip-Softmax. Dense selection can be faster above 25% density; do not silently change a trained sparse attention law.
 
 ## Verification Contract
 
-1. Test pool slot recycling by poisoning freed KV blocks with `0x7FC00000` (`qNaN`), allocating a GDN/Mamba request, and asserting zero `NaN`s in output logits.
-2. Assert bit-identical recurrent state after `[Draft 16-node tree -> Accept k -> rs_replay]` vs `k` sequential 1-token steps (`max_abs_diff < 1e-5`).
-3. Validate teacher-forced 4-layer Gate 3 (`dual_accuracy_gate.py --tier quantized`) plus LongBench / RULER parity before enabling Skip-Softmax on any layer.
+1. Poison free blocks and unproduced scratch (e.g. FP32 quiet-NaN `0x7FC00000` or `0xFF` bytes); exercise mixed dtype reuse, dummy padding, empty slots, disabled adapter and all mask transitions. Assert no non-finite leakage and intact guard bands.
+2. Teacher-force every branch depth and compare per-layer outputs plus committed recurrent matrix, tap history, bank parity, and KV metadata to a serial oracle. Require bytes for exact replacements; compare against an explicit numeric tolerance (fixture `max_abs_diff < 1e-5`) for reordered arithmetic and test greedy token hashes separately.
+3. Compare cached continuation with cold replay at every fork and ring wrap. Check zero accept, partial accept, full accept, cancellation, finishing with a deferred replay, and near-tied logits for solo vs mixed batches.
+4. Gate approximate paths on short and long retrieval (LongBench and RULER), per-layer mass and missed-block metrics, and nonregression in time per token. Save capacity, peak bytes, copy count, spill counters, and stage timings; confirm the chosen fast path really ran.

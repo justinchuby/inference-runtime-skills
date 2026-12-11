@@ -7,90 +7,85 @@ effectiveness_score: 7.1
 effectiveness_tier: 3
 ---
 
-# CUDA Graphs, Programmatic Dependent Launch (PDL) & Virtual KV Pools
+# CUDA Graphs, Programmatic Dependent Launch, and Virtual KV
 
 ## When to Use
 
-Load this skill whenever capturing CUDA Graphs, enabling Hopper/Blackwell Programmatic Dependent Launch (`PDL` / `griddepcontrol`), managing paged/contiguous KV pools, or debugging intermittent GPU silent data corruption / faults (complements [liveness-safe-graph-fusion-and-arenas](../../../skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md)):
+### Mental Model (First Principles)
 
-- **Intermittent `NaN`s or stale activations under PDL (`cudaLaunchAttributeProgrammaticStreamSerialization`)** on `SM90`/`SM100`/`SM120`.
-- **`cudaGraphInstantiate` takes seconds or adds `170+ µs` host launch overhead** on deep MoE / hybrid graphs (`> 1,000` nodes).
-- **Growing KV caches invalidate captured CUDA Graph pointers** or OOM due to physical fragmentation across variable-length layers.
-- **`cudaMallocAsync` slows down small host/device metadata updates** or `cudaErrorIllegalAddress` hides the true faulting kernel behind CUDA Graph launch frames.
+Each kernel, a function that runs on a graphics processing unit (GPU), normally needs a separate launch from the central processing unit (CPU); a tiny kernel can lose 5–15 microseconds (µs) to this submission and scheduling overhead.
+A graph in NVIDIA CUDA (Compute Unified Device Architecture) records operations and their dependencies once; replay submits a compiled recording instead of reissuing every command.
+Programmatic Dependent Launch (PDL) is different: it lets a dependent kernel start independent work while the previous kernel is finishing, provided it waits before consuming the previous kernel's outputs.
+CUDA Virtual Memory Management (VMM) lets code reserve addresses without buying physical device memory, then back only the pieces it uses.
+Stable virtual addresses (VAs) let graphs keep using the same pointers as an attention key/value cache (KV) grows, but an address with no backing is not safe to access.
 
-Deep-dive reference: [references/pdl-graphs-and-vmm-patterns.md](references/pdl-graphs-and-vmm-patterns.md), [docs/forensics/tensorfold.md](../../../docs/forensics/tensorfold.md), and [docs/forensics/sota-ecosystem.md](../../../docs/forensics/sota-ecosystem.md).
+Use for short repeated decode, deep graphs that stall on enqueue, stale values under PDL, or KV pools that move during growth.
+Do not reach for graphs if a trace shows that GPU computation already dominates.
+See the [graph, PDL and VMM cookbook](references/pdl-graphs-and-vmm-patterns.md).
 
 ## Quantitative Crossovers & Equations
 
-1. **Chunked CUDA Graph Node Sweet Spot (`TensorFold #3335`)**:
-   $$\text{Optimal Nodes per } \texttt{cudaGraphExec\_t} \approx 512 \quad (\text{linked from a dummy empty-kernel root node}).$$
-   Monolithic multi-thousand-node graphs suffer quadratic driver topological validation and `~173 µs` launch serialization; `512`-node sub-graphs cut host launch wall time by **`-173 µs/step` (`+11.1%` 2-stream tok/s)**.
-
-2. **PDL Tail-FlushOverlap Gain vs The Two Silent Ordering Traps**:
-   Overlapping producer kernel $K_1$'s epilogue (`cudaTriggerProgrammaticLaunchCompletion` / `griddepcontrol.launch_dependents`) with consumer $K_2$'s prologue (`griddepcontrol.wait`) saves `2–6 µs` per kernel boundary (**+8–18% small-batch decode**), **ONLY IF BOTH** invariants hold:
-   - **Trap A (`__restrict__` Constant-Cache Hoisting, `TensorFold #3652`)**: Marking a PDL-waited global input pointer `const T* __restrict__` causes `ptxas` to emit `ld.global.nc` (`LDG.E.CONSTANT`), which hardware **hoists above `griddepcontrol.wait`**, reading stale L1/constant data before $K_1$ writes!
-   - **Trap B (`SM100` Silent No-Op Macro, `FlashInfer #2716, #2780`)**: Calling `cutlass::arch::wait_on_dependent_grids()` without `-DCUTLASS_ENABLE_GDC_FOR_SM100=1` compiles to **zero PTX instructions** on Blackwell!
-
-3. **Small-Allocation `cudaMallocAsync` Threshold (`llama.cpp #2725` / `TRT-Edge`)**:
-   Use `cudaMallocAsync` for dynamic workspace tensors `>= 16 KB` (**7.9×** faster on `GB10`), but isolate `< 16 KB` metadata (`seq_lens`, RoPE cos/sin offsets, routing counters) into a **persistent pre-allocated pinned/device slab**.
+- **Capture break-even:** replay $n$ times only if $n(T_\text{eager}-T_\text{replay}) > T_\text{capture}+T_\text{instantiate}$. At a 20 µs saving and 2 ms setup, the 101st replay is the first net win. A two-identical-call gate is a heuristic, not a payoff guarantee.
+- **Chunking:** Start near 512 nodes per executable graph only when submission dominates; never cut a fused tuple or an active concurrent fork/join span. TensorFold reported 173 µs less host wait and +11.1% two-stream throughput; llama.cpp `#30804` showed overlap on deep graphs.
+- **Single root:** GB10 (SM121, compute capability 12.1) is a separate case: one zero-work kernel as the predecessor of every former root repaired multi-root capture and gave +45–51% prompt throughput in MLX `#4745`.
+- **Allocation:** Keep host-touched metadata below 16 KiB (16,384 bytes) in a persistent small host-accessible slab; if using `cudaMalloc` for small **device-only** allocations, do it outside capture. Use stream-ordered `cudaMallocAsync` for large compute allocations and keep their address/lifetime explicit. MLX `#2725` measured 7.92× prompt TPS (tokens per second) on B200 and 2.81× prompt/1.41× decode on GB10 versus its prior allocator.
+- **Elastic backing:** Query the device granularity; 2 MiB (2,097,152 bytes) is the `PooledKv` example. At 64 KiB per position one granule backs 32 positions across all layers, not one granule per layer.
 
 ## Step-by-Step Optimization Recipe
 
-1. **Audit every PDL-enabled kernel at BOTH PTX and final `cuobjdump` SASS (`Basalt check_pdl_order.py` / `Opus G4`)**:
-   ```bash
-   python skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/scripts/audit_ptx_pdl_and_spills.py \
-     --input build/fused_norm_gemv.sass --require-pdl-wait
-   ```
-   - PTX-only inspection is **insufficient**: `ptxas` instruction scheduling can still hoist parameter-bank pointer loads (`c[0x0][0x160]`) and dependent `LDG.E` / `LDG.E.CONSTANT` reads **above** `ACQBULK` (`griddepcontrol.wait`)! Strip `__restrict__` / `__ldg()` from PDL-waited buffers, pass `-DCUTLASS_ENABLE_GDC_FOR_SM100=1` on Blackwell, and run `audit_ptx_pdl_and_spills.py` on `cuobjdump --dump-sass` output (`--allow-param-offset` for static weight pointers only).
-2. **Capture Leak-Free, Pointer-Stable, 512-Node Chunked CUDA Graphs**:
-   - **Always run 1 eager warmup pass before `cudaStreamBeginCapture`** (`TRT-Edge 471d34d6`, `vLLM`) so cuBLAS/TRT/JIT lazy workspace allocations never get trapped inside the graph.
-   - Key the graph cache on `(bucket_M, tensor_base_ptrs_hash, tp_rank)` and update scalar/pointer launch tables via mapped device buffers (`SGLang #32219`).
-   - Partition graphs exceeding `512` kernels into `512`-node `cudaGraphExec_t` chunks, each anchored by a 0-work dummy root node (`TensorFold #3335`) to bypass driver multi-root topological sort stalls.
-   - Share **one** activation scratch arena across dual prefill + decode execution contexts (`TRT-Edge 0ce6ce25`: `-35–45%` runtime scratch VRAM).
-3. **Eliminate KV Pointer Invalidation via `cuMemMap` Virtual Memory (`vLLM #56492`, `llama.cpp VMM`)**:
-   - Reserve a contiguous virtual address range (`cuMemAddressReserve`) at max context / max batch capacity **once before graph capture** so captured KV base pointers never change.
-   - Map/unmap `2 MiB` physical granules (`cuMemCreate` + `cuMemMap` + `cuMemSetAccess`) dynamically as sequences grow, compact `<think>` blocks, or flex VRAM toward MoE expert slots!
-4. **Diagnose Graph Faults Deterministically (`TensorFold` `LD_PRELOAD` Interposer)**:
-   - When debugging `cudaErrorIllegalAddress` inside CUDA Graphs, intercept `cuLaunchKernel` / `cudaGraphLaunch` to inject a post-node device latch counter writing the exact `node_idx` before faulting.
+1. **Warm before capture.** On call 1 record properties (operator, extents, strides, pointer, parameters); on call 2 compare exact properties. Run an eager pass and wait before recording to settle library and compiler initialization. Route plugin scratch into preassigned workspace during capture.
+2. **Key by identity, not just shape.** Store engine, optimization profile, execution context, every binding pointer and shape, and lane/rank as applicable. Use the hash only to find candidates in a bounded least-recently-used (LRU) graph cache; verify the full snapshot. Rebind `kvcache_start_index` and all dynamic tensors after profile switches.
+3. **Isolate workspace.** `createExecutionContextWithoutDeviceMemory` lets prefill and decode contexts share one activation scratch arena if their events prove non-overlap; use separate partitions if they can overlap. Use persistent pinned host buffers for asynchronous metadata uploads, not pageable temporaries.
+4. **Capture dependency-safe chunks.** Test monolithic and chunked submission; add a dummy root only where it helps. On CUDA 12.9 Hopper `sm_90`, compare `cudaLaunchAttributeClusterDimension` with `cudaGraphKernelNodeGetAttribute`; re-instantiate the changed chunk instead of assuming `cudaGraphExecUpdate` accepts it (`#31284`).
+5. **Replace host round trips.** The CUDA UnBound (CUB) GPU library's `DeviceSegmentedRadixSort` replaced graph-breaking `DeviceSegmentedSort` (`#21718`). GPU `ClassLRU` lookup/eviction and copies from pinned expert homes remove per-layer synchronization (`#33963`); storage misses still need a separately safe path.
+6. **Enable PDL only with an auditable boundary.** Set `cudaLaunchAttributeProgrammaticStreamSerialization` on supported targets. The producer's `cudaTriggerProgrammaticLaunchCompletion()` (`griddepcontrol.launch_dependents`, the PTX launch hint) permits the consumer prologue; it is not a completion fence. The consumer calls `cudaGridDependencySynchronize()` (`griddepcontrol.wait` in Parallel Thread Execution, PTX; typically `ACQBULK` in final machine code, SASS) before touching predecessor-owned bytes.
+7. **Reserve before recording, map before use.** `cuMemAddressReserve` holds VA; `cuMemCreate`, `cuMemMap` and `cuMemSetAccess` supply physical backing and permissions. Publish committed length after mapping; wait for every reader before unmapping.
 
-### Reference PDL-Safe Kernel Signature & `cuMemMap` Elastic KV
+### Naive (Slow/Broken) vs. Optimized (Fast/Safe)
 
 ```cpp
-// CORRECT PDL consumer: NO `__restrict__` on `producer_out`, explicit GDC wait BEFORE first load!
-__global__ void pdl_consumer_gemv(
-    const half* producer_out,            // NEVER `const half* __restrict__` -> prevents ld.global.nc hoist!
-    const uint4* __restrict__ weights,   // Read-only static weights ARE safe for __restrict__ / LDG.CONSTANT
-    half* out, int K) {
-#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 900)
-  cudaGridDependencySynchronize();       // Emits `griddepcontrol.wait;` — verify via audit_ptx_pdl_and_spills.py
-#endif
-  float acc = 0.0f;
-  for (int k = threadIdx.x; k < K; k += blockDim.x) acc += __half2float(producer_out[k]);
-  if (threadIdx.x == 0) out[blockIdx.x] = __float2half(acc);
-#if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 900)
-  cudaTriggerProgrammaticLaunchCompletion();
-#endif
-}
+// Naive: __ldg uses a read-only load on a producer-owned buffer.
+auto stale = __ldg(producer_out + i);
+cudaGridDependencySynchronize();
+consume(stale);
+
+// Optimized consumer fragment: weights must be immutable across these launches.
+auto w = load_immutable_weight(weights, i);
+cudaGridDependencySynchronize();
+auto x = producer_out[i];  // ordinary load, no __restrict__ on this argument
+consume(x, w);
 ```
+
+In the affected CUTLASS (CUDA Templates for Linear Algebra Subroutines) configuration, define `CUTLASS_ENABLE_GDC_FOR_SM100=1` at build time or its grid-dependency-control wait can compile to nothing.
+`const __restrict__` or `__ldg` can select PTX `ld.global.nc` (non-coherent global load) / SASS `LDG.E.CONSTANT` (read-only-cached global load) and put the dependent read above `ACQBULK`.
+Use `audit_ptx_pdl_and_spills.py` and Basalt `check_pdl_order.py` to follow kernel parameter origins through derived addresses; allow only independently verified immutable pointers before the wait.
+Pack each position's layer entries with 16-byte alignment (`PooledKv::add_cells`); map fixed recurrent/graph scratch only for active slots. Idle slots consume 0 bytes of physical backing in this layout, not zero process GPU memory.
+
+When a replay fails, isolate its failing node with a labeled eager replay or a debug-only node-progress latch.
+Preserve the failing executable's exact device targets, launch dimensions, pointer map, and inputs before attempting a fix.
+For long context, exercise capacity growth independently from kernel updates: increasing committed bytes should not change stable bindings.
+If a new request would exceed the reserved address range, choose a larger allocation and recapture rather than pretending old graphs are valid.
+If memory cannot be mapped, fail before publishing sequence length and report the requested granules and current budget.
 
 ## Cross-Engine Evidence
 
-| Runtime | Commit / PR | Mechanism | Measured Result |
-| :--- | :--- | :--- | :--- |
-| `TensorFold` | `#3652`, `#3335` | Strip `__restrict__` SASS PDL gate + `512`-node dummy-root graphs | Zero silent PDL races; **-173 µs/step (`+11.1%` 2-stream tok/s)** |
-| `FlashInfer` | `#2716`, `#2780` | `-DCUTLASS_ENABLE_GDC_FOR_SM100=1` PTX audit across Blackwell ops | Restores true `griddepcontrol.wait` synchronization on `B200`/`GB300` |
-| `vLLM` | `#56492`, `#25266` | `cuMemMap` virtual KV pool + persistent NumPy block-table diffs | Elastic pause/resume/offload with **zero CUDA Graph recapture** |
-| `TensorRT-Edge-LLM` | `471d34d6`, `0ce6ce25` | Pre-capture eager warmup + `(shape, ptr)` key + shared dual-context scratch | Zero-malloc decode + **-35–45%** runtime workspace VRAM |
-| `llama.cpp` | `#2725` (`mlx-core`), VMM | `cudaMallocAsync` pool (`>=16 KB`) + virtual memory KV growth | **7.9×** faster unified/C2C stepping on `DGX Spark GB10` |
+| Source | Evidence |
+|---|---|
+| TensorRT-Edge-LLM `trtEngineExecutor.cpp`; `0ce6ce25` | Exact binding snapshot, profile rebinding, eager warmup, scratch diversion and shared context space. |
+| llama.cpp `#19754`, `#30804`, `#31284`, `#21718`, `#33963` | Stability, safe chunk cuts, cluster repair, and removal of graph-breaking operations. |
+| TensorFold `60e67379`; Basalt `8973f6cc`; FlashInfer `#2716/#2780` | +6.8% plain decode on dual GB10 with safe PDL; binary-level audit and CUTLASS mask-out failure. |
+| Basalt `PooledKv`; vLLM `#59909` | Interleaved granules and VA-preserving sleep that also frees `cudagraph_scratch` (4–12 GiB observed leak). |
 
 ## Anti-Patterns & Reverted Traps
 
-- **`const half* __restrict__` or `__ldg()` on PDL-synchronized buffers (`TensorFold #3652`)**: Hardware constant-cache prefetcher bypasses `griddepcontrol.wait` and silently reads previous-step activations.
-- **Capturing `cudaMalloc` / cuBLAS lazy workspace init inside `cudaStreamBeginCapture` (`TRT-Edge`)**: Pins transient multi-hundred-MB workspaces forever or fails graph capture.
-- **Re-capturing CUDA Graphs when KV cache grows or defragments (`vLLM #56492`)**: Stalls serving by hundreds of milliseconds; reserve VA space once with `cuMemAddressReserve`.
+- Do not replay from a hash match, across an unverified profile change, or after a buffer has been moved or unmapped.
+- Do not declare a PDL consumer safe because a serialized debugger run passed. It can hide both missing waits and hoisted loads.
+- Do not unmap live communication-registered buffers or assume collective registration survives remap. Re-establish registrations before replay.
+- Do not use stream synchronization inside capture to fix a race. Express an event, use the correct stream, or separate the uncapturable operation.
 
 ## Verification Contract
 
-1. Run `python skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/scripts/audit_ptx_pdl_and_spills.py --self-test`.
-2. Audit every compiled PTX/SASS artifact for `0` spill bytes, presence of `griddepcontrol.wait` on PDL consumers, and `0` `ld.global.nc` / `LDG.E.CONSTANT` instructions preceding `griddepcontrol.wait`.
-3. Stress-test 10,000 back-to-back PDL graph replays Poison-filling scratch buffers between rounds and asserting bit-identical outputs (`token_sha256`).
+1. For each architecture/toolchain, compare PTX and SASS and audit every mutable-pointer load path against the wait. Reject missing waits, ambiguous origins, and unsafe cached loads.
+2. Compare eager and replay across shape/profile switches, pointer replacement, short/long graphs, and forced cache eviction. Measure capture, instantiate, host enqueue, and GPU interval union separately.
+3. Replay at least 10,000 times with varied shapes and poisoned scratch; compare outputs and test graph instantiation with changed cluster dimensions. Include known bad PDL controls.
+4. Exercise zero-to-one position, exact granule edges, shrink during queued work, canceled requests, and quiescent sleep/wake. Require zero stale reads, stable VAs, and correct release of graph scratch and registered resources.

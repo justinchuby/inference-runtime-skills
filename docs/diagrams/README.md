@@ -13,8 +13,9 @@ flowchart TD
     Bound -->|"C: Compute / Long Context"| KV["Common: Split-KV, Radix<br/>& Hybrid Recurrent State"]
     Bound -->|"D: Capacity / MoE > VRAM"| Stream["Common: s/B Arbiter &<br/>Out-of-Core MoE Streaming"]
     Bound -->|"F: Multi-Agent / Model"| Agent["Common: Tool-Wait KV,<br/>Multi-LoRA & VMM Sleep"]
+    Bound -->|"VLM / Audio / Omni / PLE"| MM["Common: Multimodal Disagg,<br/>3D-mRoPE DART & Host PLE"]
 
-    Matmul & Graph & KV & Stream & Agent --> Plat{"Target Platform Track (7)"}
+    Matmul & Graph & KV & Stream & Agent & MM --> Plat{"Target Platform Track (7)"}
 
     Plat -->|"NVIDIA GPU"| CUDA["platforms/cuda-nvidia<br/>SM100 UMMA vs SM120 MMA, PDL, cuMemMap"]
     Plat -->|"Apple Silicon"| Metal["platforms/apple-silicon-metal<br/>NAX/qmv_mma, <=32 Residency Sets, TB5"]
@@ -24,7 +25,7 @@ flowchart TD
     Plat -->|"x86-64 / Hybrid MoE"| X86["platforms/x86-cpu<br/>AVX-512/AMX, CCD/NUMA, M_e* Hybrid MoE"]
     Plat -->|"NVMe / OS VM / UMA"| HostIO["platforms/host-os-storage-io<br/>Direct I/O, WDDM/UMA Clamps, 100ms Renew"]
 
-    CUDA & Metal & ROCm & VK & Edge & X86 & HostIO --> Verify["Common: 5-Gate Contract (G1–G12)<br/>+ Dual Cosine/Norm + Cold ABBA"]
+    CUDA & Metal & ROCm & VK & Edge & X86 & HostIO --> Verify["Common: 5-Gate Contract (G1–G14)<br/>+ Dual Cosine/Norm + Cold ABBA"]
 ```
 
 ## 2. Speculative Decoding & Hybrid State Decision Tree ([`speculative-and-hybrid-decision-tree.mmd`](speculative-and-hybrid-decision-tree.mmd))
@@ -196,11 +197,11 @@ flowchart TD
     Hold & Offload & PLAS & Fanout & LoRA & Green & Sleep --> Gate["Enforce Gates G9-G11:<br/>Chained Salt/Version Keys,<br/>No Thrash & 0-Leak Sleep/Wake"]
 ```
 
-## 9. Beyond-SOTA Chimera Composite Architectures (`D1–D8`, [`chimera-beyond-sota-architectures.mmd`](chimera-beyond-sota-architectures.mmd))
+## 9. Beyond-SOTA Chimera Composite Architectures (`D1–D10`, [`chimera-beyond-sota-architectures.mmd`](chimera-beyond-sota-architectures.mmd))
 
 ```mermaid
 flowchart TD
-    Start["Beyond-SOTA Chimera<br/>Composite Blueprints (D1-D8)"] --> Cat{"Target System<br/>Bottleneck?"}
+    Start["Beyond-SOTA Chimera<br/>Composite Blueprints (D1-D10)"] --> Cat{"Target System<br/>Bottleneck?"}
 
     Cat -->|"Memory Pool Contention"| D1["D1: Value-Density s/B Arbiter<br/>PooledKv 16B Cells + 2MiB/64MiB VMM<br/>Observed-Turn KKT Shadow Price"]
     Cat -->|"Out-of-Core MoE Speculation"| D2["D2: Union-Aware Speculative MoE<br/>Confidence Tree - lambda*U(m) Penalty<br/>+ Mixed(1+K+F) Non-Stalling Foresight"]
@@ -210,8 +211,10 @@ flowchart TD
     Cat -->|"Multi-Model & LoRA Multiplex"| D6["D6: ShadowPriced-Residency-Ladder<br/>VA-Preserving VMM Sleep + Ski-Rental tau<br/>+ Cake (a,e) LoRA + G>1.12 GreenCtx"]
     Cat -->|"Multi-Agent Tool DAG & Handoff"| D7["D7: CriticalPath-Agent-Fabric<br/>Offload-First Tool-Wait + PLAS MLFQ<br/>+ P* Cascade + A*S*B Bridge-then-Heal"]
     Cat -->|"x86-64 / Hybrid GPU+CPU MoE"| D8["D8: CCD-Tiled-Hybrid-Expert-Fabric<br/>M_e* + L/(L+kR) Split + WC MOVNTDQA<br/>+ L2 [BLOCK_M,I_t] AMX + 1.5us Barrier"]
+    Cat -->|"Apple Silicon UMA / Metal NAX"| D9["D9: ZeroCopy-UMA-NAX-Engine<br/>qmv_nax/qmm_int_nax + MoeMega >=64B<br/>+ log2(v_scale) PV + F_NOCACHE pread"]
+    Cat -->|"VLM / Audio / Omni / PLE"| D10["D10: Disaggregated-ZeroCopy-Omni-PLE<br/>Salted ViT Lease + 3D-mRoPE DART<br/>+ Streaming Codec-AR + SSD PLE Gather"]
 
-    D1 & D2 & D3 & D4 & D5 & D6 & D7 & D8 --> Verify["Gates G1-G12:<br/>SASS ACQBULK + Dual KL/Noise Tier<br/>+ Cold ABBA + Salted Multi-Tenant"]
+    D1 & D2 & D3 & D4 & D5 & D6 & D7 & D8 & D9 & D10 --> Verify["Gates G1-G14:<br/>SASS ACQBULK + Dual KL/Noise Tier<br/>+ Cold ABBA + UMA/NAX/Omni Gates"]
 ```
 
 ## 10. x86-64 CPU, CCD/NUMA & Hybrid GPU+x86 MoE Router ([`x86-cpu-moe-and-hybrid-router.mmd`](x86-cpu-moe-and-hybrid-router.mmd))
@@ -264,15 +267,15 @@ flowchart TD
     QMV & QmvMma & QMM & MoeSmall & MoeBig & Attn & MM --> Gate13["Enforce Gate G13:\nNo [64,4E) Sort Waste, No Unfused Quant-KV SDPA,\nActive Idle Keepalive & Dual Accuracy Tier"]
 ```
 
-## 12. 27-Skill Expected-vs-Surprising Distribution Dashboard ([`skill-surprise-distribution.svg`](skill-surprise-distribution.svg))
+## 12. 28-Skill Expected-vs-Surprising Distribution Dashboard ([`skill-surprise-distribution.svg`](skill-surprise-distribution.svg))
 
-Visualizes the independent 27-skill surprise evaluation ([`../cross-pollination/skill-surprise-analysis.md`](../cross-pollination/skill-surprise-analysis.md), [`../../skills/surprise_scores.json`](../../skills/surprise_scores.json)): histogram + tier breakdown (**Panel A**), all 27 skills ranked `1.0–9.8/10` with flagship callouts (**Panel B**), and `S1` conventional-wisdom reversal vs `S2` undocumented silicon/compiler/OS behavior (**Panel C**).
+Visualizes the independent 28-skill surprise evaluation ([`../cross-pollination/skill-surprise-analysis.md`](../cross-pollination/skill-surprise-analysis.md), [`../../skills/surprise_scores.json`](../../skills/surprise_scores.json)): histogram + tier breakdown (**Panel A**), all 28 skills ranked `1.0–9.8/10` with flagship callouts (**Panel B**), and `S1` conventional-wisdom reversal vs `S2` undocumented silicon/compiler/OS behavior (**Panel C**).
 
-![27-Skill Surprise Distribution](skill-surprise-distribution.svg)
+![28-Skill Surprise Distribution](skill-surprise-distribution.svg)
 
-## 13. 27-Skill Surprise × Measured Effectiveness Quadrant Dashboard ([`skill-surprise-vs-effectiveness.svg`](skill-surprise-vs-effectiveness.svg))
+## 13. 28-Skill Surprise × Measured Effectiveness Quadrant Dashboard ([`skill-surprise-vs-effectiveness.svg`](skill-surprise-vs-effectiveness.svg))
 
-Visualizes the joint 27-skill **Surprise × Effectiveness** portfolio ([`../cross-pollination/skill-effectiveness-and-quadrant-analysis.md`](../cross-pollination/skill-effectiveness-and-quadrant-analysis.md), [`../../skills/surprise_scores.json`](../../skills/surprise_scores.json)): 4-quadrant scatter plot (`S >= 7.5`, `E >= 7.5` cutoffs; `15` Hidden Goldmines, `2` Core Pillars, `6` Subtle Traps & Guards, `4` Foundations & Plumbing; `r = +0.653` overall vs `r = -0.331` inside `S >= 7.5`) plus ranked effectiveness bars (`2.3–9.1/10`, mean `7.37`).
+Visualizes the joint 28-skill **Surprise × Effectiveness** portfolio ([`../cross-pollination/skill-effectiveness-and-quadrant-analysis.md`](../cross-pollination/skill-effectiveness-and-quadrant-analysis.md), [`../../skills/surprise_scores.json`](../../skills/surprise_scores.json)): 4-quadrant scatter plot (`S >= 7.5`, `E >= 7.5` cutoffs; `16` Hidden Goldmines, `2` Core Pillars, `6` Subtle Traps & Guards, `4` Foundations & Plumbing; `r = +0.651` overall vs `r = -0.348` inside `S >= 7.5`) plus ranked effectiveness bars (`2.3–9.1/10`, mean `7.40`).
 
-![27-Skill Surprise vs Effectiveness Quadrant Dashboard](skill-surprise-vs-effectiveness.svg)
+![28-Skill Surprise vs Effectiveness Quadrant Dashboard](skill-surprise-vs-effectiveness.svg)
 

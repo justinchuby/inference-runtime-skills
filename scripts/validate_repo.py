@@ -49,6 +49,7 @@ REQUIRED_SKILL_SECTIONS: tuple[str, ...] = (
 MIN_SKILL_LINES = 50
 MAX_SKILL_LINES = 320
 MAX_SKILL_EST_TOKENS = 3500
+MIN_SKILL_REFERENCE_LINES = 120
 
 KEBAB_CASE_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
@@ -554,6 +555,47 @@ def validate_skill_file(skill_path: pathlib.Path) -> list[ValidationError]:
             )
         )
 
+    # Require >= 1 self-contained references/*.md playbook (>= MIN_SKILL_REFERENCE_LINES lines each)
+    refs_dir = skill_path.parent / "references"
+    ref_files = sorted(refs_dir.glob("*.md")) if refs_dir.is_dir() else []
+    if not ref_files:
+        errors.append(
+            ValidationError(
+                check="skill-reference-missing",
+                path=skill_path,
+                line=len(lines),
+                problem="Skill directory does not contain any 'references/*.md' deep-dive playbook.",
+                context=f"Checked directory: {refs_dir}",
+                remediation=(
+                    f"Add at least one self-contained 'references/<topic>.md' playbook "
+                    f"(>= {MIN_SKILL_REFERENCE_LINES} lines) under {skill_path.parent.name}/references/."
+                ),
+            )
+        )
+    else:
+        for ref_file in ref_files:
+            ref_lines = ref_file.read_text(encoding="utf-8").splitlines()
+            if len(ref_lines) < MIN_SKILL_REFERENCE_LINES:
+                errors.append(
+                    ValidationError(
+                        check="skill-reference-stub",
+                        path=ref_file,
+                        line=max(len(ref_lines), 1),
+                        problem=(
+                            f"Skill reference playbook '{ref_file.name}' has only {len(ref_lines)} lines "
+                            f"(minimum required: {MIN_SKILL_REFERENCE_LINES} lines)."
+                        ),
+                        context=(
+                            f"File {ref_file.name} has {len(ref_lines)} lines; thin pointer stubs violate "
+                            "progressive-disclosure self-containment."
+                        ),
+                        remediation=(
+                            f"Expand {ref_file.name} into a self-contained >= {MIN_SKILL_REFERENCE_LINES}-line "
+                            "playbook with lookup matrices, equations, edge cases, and commit provenance."
+                        ),
+                    )
+                )
+
     return errors
 
 
@@ -1044,7 +1086,7 @@ def validate_repository(
         validate_surprise_registry(
             repo_root=repo_root,
             skill_files=skill_files,
-            require_registry=require_min_skills >= 27,
+            require_registry=require_min_skills >= 28,
         )
     )
     errors.extend(validate_agents_mirror(repo_root=repo_root, skill_files=skill_files))
@@ -1125,9 +1167,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return 2
 
+    default_repo_root = pathlib.Path(__file__).resolve().parent.parent
+    effective_min_skills = (
+        28 if (args.min_skills == 0 and repo_root.resolve() == default_repo_root) else args.min_skills
+    )
+
     errors, stats = validate_repository(
         repo_root=repo_root,
-        require_min_skills=args.min_skills,
+        require_min_skills=effective_min_skills,
         run_scripts=not args.skip_script_exec,
     )
 

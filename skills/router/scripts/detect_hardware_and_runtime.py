@@ -113,6 +113,36 @@ SYMPTOM_TO_COMMON_SKILLS: dict[str, list[str]] = {
         "skills/common/multi-agent-program-scheduling-and-tool-wait-kv/SKILL.md",
         "skills/common/radix-kv-prefix-and-swa-caching/SKILL.md",
     ],
+    "multimodal": [
+        "skills/common/multimodal-vision-audio-and-ple-disaggregation/SKILL.md",
+        "skills/common/radix-kv-prefix-and-swa-caching/SKILL.md",
+        "skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md",
+    ],
+    "vlm": [
+        "skills/common/multimodal-vision-audio-and-ple-disaggregation/SKILL.md",
+        "skills/common/radix-kv-prefix-and-swa-caching/SKILL.md",
+    ],
+    "vision": [
+        "skills/common/multimodal-vision-audio-and-ple-disaggregation/SKILL.md",
+        "skills/common/radix-kv-prefix-and-swa-caching/SKILL.md",
+    ],
+    "audio": [
+        "skills/common/multimodal-vision-audio-and-ple-disaggregation/SKILL.md",
+        "skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md",
+    ],
+    "omni": [
+        "skills/common/multimodal-vision-audio-and-ple-disaggregation/SKILL.md",
+        "skills/common/radix-kv-prefix-and-swa-caching/SKILL.md",
+        "skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md",
+    ],
+    "tts": [
+        "skills/common/multimodal-vision-audio-and-ple-disaggregation/SKILL.md",
+        "skills/common/adaptive-speculative-decoding/SKILL.md",
+    ],
+    "ple": [
+        "skills/common/multimodal-vision-audio-and-ple-disaggregation/SKILL.md",
+        "skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md",
+    ],
     "accuracy": [
         "skills/common/five-gate-verification-and-negative-results/SKILL.md",
         "skills/common/kv-quantization-and-tail-accuracy/SKILL.md",
@@ -374,14 +404,19 @@ def build_recommendations(
         warnings.append("Never call MADV_DONTNEED on dirty MAP_PRIVATE pages after prime-shape tensor patching (silent revert to disk bytes).")
         composites = ["PC-PMML", "Elastic-Quadrant-VMM"]
 
-    # Co-recommend x86-64 hybrid MoE skill on discrete GPU + x86_64 hosts when MoE / capacity / IO streaming is active
-    if is_x86_host and uma == "Discrete" and track != "x86-cpu" and symptom in ("capacity", "moe", "io-streaming"):
+    # Co-recommend x86-64 hybrid MoE skill on discrete GPU + x86_64 hosts when MoE / capacity / IO streaming / PLE is active
+    if is_x86_host and uma == "Discrete" and track != "x86-cpu" and symptom in ("capacity", "moe", "io-streaming", "ple", "vlm", "multimodal"):
         x86_skill = "skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md"
         if x86_skill not in plat_skills:
             plat_skills.append(x86_skill)
         if "D8: CCD-Tiled-Hybrid-Expert-Fabric" not in composites:
             composites.append("D8: CCD-Tiled-Hybrid-Expert-Fabric")
         warnings.append("Discrete GPU + x86_64 host MoE: compute cold experts with M_e <= M_e* on pinned host P-cores rather than stalling PCIe.")
+
+    if symptom in ("multimodal", "vlm", "vision", "audio", "omni", "tts", "ple"):
+        if "D10: Disaggregated-ZeroCopy-Omni-PLE" not in composites:
+            composites.insert(0, "D10: Disaggregated-ZeroCopy-Omni-PLE")
+        warnings.append("Gate G14: preserve un-compacted 3D-mRoPE (t,h,w) coords when pruning visual tokens and prefetch PLE rows via mapped host / unique-ID dedup.")
 
     common = list(SYMPTOM_TO_COMMON_SKILLS[symptom])
     if symptom in ("capacity", "cold-start", "moe", "io-streaming", "tool-wait", "multi-model") or uma != "Discrete" or os_low == "windows":
@@ -601,8 +636,13 @@ def run_self_test() -> int:
     assert "skills/common/multi-agent-program-scheduling-and-tool-wait-kv/SKILL.md" in ma.recommended_common_skills
     mm = build_recommendations(symptom="multi-model", **SIMULATION_PROFILES["rtx5090"])  # type: ignore[arg-type]
     assert "skills/common/multi-model-residency-lora-and-sleep-wake/SKILL.md" in mm.recommended_common_skills
+    vlm = build_recommendations(symptom="vlm", **SIMULATION_PROFILES["apple-m5-max"])  # type: ignore[arg-type]
+    assert "skills/common/multimodal-vision-audio-and-ple-disaggregation/SKILL.md" in vlm.recommended_common_skills
+    assert "D10: Disaggregated-ZeroCopy-Omni-PLE" in vlm.recommended_composites
+    ple = build_recommendations(symptom="ple", **SIMULATION_PROFILES["rtx5090"])  # type: ignore[arg-type]
+    assert "skills/common/multimodal-vision-audio-and-ple-disaggregation/SKILL.md" in ple.recommended_common_skills
 
-    print("OK: detect_hardware_and_runtime.py passed all 7 hardware/quadrant & multi-agent/model self-tests.")
+    print("OK: detect_hardware_and_runtime.py passed all 7 hardware/quadrant, multimodal/PLE & multi-agent/model self-tests.")
     return 0
 
 

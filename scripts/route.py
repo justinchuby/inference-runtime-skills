@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Programmatic 27-skill router over (vendor, driver, uma, arch, model_features, os, symptom).
+"""Programmatic 28-skill router over (vendor, driver, uma, arch, model_features, os, symptom).
 
-Implements Opus D13 + Wave-4..6 B16..B59: maps structured hardware, driver, OS, UMA, model traits,
+Implements Opus D13 + Wave-4..7 B16..B59: maps structured hardware, driver, OS, UMA, model traits,
 and profiling symptoms directly to the minimal ordered set of `skills/common/*` and
-`skills/platforms/*` skills plus Chimera composite blueprints (`D1..D9`).
+`skills/platforms/*` skills plus Chimera composite blueprints (`D1..D10`).
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import pathlib
 import sys
 from typing import Sequence
 
-ALL_27_SKILLS: tuple[str, ...] = (
+ALL_28_SKILLS: tuple[str, ...] = (
     "skills/router/SKILL.md",
     "skills/common/m-regime-matmul-and-quant-ladders/SKILL.md",
     "skills/common/adaptive-speculative-decoding/SKILL.md",
@@ -30,6 +30,7 @@ ALL_27_SKILLS: tuple[str, ...] = (
     "skills/common/determinism-batch-invariance-and-autotuning/SKILL.md",
     "skills/common/multi-agent-program-scheduling-and-tool-wait-kv/SKILL.md",
     "skills/common/multi-model-residency-lora-and-sleep-wake/SKILL.md",
+    "skills/common/multimodal-vision-audio-and-ple-disaggregation/SKILL.md",
     "skills/platforms/cuda-nvidia/blackwell-sm100-vs-sm120-kernels/SKILL.md",
     "skills/platforms/cuda-nvidia/cuda-graphs-pdl-and-virtual-kv/SKILL.md",
     "skills/platforms/cuda-nvidia/sub-20us-pcie-roce-and-nvswitch-collectives/SKILL.md",
@@ -43,7 +44,8 @@ ALL_27_SKILLS: tuple[str, ...] = (
     "skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md",
     "skills/platforms/x86-cpu/x86-avx512-amx-numa-and-hybrid-moe/SKILL.md",
 )
-ALL_26_SKILLS = ALL_27_SKILLS
+ALL_27_SKILLS = ALL_28_SKILLS
+ALL_26_SKILLS = ALL_28_SKILLS
 
 X86_CPU_ARCH_HINTS = (
     "x86",
@@ -92,6 +94,13 @@ VALID_SYMPTOMS = (
     "multi-model",
     "lora-skew",
     "multi-tenant-leak",
+    "multimodal",
+    "vlm",
+    "vision",
+    "audio",
+    "omni",
+    "tts",
+    "ple",
 )
 
 
@@ -210,9 +219,25 @@ def route_skills(
         _add(chimeras, "D6: ShadowPriced-Residency-Ladder")
         if s == "lora-skew":
             guardrails.append("Partition HBM adapter slots into discrete rank buckets {8,16,32,64} and prevent cold starvation via bounded-wait LoRADrainer.")
+    elif s in ("multimodal", "vlm", "vision", "audio", "omni", "tts", "ple"):
+        _add(common, "skills/common/multimodal-vision-audio-and-ple-disaggregation/SKILL.md")
+        _add(common, "skills/common/radix-kv-prefix-and-swa-caching/SKILL.md")
+        _add(common, "skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md")
+        _add(chimeras, "D10: Disaggregated-ZeroCopy-Omni-PLE")
+        guardrails.append(
+            "Gate G14: preserve un-compacted 3D-mRoPE (t,h,w) coords when pruning visual tokens, maintain exact conv1/conv2 audio chunk tails, "
+            "and prefetch deterministic PLE rows via mapped host / unique-ID dedup rather than MoE LRU caches."
+        )
 
     # 2. Model-feature enrichments
-    if feats & {"moe", "out-of-core", "ple"}:
+    if feats & {"multimodal", "vlm", "vision", "vit", "audio", "omni", "tts", "ple"}:
+        _add(common, "skills/common/multimodal-vision-audio-and-ple-disaggregation/SKILL.md")
+        _add(chimeras, "D10: Disaggregated-ZeroCopy-Omni-PLE")
+        guardrails.append(
+            "Gate G14: preserve un-compacted 3D-mRoPE (t,h,w) coords when pruning visual tokens, maintain exact conv1/conv2 audio chunk tails, "
+            "and prefetch deterministic PLE rows via mapped host / unique-ID dedup rather than MoE LRU caches."
+        )
+    if feats & {"moe", "out-of-core"}:
         _add(common, "skills/common/moe-routing-and-out-of-core-streaming/SKILL.md")
         _add(common, "skills/common/memory-arbitration-elastic-kv-and-expert-tiering/SKILL.md")
         _add(chimeras, "D1: ShadowHeap-MoE-Spec")
@@ -366,26 +391,27 @@ def route_skills(
 
 def run_self_test() -> int:
     repo_root = pathlib.Path(__file__).resolve().parent.parent
-    assert len(ALL_27_SKILLS) == 27
+    assert len(ALL_28_SKILLS) == 28
     surprise_idx = _load_surprise_index()
-    assert len(surprise_idx) == 27, f"Expected 27 entries in skills/surprise_scores.json, got {len(surprise_idx)}"
-    for rel in ALL_27_SKILLS:
+    assert len(surprise_idx) == 28, f"Expected 28 entries in skills/surprise_scores.json, got {len(surprise_idx)}"
+    for rel in ALL_28_SKILLS:
         assert (repo_root / rel).is_file(), f"Missing skill in catalog: {rel}"
         assert rel in surprise_idx, f"Missing surprise score for skill: {rel}"
 
-    # Verify every skill in ALL_27_SKILLS (except router itself) is reachable via routing queries
+    # Verify every skill in ALL_28_SKILLS (except router itself) is reachable via routing queries
     reached: set[str] = {"skills/router/SKILL.md"}
     sample_queries = [
         dict(vendor="nvidia", driver="cuda", uma=False, arch="sm120", model_features=["moe", "spec"], os_name="linux", symptom="speculative"),
         dict(vendor="nvidia", driver="cuda", uma=False, arch="sm100", model_features=["tp", "mla"], os_name="linux", symptom="tp"),
         dict(vendor="nvidia", driver="cuda", uma=False, arch="sm100", model_features=["agentic"], os_name="linux", symptom="multi-agent"),
         dict(vendor="nvidia", driver="cuda", uma=False, arch="sm90", model_features=["lora"], os_name="linux", symptom="multi-model"),
-        dict(vendor="apple", driver="metal", uma=True, arch="m5", model_features=["gdn", "think", "kv-quant"], os_name="macos", symptom="bw"),
+        dict(vendor="apple", driver="metal", uma=True, arch="m5", model_features=["gdn", "think", "kv-quant", "vlm", "ple"], os_name="macos", symptom="vlm"),
         dict(vendor="amd", driver="vulkan", uma=True, arch="gfx1151", model_features=["moe", "out-of-core"], os_name="windows", symptom="capacity"),
         dict(vendor="intel", driver="sycl", uma=False, arch="xe2", model_features=["long-ctx"], os_name="linux", symptom="attention"),
-        dict(vendor="qualcomm", driver="qnn", uma=True, arch="htp", model_features=[], os_name="linux", symptom="cold-start"),
+        dict(vendor="qualcomm", driver="qnn", uma=True, arch="htp", model_features=["omni", "audio"], os_name="linux", symptom="cold-start"),
         dict(vendor="nvidia", driver="cuda", uma=False, arch="sm90", model_features=[], os_name="linux", symptom="launch"),
         dict(vendor="intel", driver="cpu", uma=False, arch="spr", model_features=["moe"], os_name="linux", symptom="moe"),
+        dict(vendor="apple", driver="metal", uma=True, arch="m5", model_features=["kv-quant"], os_name="macos", symptom="bw"),
     ]
     for q in sample_queries:
         res = route_skills(**q)  # type: ignore[arg-type]
@@ -410,10 +436,13 @@ def run_self_test() -> int:
     assert "skills/platforms/apple-silicon-metal/unified-memory-residency-and-command-encoders/SKILL.md" in apple_moe["platform_skills"]  # type: ignore[operator]
     assert "skills/platforms/host-os-storage-io/tiered-nvme-uma-and-os-vm-streaming/SKILL.md" in apple_moe["platform_skills"]  # type: ignore[operator]
     assert "D9: ZeroCopy-UMA-NAX-Engine" in apple_moe["chimera_blueprints"]  # type: ignore[operator]
+    vlm_ple = route_skills(vendor="nvidia", driver="cuda", uma=False, arch="sm100", model_features=["vlm", "ple"], os_name="linux", symptom="audio")
+    assert "skills/common/multimodal-vision-audio-and-ple-disaggregation/SKILL.md" in vlm_ple["common_skills"]  # type: ignore[operator]
+    assert "D10: Disaggregated-ZeroCopy-Omni-PLE" in vlm_ple["chimera_blueprints"]  # type: ignore[operator]
 
-    missing = set(ALL_27_SKILLS) - reached
+    missing = set(ALL_28_SKILLS) - reached
     assert not missing, f"Unreachable skills in route.py: {sorted(missing)}"
-    print("OK: route.py --self-test passed (all 27 skills reachable and verified on disk).")
+    print("OK: route.py --self-test passed (all 28 skills reachable and verified on disk).")
     return 0
 
 
@@ -426,11 +455,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--driver", default="auto", help="Backend/driver (cuda, metal, hip, vulkan, sycl, webgpu, qnn, cpu).")
     p.add_argument("--uma", action="store_true", help="Set when running on Unified Memory (Apple, Strix Halo, Spark, Tegra, SoC).")
     p.add_argument("--arch", default="", help="Microarchitecture string (e.g. sm100, sm120, gfx1151, gfx1201, m5, xe2, spr, zen5).")
-    p.add_argument("--model-features", default="", help="Comma-separated model traits (moe,gdn,mla,dsa,swa,think,agentic,lora,multi-model,out-of-core,spec,tp,kv-quant,ple,vlm).")
+    p.add_argument("--model-features", default="", help="Comma-separated model traits (moe,gdn,mla,dsa,swa,think,agentic,lora,multi-model,out-of-core,spec,tp,kv-quant,vlm,vision,audio,omni,tts,ple).")
     p.add_argument("--os", dest="os_name", default="linux", help="Target OS (linux, windows, wsl2, macos, ios, android).")
     p.add_argument("--symptom", default="bw", help=f"Primary profiling symptom ({', '.join(VALID_SYMPTOMS)}).")
     p.add_argument("--json", action="store_true", help="Emit JSON output.")
-    p.add_argument("--self-test", action="store_true", help="Verify all 27 skills exist and are reachable.")
+    p.add_argument("--self-test", action="store_true", help="Verify all 28 skills exist and are reachable.")
     return p
 
 

@@ -7,90 +7,86 @@ effectiveness_score: 7.1
 effectiveness_tier: 3
 ---
 
-# Intel Xe2 (`SYCL`/`ESIMD`) Long-Context Kernels & WebGPU Streaming
+# Intel Xe2 Long-Context Compute & WebGPU Streaming
 
 ## When to Use
 
-Load this skill whenever optimizing **Intel Arc / Battlemage / Lunar Lake (`Xe` / `Xe2`)** `SYCL` / `ESIMD` / `oneAPI` kernels (`TensorFold`, `llama.cpp`, `vLLM`) or **WebGPU / Wasm (`Dawn` / `wgpu` / Browser)** inference runtimes (`LiteRT-LM`, `WebLLM`), paired with [zero-bubble-async-pipeline-and-sampling](../../../common/zero-bubble-async-pipeline-and-sampling/SKILL.md) and [liveness-safe-graph-fusion-and-arenas](../../../common/liveness-safe-graph-fusion-and-arenas/SKILL.md):
+### Mental Model (First Principles)
 
-- **Long-context (`64K–1M`) speculative verification on Intel `Xe2` (`Arc B580` / `Pro B60`) thrashes L2 cache** because standard `(slices, rows, heads)` grid order evicts KV pages between query rows.
-- **Intel `XMX` `DPAS` FP16/BF16 matmul subtly diverges from FP32 reference** due to `27-bit` internal accumulator precision.
-- **Browser WebGPU crashes with `Out of Memory` loading `2–8 GB` models** (`wasm32` `2–4 GB` heap limit) or wastes `>= 4 ms/token` inside `emscripten_sleep(1)`.
+Every new token needs information from earlier tokens, stored as keys and values. When several candidates share that history, nearby work can fetch each chunk once and reuse it from cache. On Xe2, groups of 16 lanes can feed a dedicated matrix unit, but each lane still needs fast registers for its part of the answer. In a browser, loading the entire model into program memory before uploading it wastes a second copy and can exceed the browser's address space. Feed the GPU small pieces and let the browser tell you when a result is ready instead of repeatedly asking a timer.
 
-Deep-dive reference: [references/xe2-sycl-and-webgpu-matrix.md](references/xe2-sycl-and-webgpu-matrix.md), [docs/forensics/tensorfold.md](../../../../docs/forensics/tensorfold.md), and [docs/forensics/litert-lm.md](../../../../docs/forensics/litert-lm.md).
+- Profile Xe/Xe2 compute on Intel Arc (notably Battlemage BMG-G31/Arc Pro B70) and Core Ultra Lunar/Arrow Lake using SYCL (portable C++ device programming), ESIMD (Explicit Single Instruction, Multiple Data), Level Zero (low-level device API), or OpenVINO (Intel inference and device-partitioning runtime). Check the actual architecture and device ID; not every Arrow Lake GPU is Xe2.
+- Use the browser path if startup memory or readback latency dominates on WebGPU (browser GPU API, also exposed natively by Dawn), especially in Wasm32 (32-bit-addressed WebAssembly).
+- Start by isolating cache/bandwidth, register spills, host boundaries, and loading peak memory; use the [Xe2 and WebGPU reference](references/xe2-sycl-and-webgpu-matrix.md) for kernel and lifetime details.
 
 ## Quantitative Crossovers & Equations
 
-1. **The L2-Cache-First `(rows, heads, slices)` Grid-Ordering & 16-Subgroup Split-KV Merge Law (`TensorFold 9952ca533 / #2595`, `8a1302e10 / e8acff2b1`)**:
-   On GPUs with `8–32 MB` L2 (`Arc B580`: `18 MB`, `Arc Pro B70`), multi-row speculative verify (`M_verify = 4..16`) reading `128K` KV (`> L2`) obeys:
-   - **Standard `(slices, heads, rows)`**: Dispatches all KV slices of row `0` first $\implies$ evicts 100% of L2 before row `1` runs (`M_verify ×` DRAM reads!).
-   - **Optimal `(rows, heads, slices)` (`blockIdx.x = row`, `blockIdx.y = kv_head`, `blockIdx.z = kv_slice`, `9952ca533` / `#2595`)**: Co-schedules all `M_verify` rows for **one KV slice consecutively across Xe-cores**, reading DRAM **once** and hitting L2 (`+23%` at `32K` and `+33%` at `131K` ctx on `Xe2`). Pair with **16 cooperating subgroups per head** in deterministic slice-order `attn_merge` (`8a1302e10` / `e8acff2b1`, `+39.8% BF16 KV` and `+42.2% INT8 KV` at `121K` plain decode).
-
-2. **Intel `Xe2` `DPAS` `27-Bit` Internal Accumulator Contract (`TensorFold`)**:
-   `Xe2` Systolic `DPAS` (`8×16`) accumulates `FP16`/`BF16` products with **27-bit mantissa internal precision** (between FP32 `24-bit` and exact wide accumulators, with flushed subnormals). Periodically re-accumulate long-$K$ (`K >= 4096`) or high-outlier chunks into explicit architectural `float` GRF registers every `256–512` $K$-elements to prevent scale drift.
-
-3. **WebGPU `4 MiB` Monotonic Streaming + Direct `mapAsync()` Law (`LiteRT-LM 60bcb0a9, fd03d1c3`)**:
-   - Sorting tensor offsets monotonically and streaming **`4 MiB` slices** (`Blob.slice` / `pread` $\to$ `queue.writeBuffer`) loads multi-GB models inside a `< 64 MiB` Wasm32 heap.
-   - Replacing `emscripten_sleep(1)` (clamped by browsers to `>= 4 ms` after 5 nested ticks!) with a direct `EM_ASYNC_JS` microtask `await buffer.mapAsync(GPUMapMode.READ)` saves **`>= 4.0 ms` per decode token**!
+| Decision | Measurement or cost model |
+| --- | --- |
+| Put rows on the fast axis of Split-KV | Split-KV divides the key/value history into slices and merges partial attention results. With a 512 KiB slice, 8 verify rows can request 4 MiB from device memory without reuse, or ideally 512 KiB if the slice stays in L2 (second-level cache). `(rows, heads, slices)` gives +23% at 32K and +33% at 131K tokens on BMG-G31 (`9952ca533`/`#2595`); below 12K, INT8 (8-bit integer) KV was 2–4% slower in this layout. |
+| Parallelize deterministic attention merge | Use 16 subgroups × 16 lanes = 256 work-items per `(head,row)` on the measured Xe2 path, with fixed slice order. At 121K plain decode, +39.8% with BF16 (bfloat16) KV and +42.2% with INT8 KV (`8a1302e10`). |
+| Pack exponentials across heads | With 6 query heads per KV head, two exponentials/head means 12 scalar issues. One SIMD16 (16-lane vector) issue replaces them; special-function unit (SFU) issues drop 12×, not whole-kernel time. Drafted throughput rose 4.9% at 121K (`38a69cd74`). |
+| Price speculative width by accepted tokens | Maximize `expected accepted tokens / step_ms`, pricing KV scan time at the live context. At 121K, a fixed 15-wide tree fell to 13.12 tokens/s vs 26.89 at width 3 (−51%); adaptive width recovered +6.17% over fixed 3 there while retaining 127 tokens/s at short context. |
+| Bound browser memory and timers | Wasm32 has at most 4 GiB address space (4,294,967,296 bytes; usable heap may be smaller). Offset-sorted 4 MiB reads keep the cited Wasm heap under 64 MB, separate from the 20 MB JavaScript ring and GPU allocation. A nested timer's ∼4 ms penalty changes a 6 ms step from ∼167 to 100 tokens/s; await the mapping Promise to remove the timer, not the GPU work. |
 
 ## Step-by-Step Optimization Recipe
 
-1. **Intel `Xe2` (`SYCL` / `ESIMD`): Reorder Split-KV Grids, 16-Subgroup Merge, Plane-Disjoint SOA Weights & Dual-`dpas` `Q2_K` (`TensorFold 9952ca533 / #2595`, `8a1302e10 / e8acff2b1`, `38a69cd74`, `llama.cpp ggml-sycl`)**:
-   - Launch split-KV FlashDecode with `nd_range` ordered `(rows_in_verify_batch, kv_heads, kv_slices)` so consecutive workgroups hit the same L2 KV slice (`#2595`), and widen `attn_merge` from `1` to `16` cooperating subgroups per `(head, row)` merging slices in ascending index order (`8a1302e10` / `e8acff2b1`)!
-   - Repack AoS `GGUF` super-blocks at load time into **3 plane-disjoint SOA arrays** (`[qs | scales | d_dm]`, `ggml-sycl/reorder.hpp`) so `SIMD16` subgroup loads fetch pure quantized payloads with zero header strides, and select `128` vs `256` large-GRF mode (`-ze-opt-large-register-file`) per kernel occupancy!
-   - Keep `Q2_K` 100% inside integer XMX `dpas` (never FP16-unpack!) using **dual `int8` `dpas`**: `scl(4b) * q(2b) <= 15 * 3 = 45 < 127` fits lossless signed `int8` (`dpas #1`), paired with `-min(4b) * 1` against pre-ones-filled `int8` (`dpas #2`), applying `d * d8` once in FP32 epilogue (`ggml-sycl/dpas.hpp`).
-   - Annotate kernels with `[[sycl::reqd_sub_group_size(16)]]` on `Xe2`, pack GQA `exp` across `SIMD16` subgroup lanes (`38a69cd74`), and disable `mmap` on integrated Intel `Lunar Lake` / `Arrow Lake` GPUs (`Quadrant 2 UMA`).
-2. **WebGPU / Wasm: Implement `4 MiB` Offset-Sorted Streaming Loader (`LiteRT-LM 60bcb0a9, 35b09b18`)**:
-   - Parse model header metadata only (`< 2 MiB`), sort all tensor descriptors by `file_offset` ascending, and stream sequential `4 MiB` chunks directly into target `GPUBuffer`s (dropping temporary staging slices immediately so Wasm linear memory never holds full weights).
-   - Respect `device.limits.maxStorageBufferBindingSize` (often `128 MiB – 1 GiB` in browsers): shard giant weight arenas or KV caches across multiple `GPUBuffer` bindings at layer-group boundaries.
-3. **WebGPU Decode Loop: Eliminate Browser Timer Throttling & Redundant Binds (`LiteRT-LM fd03d1c3, faba3507`)**:
-   - Keep sampled token transfer to a **single `4-byte` `MAP_READ` staging buffer** double-buffered across steps (`submit(t+1)` before awaiting `mapAsync(t)`).
-   - Await `GPUBuffer.mapAsync()` directly inside `EM_ASYNC_JS` (`Asyncify`) — **never poll with `setTimeout(..., 0)` or `emscripten_sleep(1)`**!
-   - Pre-build `GPUBindGroup`s per static bucket during warmup; never allocate bind groups inside the per-token JS/Wasm loop.
+1. **Schedule attention around KV reuse.** Map the NDRange (multidimensional work grid) so adjacent linear workgroup IDs vary `row`, then `kv_head`, then `slice` (do not assume SYCL dimension 0 is fastest). For each row/head, emit per-slice `(max_score, normalizer, weighted_values)`; merge with a fixed ascending slice order and 16 SIMD16 subgroups. Keep tiny-context and INT8 alternatives and verify masks, tails, and empty ranges.
+2. **Pack the expensive math.** In grouped-query attention (GQA), several query heads share one KV head; for six heads, place old-max and new-score deltas in lanes `0..5` and `8..13`, issue one `exp`, and use `sub_group_broadcast` (read another lane) to return factors. Check vector math against the exact scalar implementation. Use the `xe2_dpas` model (`9f5de6f20`) for DPAS (Dot Product Accumulate Systolic) on Intel XMX (Xe Matrix Extensions): grouped products align to a floored 27-bit mantissa window before the prior accumulator is added with round-to-nearest, ties-to-even. Inspect the compiled `.ze_info` (Level Zero metadata) for GRF (general register file) count and zero spill bytes.
+3. **Repack quantized weights for actual loads.** Use plane-disjoint SOA (structure of arrays) rather than interleaved records, so 2D block loads can fetch only codes. Test 128 GRFs for narrow kernels and 256 when fused or wide. SIMD8 16×16 K-quant (block-quantized weight) tiles gave 1.72× on Intel Vulkan (`#32706`); this is independent of SIMD16 attention. For affine `Q2_K` two-bit codes, `scale_code*q <= 15*3 = 45` fits signed INT8. Run two integer DPAS operations for the scale and minimum terms, then apply real scales and subtract in float32; do not expand weights to half floats.
+4. **Keep routing and readback compact.** Use `topk_part` then `topk_merge` (`2a00e2ced`) for the highest `k` scores (`k<=64`), preserving tie order and non-finite status. For mixture-of-experts (MoE), bin tokens on-device by count → scan → scatter (`#30156`, 116→67 s). Tensor parallelism (TP) shards the math within each layer across devices and orders peer exchanges explicitly (`#24152`, +78.6% over assigning whole layers to devices on its decode fixture).
+5. **Make cross-device aliases explicit.** Use one OpenVINO `NPUW_WEIGHTS_BANK` for static prompt processing (prefill) and generation (decode). Keep CPU, integrated GPU (iGPU) and neural processing unit (NPU) partition views of USM (unified shared memory) in `invocation_context.cc`, with import/access/lifetime checks and explicit ready events. Reclaim immutable source-file pages only after independent import via `MADV_DONTNEED` (OS advice to discard pages); never discard live aliased pages or mutable private metadata.
+6. **Stream WebGPU weights, then await only what is needed.** Sort tensor byte offsets, `ReadAndDiscard` in 4 MiB chunks, and `queue.writeBuffer` into aligned GPU shards within device buffer/binding limits. On network loads, tee into cache and compilation through a 20 MB JavaScript ring; don't reclaim a borrowed slice until the consumer advances. Copy a 4-byte token ID to a staging buffer, enqueue the next GPU-only step before host wait when valid, and await `GPUBuffer.mapAsync` in `EM_ASYNC_JS` (Emscripten asynchronous JavaScript bridge). Reuse bind groups for stable shapes.
+7. **Pace encoder preparation.** Start `prep_depth=2` (two steps prepared, not submitted) for exclusive solo decode. Set it to `0` for interleaved models or when the GPU is shared with the user interface (UI); bound submissions and measure frame time. If CPU-side inputs or a single-bank KV hazard require the current token, disable lookahead.
 
-### Reference `Xe2` L2-Hot Grid Indexer & Browser `EM_ASYNC_JS` Zero-Clamp Wait
+### Naive (Slow/Broken)
 
-```cpp
-// 1. Intel Xe2 L2-cache-friendly Split-KV FlashDecode launch indexing
-// Co-schedules all M_verify query rows on the SAME kv_slice before advancing slices!
-struct Xe2SplitKvCoord { int q_row; int kv_head; int kv_slice; };
-inline Xe2SplitKvCoord decode_l2_hot_grid(int group_x, int group_y, int group_z) {
-  return {/*q_row=*/group_x, /*kv_head=*/group_y, /*kv_slice=*/group_z}; // NOT (slice, row, head)!
-}
-
-// 2. WebGPU/Emscripten direct microtask await (bypasses >=4ms browser timer clamping!)
-#ifdef __EMSCRIPTEN__
-EM_ASYNC_JS(int32_t, webgpu_await_sampled_token_i32, (int buf_handle), {
-  const gpuBuf = Module.webgpuReadbackBuffers[buf_handle];
-  await gpuBuf.mapAsync(GPUMapMode.READ, 0, 4); // Resolves on microtask queue (<0.1ms), NOT setTimeout!
-  const tok = new Int32Array(gpuBuf.getMappedRange(0, 4))[0];
-  gpuBuf.unmap();
-  return tok;
-});
-#endif
+```text
+for row, kv_head, slice: launch(split_kv(row, kv_head, slice))
+host_logits = copy_all_rows_and_vocab_from_gpu()
+upload(read_entire_file_into_wasm())
+while not mapped: emscripten_sleep(1)
 ```
+
+### Optimized (Fast/Safe)
+
+```text
+for linear_workgroup_id in grid:
+    row   = id % rows
+    head  = (id / rows) % kv_heads            // integer division
+    slice = id / (rows * kv_heads)
+    split_kv(row, head, slice)                // logical map, one grid launch
+merge_fixed_order(16_subgroups_per_row_head)
+readback = submit_topk_then_copy_compact_candidates_or_sampled_id()
+for span in file_offset_order: read_and_discard_upload(span, chunk=4_MiB)
+submit_next_if_dependencies_and_buffer_banks_allow()
+token = await_native_map_promise(readback)     // copy ID, then unmap
+```
+
+The attention and browser snippets are independent patterns. For 248,320 float32 scores, copying a full row costs 993,280 bytes; 64 `(score, id)` pairs are 512 bytes plus the status word. Make selection and transfer bytes visible in the profiler.
 
 ## Cross-Engine Evidence
 
-| Runtime | Commit / PR | Mechanism | Measured Result |
-| :--- | :--- | :--- | :--- |
-| `TensorFold` | `9952ca533` (`#2595`), `8a1302e10` / `e8acff2b1`, `38a69cd74` | `(rows, heads, slices)` L2 grid + 16-subgroup Split-KV merge + SIMD16 `exp` + 27b DPAS | **`+23% @ 32K, +33% @ 131K`** verify (`#2595`) & **`+39.8%–42.2% @ 121K`** Split-KV merge on Intel `Xe2` (`Arc Pro B70`) |
-| `LiteRT-LM` | `60bcb0a9`, `35b09b18`, `fd03d1c3` | `4 MiB` offset-sorted stream + direct `EM_ASYNC_JS` `mapAsync` | Loads `4B–9B` models in `<64 MB` Wasm heap; **-4.0 ms/tok** decode |
-| `llama.cpp` | `ggml-sycl`, `ggml-webgpu` | `SIMD16` `oneDNN`/SYCL reorder + batched WebGPU command encoders | **1.8–2.5×** Intel Arc SYCL decode |
+| Engine and anchor | Evidence and scope |
+| --- | --- |
+| TensorFold `9952ca533`, `8a1302e10`/`e8acff2b1`, `38a69cd74` | BMG-G31 L2 layout, 256-work-item merge, and packed exponentials; all `2^32` float32 bit patterns matched scalar `exp` on Intel Graphics Compiler (IGC) 2.41.5. Requalify on compiler changes. |
+| TensorFold `9f5de6f20`, `2a00e2ced` | Bit-accurate DPAS reference with planted model faults; device top-k returns compact candidates and explicit non-finite status. |
+| llama.cpp `#29864`, `#30156`, `#24152` | Small/medium multi-column XMX, device MoE 1.73×, SYCL TP +78.6%. Reorder and dual-DPAS are source mechanisms, not those measurements. |
+| llama.cpp `4577932fa`/`#32172`; ExecuTorch `69e414e5` | OpenVINO sharing and source-page reclaim cut host RSS (resident set size) by 43% (5,765→3,314 MiB); separate partition-compile peak fell 6.02→4.27 GiB. |
+| LiteRT-LM `35b09b18`, `1f8e234e`, `fd03d1c3`, `b3c1a85366` | Offset streaming, JavaScript network tee, direct mapping (~4 ms/token timer removed), and conditional prep depth; heap, GPU memory and JS memory are separate budgets. |
 
 ## Anti-Patterns & Reverted Traps
 
-- **Launching Split-KV as `(slices, heads, rows)` on `16–24 MB` L2 GPUs (`TensorFold 9952ca533 / #2595`)**: Turns L2 into a FIFO thrash buffer whenever `KV_bytes > L2_bytes` and `M_verify > 1`.
-- **Polling WebGPU fences/callbacks with `emscripten_sleep(1)` or `setTimeout(0)` (`LiteRT-LM fd03d1c3`)**: HTML5 spec clamps nested timers (`depth >= 5`) to **`>= 4 ms`**, capping `100 tok/s`-capable GPUs below `140–200 tok/s`!
-- **Reading Entire `.litertlm` / `.gguf` into `Uint8Array` / Wasm Heap before WebGPU Upload (`LiteRT-LM 60bcb0a9`)**: Instantly crashes Chrome/Safari above `2 GB` (`ArrayBuffer` / `wasm32` ceiling).
+- **Treating Xe2 DPAS as a scalar float32 dot or SIMD16 as universal.** Hardware groups terms and floors alignment; qualify exact output and verify GRFs/spills for each device and kernel.
+- **Keeping the wide draft tree at 121K or forcing the cache-hot grid at every length.** Charge verify attention and merge as context grows; test dense/INT8 around 12K. Do not assume launch order guarantees exact traffic.
+- **Prefetching later KV on Intel Arc SYCL.** Strata `48db640eb` on B70 corrupted token 1 and lost 15%; disable that asynchronous path unless requalified.
+- **Calling all shared pointers zero-copy.** Linux/Windows iGPU file mapping plus upload can double memory; detect actual imports. Discard only independent immutable source pages after import, not copy-on-write graph patches.
+- **Using a browser timer to poll completion or ringing the staging buffer too early.** Nested `setTimeout(...,0)` can cost at least 4 ms; await the Promise, copy the value before unmap, and reuse the buffer only after both device work and host read complete.
 
 ## Verification Contract
 
-1. Profile `128K` speculative verify (`M=8`) on `Xe2` (or L2-constrained GPU) and verify DRAM read bytes equal **`1.0×` KV size** (not `8.0×`):
-   ```bash
-   # Compile SYCL/ESIMD for Intel Xe2 (BMG-G21 / LNL) with explicit SIMD16 subgroup check
-   icpx -fsycl -fsycl-targets=intel_gpu_bmg_g21 -O3 xe2_flash_decode.cpp -o bench_xe2
-   ze_tracer -h ./bench_xe2 --ctx 131072 --verify-rows 8
-   ```
-2. Verify `Xe2` `27-bit` `DPAS` matmuls pass Gate 3 (`dual_accuracy_gate.py --tier quantized`) at `K = 8192` ([five-gate-verification-and-negative-results](../../../common/five-gate-verification-and-negative-results/SKILL.md)).
-3. In Chrome/Edge DevTools Performance trace over 64 WebGPU decode tokens, verify **zero `Timer Fired (>= 4 ms)` gaps** between `GPUQueue.submit` calls and Wasm heap delta `< 64 MiB` during model load.
+1. Record Intel device/driver/compiler and dispatch path. Compare L2 hit rate and device-memory bytes for old/new grids at 8K, around 12K, 32K and 121–131K context, one and many verify rows, both KV formats. Gate on accepted tokens/s, not raw verify rows/s.
+2. Use `xe2_dpas` differential tests for half/BF16 and special values, verify zero compiled spills (`spill_mem_size == 0`) and fixed merge results; test five repeat runs, ragged tiles and cancellation. Planted accumulator/tail faults must fail.
+3. Compare device top-k and MoE against host references including equal scores, non-finites and uneven bins; verify the returned bytes and replay fixed-seed sampled streams. Monitor TP peer failures without hanging.
+4. Track OpenVINO host resident memory, per-partition alias/copy counts and ready-event order; measure peak compile separately from post-import RSS. Exercise an incompatible importer and a delayed consumer.
+5. Load a multi-GB fixture on a browser and native Dawn. Track Wasm heap, JS ring occupancy, GPU allocations, cold first-token latency and stalls; inject network cancellation and mapping failure. Compare solo vs shared pacing, assert no timer polling, and check frame-time tail latency.
