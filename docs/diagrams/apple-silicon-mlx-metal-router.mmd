@@ -1,0 +1,22 @@
+flowchart TD
+    In(["Apple Silicon Metal / MLX Workload"]) --> Fit{"Weights + KV Fit in\nWired Budget (<=85% RAM)?"}
+
+    Fit -->|"No (Out-of-Core MoE / PLE)"| OOC["Ban mmap Cold Faults & CPU UMA Misses (<=1.0x)\nF_NOCACHE=1 + F_RDAHEAD=0 pread Pool (QD>=8, 1MiB)\nCLOCK / FSR Pre-Wired MTLBuffer Slots (5.07-7.43x)"]
+    Fit -->|"Yes (In-Memory UMA)"| Res["<=32 First-Fit MTLResidencySets (Exclude mmap)\nDefault-On 5-100ms Idle Keepalive (>50% RAM: 15x TTFT)"]
+
+    OOC & Res --> Stage{"Execution Stage?"}
+
+    Stage -->|"Dense Linear (g13..g18)"| MGate{"Active Rows M?"}
+    MGate -->|"M = 1..2 (or < min_rows)"| QMV["Streamed qmv / qmv_wide (g13-14 NR0=2; g15+ NR0=4)\n512B Threadgroup F8_E4M3 LUT (+30.8% M2U / +5.2% M5M)"]
+    MGate -->|"M in [min_rows..16] (K%128==0)"| QmvMma["qmv_mma (g13-16) / qmv_nax (g17+): 2.0-2.89x\nmin_rows = 3 (g13-14), 4 (Ultra/g15+/NAX4b), 6 (FP)"]
+    MGate -->|"M in 17..31 (NAX) or M >= limit"| QMM["splitk_nax -> qmm_int_nax (M>=32) / Steel NAX\nM3+ BypassL1L2=3 Only If >=64B Sector & >=320KiB"]
+
+    Stage -->|"MoE Layer (R = B*L*k)"| MoeGate{"Routed Pairs R vs 4*E?"}
+    MoeGate -->|"B <= 32 & R < 4*E (Dead Zone!)"| MoeSmall["Never Sort Into Vector gather_qmv!\nSingle-Launch MoeMega (Apple9+) or Unsorted Gather"]
+    MoeGate -->|"R >= max(64, 4*E)"| MoeBig["Sort Once + GPU Expert Offsets\ngather_qmm_rhs_nax_32_64_64 (1.17-1.46x)"]
+
+    Stage -->|"Attention / Multi-Request / Multi-Mac"| Attn["Fused 2-Pass FlashDecode + MLA L==1 Absorption (2.57x)\nQuant KV: Fuse RHT-INT8 + log2(v_scale) UINT8 PV (No TF32 Bias)\nPacked Varlen Ragged Batch (3.02x) | TB5 jaccl TP iff alpha < alpha*"]
+
+    Stage -->|"Multimodal (ViT / Audio / PLE)"| MM["Phone (A17/A18): CoreML ANE ViT (8x) + LDAXR/WFE (+15-25%)\nMac: Metal Patchify-GEMM + VisionFeatureCache (6.1x); ANE Only [75,1205) or Async\nPLE / N-Gram: Dedup IDs + SSD Batch Read or 256*(11/5)^n Token Ramp"]
+
+    QMV & QmvMma & QMM & MoeSmall & MoeBig & Attn & MM --> Gate13["Enforce Gate G13:\nNo [64,4E) Sort Waste, No Unfused Quant-KV SDPA,\nActive Idle Keepalive & Dual Accuracy Tier"]
