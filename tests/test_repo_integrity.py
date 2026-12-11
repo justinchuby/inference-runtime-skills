@@ -537,7 +537,14 @@ def test_surprise_scores_registry_and_dashboard_integrity() -> None:
     assert analysis_path.is_file()
     assert eff_analysis_path.is_file()
     assert (REPO_ROOT / "skills" / "router" / "references" / "genai-perf-primer-for-novices.md").is_file()
-    for checklist_doc in ("README.md", "by-device.md", "by-scenario.md", "compiler-and-shader-flags.md"):
+    for checklist_doc in (
+        "README.md",
+        "by-device.md",
+        "by-scenario.md",
+        "compiler-and-shader-flags.md",
+        "hardware-caching-and-alignment.md",
+        "profiling-and-timing-pitfalls.md",
+    ):
         assert (REPO_ROOT / "docs" / "checklists" / checklist_doc).is_file()
 
     payload = json.loads(registry_path.read_text(encoding="utf-8"))
@@ -581,6 +588,43 @@ def test_surprise_scores_registry_and_dashboard_integrity() -> None:
         assert int(fm["surprise_tier"]) == int(tier)
         assert round(float(fm["effectiveness_score"]), 1) == round(float(eff_score), 1)
         assert int(fm["effectiveness_tier"]) == int(eff_tier)
+
+
+def test_caching_alignment_and_profiling_pitfalls_playbooks() -> None:
+    """Verify Laws 1-7 in hardware-caching-and-alignment.md, Pitfalls 1-8 in profiling-and-timing-pitfalls.md, and cross-links."""
+    caching_path = REPO_ROOT / "docs" / "checklists" / "hardware-caching-and-alignment.md"
+    profiling_path = REPO_ROOT / "docs" / "checklists" / "profiling-and-timing-pitfalls.md"
+    assert caching_path.is_file()
+    assert profiling_path.is_file()
+
+    caching_text = caching_path.read_text(encoding="utf-8")
+    caching_lines = caching_text.splitlines()
+    assert 190 <= len(caching_lines) <= 300
+    for law_num in range(1, 8):
+        assert f"## Law {law_num} " in caching_text
+    for marker in ("SWIZZLE_128B", "PooledKv", "MOVNTDQA", "alignas(128)", "l1tex__t_sectors_pipe_lsu_mem_global_op_ld.sum"):
+        assert marker in caching_text
+
+    profiling_text = profiling_path.read_text(encoding="utf-8")
+    profiling_lines = profiling_text.splitlines()
+    assert 200 <= len(profiling_lines) <= 320
+    for pitfall_num in range(1, 9):
+        assert f"## Pitfall {pitfall_num} " in profiling_text
+    for marker in ("ROTATION_LAYERS", "cudaEventElapsedTime", "--cuda-graph-trace=node", "GPUEndTime", "ABBA", "rocprofv3"):
+        assert marker in profiling_text
+
+    for linked_from in (
+        REPO_ROOT / "README.md",
+        REPO_ROOT / "docs" / "checklists" / "README.md",
+        REPO_ROOT / "skills" / "router" / "SKILL.md",
+        REPO_ROOT / "skills" / "router" / "references" / "genai-perf-primer-for-novices.md",
+        REPO_ROOT / "skills" / "common" / "five-gate-verification-and-negative-results" / "SKILL.md",
+        REPO_ROOT / "skills" / "common" / "five-gate-verification-and-negative-results" / "references" / "master-negative-result-ledger.md",
+        REPO_ROOT / "skills" / "common" / "m-regime-matmul-and-quant-ladders" / "references" / "quant-and-m-regime-matrix.md",
+    ):
+        body = linked_from.read_text(encoding="utf-8")
+        assert "hardware-caching-and-alignment.md" in body, f"Missing caching link in {linked_from}"
+        assert "profiling-and-timing-pitfalls.md" in body, f"Missing profiling link in {linked_from}"
 
 
 def test_surprise_frontmatter_and_registry_mismatch_errors_are_actionable(tmp_path: pathlib.Path) -> None:

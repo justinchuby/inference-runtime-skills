@@ -1,6 +1,6 @@
 # Inference runtime checklists by scenario
 
-[Quick-jump matrix and gain labels](README.md) · [Device checklists](by-device.md) · [Compiler & shader flags](compiler-and-shader-flags.md). Compare timings on the critical path for the same workload and quality target. `BW` is sustained effective bandwidth under the tested contention, not link spec. Use the [canonical verification contract][Verify] and record negative results.
+[Quick-jump matrix and gain labels](README.md) · [Device checklists](by-device.md) · [Compiler & shader flags](compiler-and-shader-flags.md) · [Hardware caching & alignment](hardware-caching-and-alignment.md) · [Profiling & timing pitfalls](profiling-and-timing-pitfalls.md). Compare timings on the critical path for the same workload and quality target. `BW` is sustained effective bandwidth under the tested contention, not link spec. Use the [canonical verification contract][Verify] and record negative results.
 
 ## S1. Single-stream low-latency decode (BS=1, speculative + zero-bubble)
 

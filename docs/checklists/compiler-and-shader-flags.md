@@ -2,7 +2,7 @@
 
  Compiler, assembler, and shader-driver flags silently govern **2–10×** kernel throughput, `SIGILL` startup crashes, subnormal flush-to-zero (`FTZ`) corruption, `-INFINITY` attention-mask erasure, and register-spill lotteries across inference engines (`llama.cpp`, `TensorFold`, `MLX`, `SGLang`, `vLLM`, `TensorRT-Edge-LLM`, `FlashInfer`, `Strata`, `RustingStrata`, `LiteRT-LM`, `ExecuTorch`, `uzu`).
 
-Pair this checklist with [Inference runtime engineering checklists](README.md), [Determinism, cold calibration & bit-unpacking](../../skills/common/determinism-batch-invariance-and-autotuning/SKILL.md), and [Five-gate verification](../../skills/common/five-gate-verification-and-negative-results/SKILL.md) (Gate 1 binary/ISA/spill inspection).
+Pair this checklist with [Inference runtime engineering checklists](README.md), [Hardware caching & alignment](hardware-caching-and-alignment.md), [Profiling & timing pitfalls](profiling-and-timing-pitfalls.md), [Determinism, cold calibration & bit-unpacking](../../skills/common/determinism-batch-invariance-and-autotuning/SKILL.md), and [Five-gate verification](../../skills/common/five-gate-verification-and-negative-results/SKILL.md) (Gate 1 binary/ISA/spill inspection).
 
 ---
 

@@ -14,7 +14,7 @@ effectiveness_tier: 1
 
 An optimization can make one operation faster and still make the inference engine slower or return different tokens. A 5-microsecond gain per layer across 32 layers saves at most 160 microseconds per step if nothing else moves. Token choices can flip on tiny numerical differences, while an output scaled by two can still look identical to a direction-only metric. Tests with freshly zeroed memory also miss errors that appear when the engine reuses old buffers. Look for changes in busy time, bytes, dispatch, token or state metrics, and end-to-end latency rather than trusting one average.
 
-Read [the negative-result ledger](references/master-negative-result-ledger.md) before choosing a hypothesis.
+Read [the negative-result ledger](references/master-negative-result-ledger.md) before choosing a hypothesis, and pair Gates 1, 2 and 4 with [profiling and timing pitfalls](../../../docs/checklists/profiling-and-timing-pitfalls.md) and [hardware caching and alignment](../../../docs/checklists/hardware-caching-and-alignment.md).
 
 ## Quantitative Crossovers & Equations
 

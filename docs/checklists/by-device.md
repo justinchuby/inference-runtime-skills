@@ -1,6 +1,6 @@
 # Inference runtime checklists by device
 
-[Quick-jump matrix and gain labels](README.md) · [Workload checklists](by-scenario.md) · [Compiler & shader flags](compiler-and-shader-flags.md). Every gate below supplements the [canonical verification contract][Verify]. Sweep cold and warm weights, single-stream decode, batched verify and prefill independently; rotate at least four weight buffers totaling at least twice the relevant last-level cache for cold tests. Report end-to-end effects separately from kernel gains.
+[Quick-jump matrix and gain labels](README.md) · [Workload checklists](by-scenario.md) · [Compiler & shader flags](compiler-and-shader-flags.md) · [Hardware caching & alignment](hardware-caching-and-alignment.md) · [Profiling & timing pitfalls](profiling-and-timing-pitfalls.md). Every gate below supplements the [canonical verification contract][Verify]. Sweep cold and warm weights, single-stream decode, batched verify and prefill independently; rotate at least four weight buffers totaling at least twice the relevant last-level cache for cold tests. Report end-to-end effects separately from kernel gains.
 
 ## D1. x86-64 CPUs
 

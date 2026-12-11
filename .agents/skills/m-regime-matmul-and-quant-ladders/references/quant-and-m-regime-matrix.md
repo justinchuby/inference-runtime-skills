@@ -46,7 +46,7 @@ Computing the sums once replaces 256 per-weight bias terms with 16 corrections, 
 `q8_1` uses a different companion layout; don't reinterpret index or scale metadata across formats.
 Example: with `d=54`, `B=14`, `s_x=0.25`, `s_w=0.5`, `b_w=-1`, the group contribution is `0.25*(27-14)=3.25`.
 
-Pack adjacent low-bit lanes together, interleave panels in the order the microkernel loads, and align each plane independently.
+Pack adjacent low-bit lanes together, interleave panels in the order the microkernel loads, and align each plane independently (see the [hardware caching and alignment playbook](../../../../docs/checklists/hardware-caching-and-alignment.md) and [profiling and timing pitfalls playbook](../../../../docs/checklists/profiling-and-timing-pitfalls.md)).
 Layouts such as 18-byte `Q4_0`, 66-byte `IQ2_XXS` or 17-byte microscale cells suit serialized storage but can misalign bulk loads.
 For `IQ2_XXS`, build aligned payload, sign/index and scale planes. Gather codebook vectors, multiply and accumulate unscaled terms, then apply common super-block scales in FP32.
 TensorRT-Edge-LLM `471d34d6` found BF16 scaling before the inner dot caused double rounding. Never move a scale across a reduction that spans unequal scales.

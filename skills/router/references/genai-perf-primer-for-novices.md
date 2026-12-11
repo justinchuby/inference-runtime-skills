@@ -221,4 +221,5 @@ Options include reducing bytes per cache entry, using a local attention model, o
 Check the numerical contract before selecting any of them.
 
 Return to the [router](../SKILL.md) with one suspected bottleneck and an observed profiler signal.
+Check [hardware caching and alignment](../../../docs/checklists/hardware-caching-and-alignment.md) when physical memory layout limits bandwidth, and [profiling and timing pitfalls](../../../docs/checklists/profiling-and-timing-pitfalls.md) before trusting microbenchmarks or async GPU timers.
 Use the [composite playbook](beyond-sota-composites.md) only after measuring the component changes independently.

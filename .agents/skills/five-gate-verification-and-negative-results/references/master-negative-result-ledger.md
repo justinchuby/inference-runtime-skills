@@ -1,7 +1,7 @@
 # Five-gate runbook and master negative-result ledger
 
 The five delivery gates are ordered. `G1..G14` below are named subsystem fixtures, not a competing sequence.
-Record exact model, method, hardware, driver and shape for each result. A negative observation under one configuration is not a universal prohibition.
+Record exact model, method, hardware, driver and shape for each result, following the [profiling and timing pitfalls playbook](../../../../docs/checklists/profiling-and-timing-pitfalls.md) and [hardware caching and alignment playbook](../../../../docs/checklists/hardware-caching-and-alignment.md). A negative observation under one configuration is not a universal prohibition.
 
 ## Gate 1: qualify the actual binary and memory contract
 
