@@ -16,6 +16,8 @@ A checkpoint is a set of learned tensors and the instructions for interpreting t
 
 Use the [divergence matrix](references/divergence-symptom-to-cause-table.md) to choose the next probe and the [operator harness](references/op-conformance-harness.md) to check a new backend before a full forward. In a repository checkout, use `docs/checklists/new-model-bring-up.md` as the Day-0 receipt.
 
+For packed models converted by different runtimes, use the [packed-weight provenance playbook](references/packed-weight-provenance-and-parity.md) to separate exact transport from quantization changes before comparing logits or speed.
+
 ## Quantitative Crossovers & Equations
 
 For reference `r` and candidate `y`, normalized mean square error (NMSE) is `sum((y-r)^2) / sum(r^2)` for a nonzero reference. Relative L2 is its square root. Record max absolute error and the declared near-zero floor as well as cosine; `[6,8]` vs `[3,4]` has cosine `1` and NMSE `1`. Count non-finite elements separately; allow negative infinity only at declared mask positions.
