@@ -149,3 +149,24 @@ are opt-in source examples.
 - Treat fewer host reads, GPU dispatches or KV bytes as intermediate
   evidence. Confirm that the same end-to-end workload improved with the
   controller enabled and with the expected mix of proposal sources.
+
+## Negative results that change the build order
+
+- **Fewer command buffers can lose on short turns.** MTPLX reported
+  185.6 versus 185.7 tok/s on a physical M5 Max for one versus two
+  buffers, with about 430 ms more recording and sealing per capacity
+  bucket for a 256-token prompt. Keep the split route available until
+  long-turn gains repay actual setup costs on the target. [Upstream ablation](https://github.com/youssofal/MTPLX/commit/a553d532)
+- **Moving compute to a new seam can add a wait.** A dedicated Flash-Next
+  recurrent commit replay passed the tested bitwise gate but was disabled
+  after an upstream round-time regression of 0.3–0.6 ms. Inspect where
+  evaluation now waits and which resources it holds before expecting a
+  benefit from the lower launch count. [Upstream rollback of the default](https://github.com/youssofal/MTPLX/commit/9a40d11c)
+- **Queue progress is local.** A faster queue's larger serial does not
+  complete another queue's work; use explicit ordering or per-flight
+  completion proofs. When an engine also uses a framework's queue,
+  qualify error teardown and owner retention across both. [Upstream queue fix](https://github.com/youssofal/MTPLX/commit/49611f6f)
+- **Passing singleton replay does not qualify multi-stream mutation.**
+  Verify different accepted counts and ordered paths per slot using
+  shared batches. Check that an inline operator does not desynchronize
+  the outer cohort protocol. [Upstream batched replay correction](https://github.com/youssofal/MTPLX/commit/99138cb4)

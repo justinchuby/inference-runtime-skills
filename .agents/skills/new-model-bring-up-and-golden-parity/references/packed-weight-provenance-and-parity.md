@@ -133,3 +133,23 @@ BaseRT's public mixed-MLX test demonstrates checking both verbatim packed
 experts and dense gate outputs in the same bundle. Its converter rules and
 tests support this method without requiring the proprietary engine's internal
 kernel source. [Mixed fixture](https://github.com/basecompute/baseRT/blob/028bff9b5ae2737841dd03aa91eccca1825eb4b9/base-convert/crates/base-convert/tests/mlx_passthrough.rs#L150-L295) · [Profile resolver](https://github.com/basecompute/baseRT/blob/028bff9b5ae2737841dd03aa91eccca1825eb4b9/base-convert/crates/base-quant/src/profile.rs#L168-L187)
+
+## Additional checks from import history
+
+- Cover codes that straddle a storage word using an independently generated
+  tiny fixture. Assert the logical unpacked shape, then compare reconstructed
+  values using the rounding policy of the reference dtype. Include an expert
+  batch dimension when the format packs a leading expert axis.
+  [MLX odd-bit fixtures](https://github.com/basecompute/baseRT/commit/a48581a)
+- Exercise catalog selection through fetch and loader admission on the actual
+  target. Compare the parsed requested precision and the backend layout
+  separately. Include a short precision request whose native variant has a
+  qualified tag such as `q4mix`, plus a similarly named variant for another
+  backend with incompatible scale layout.
+  [CUDA native bundle fallback fix](https://github.com/basecompute/baseRT/commit/666a81a)
+- For a mixed-precision exception tied to one tensor role, pin the resolved
+  precision for each supported source naming convention and keep a small
+  held-out prompt that reproduces the behavior that justified the exception.
+  The Gemma 4 q4mix change used an identifier-copying observation to motivate
+  an eight-bit K projection in the HF and GGUF rules.
+  [Gemma 4 K projection rule](https://github.com/basecompute/baseRT/commit/9094677)

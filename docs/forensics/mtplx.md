@@ -1,6 +1,6 @@
 # MTPLX forensic audit
 
-**Source snapshot:** [3657ab9c106bcea5ec00a9b6b76f9f363c34407b](https://github.com/youssofal/MTPLX/tree/3657ab9c106bcea5ec00a9b6b76f9f363c34407b), release commit dated 2026-12-11. This is a source audit. No full-model or device benchmark was reproduced.
+**Source snapshot:** [3657ab9c106bcea5ec00a9b6b76f9f363c34407b](https://github.com/youssofal/MTPLX/tree/3657ab9c106bcea5ec00a9b6b76f9f363c34407b), the MTPLX 3.0.1 release commit dated 2026-12-11. The README labels the performance results below MTPLX 3.0.0. This is a source audit. No full-model or device benchmark was reproduced.
 
 ## Transfer first
 
@@ -46,3 +46,5 @@ The project README reports up to 274 tok/s in its lossless setting, 235 tok/s ac
 The project uses Apache 2.0 with a NOTICE that identifies components carrying upstream attribution. This audit summarizes mechanisms. Evaluate attribution and per-file notices separately if porting implementation.
 
 Sources: [model, mode and benchmark claims](https://github.com/youssofal/MTPLX/blob/3657ab9c106bcea5ec00a9b6b76f9f363c34407b/README.md#L15), [pack and drafter](https://github.com/youssofal/MTPLX/blob/3657ab9c106bcea5ec00a9b6b76f9f363c34407b/README.md#L186), [license](https://github.com/youssofal/MTPLX/blob/3657ab9c106bcea5ec00a9b6b76f9f363c34407b/LICENSE), [NOTICE](https://github.com/youssofal/MTPLX/blob/3657ab9c106bcea5ec00a9b6b76f9f363c34407b/NOTICE).
+
+[Commit-by-commit history and coverage](mtplx-commit-history.md) tracks superseded paths, negative results, and published ancestry.

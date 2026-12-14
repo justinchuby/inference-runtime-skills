@@ -27,3 +27,7 @@ The public Metal ABI describes replacing pipelines while retaining resident weig
 - Use mixed synthetic checkpoint fixtures to exercise both lossless and transformed routes, then read back the emitted bundle rather than trusting an importer report.
 - Separate prompt processing and token generation and report prompt length, starting KV position, binary, hardware, format and quantization. The repository documents bounded convergence warmup and provides historical CSVs. These indicate test methodology and published observations. They do not reproduce a performance result for current hardware. [Benchmark controls](https://github.com/basecompute/baseRT/blob/028bff9b5ae2737841dd03aa91eccca1825eb4b9/docs/guides/benchmarking.md#L10-L37) · [Historical result caveat](https://github.com/basecompute/baseRT/blob/028bff9b5ae2737841dd03aa91eccca1825eb4b9/benchmarks/README.md#L15-L32)
 - Published packing plans such as the deferred MFMA layout in the quantization spec are design descriptions until confirmed by converter code or a runtime artifact. Do not infer that every listed route ships from the format vocabulary alone. [Backend packing notes](https://github.com/basecompute/baseRT/blob/028bff9b5ae2737841dd03aa91eccca1825eb4b9/base-convert/CANONICAL_QUANT_SPEC.md#L112-L155)
+
+## Public history
+
+The [optimization history](basert-history.md) follows source and ABI changes through 0.5.10. The [complete commit ledger](basert-commit-ledger.md) records every visible commit at the pin and marks selected diff reviews.

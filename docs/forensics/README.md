@@ -25,8 +25,8 @@ This directory preserves the **11 primary commit-history forensic investigations
 
 ## Additional Source Audits
 
-- [MTPLX](mtplx.md) · Native speculative round ownership, accepted-prefix replay, and small-width verifier parity.
-- [BaseRT](basert.md) · Packed-weight provenance, negotiated resume position, and the public Metal reload contract.
+- [MTPLX source](mtplx.md) and [commit history](mtplx-commit-history.md) · Native speculative round ownership, accepted-prefix replay, and small-width verifier parity.
+- [BaseRT source](basert.md) and [commit history](basert-history.md) · Packed-weight provenance, negotiated resume position, and the public Metal reload contract.
 
 ## Companion Cross-Pollination, Checklists & Visual Routers
 
