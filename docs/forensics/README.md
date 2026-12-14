@@ -23,6 +23,11 @@ This directory preserves the **11 primary commit-history forensic investigations
 | [`llamacpp-x86-cpu-fastpath-and-effectiveness.md`](llamacpp-x86-cpu-fastpath-and-effectiveness.md) | **`llama.cpp` vs `SGLang`/`kt-kernel`, `vLLM`, `Strata`, `Magnitude`** | `d3178706` + `#10714`, `#19925`, `#21094`, `#24806`, `#27851`, `#29423`, `#30966`, `#32815`, `#33490`, `#33698` | x86-64 `AVX2`, `AVX-VNNI`, `AVX-512` (`VNNI`/`VBMI`/`BF16`), `AMX`, Hybrid CPU+GPU | Measured x86 effectiveness audit: `Q2_0` `VPMULTISHIFTQB` (**3.00–3.64×**), `CPU_REPACK` `8×K` + transient L2-tiled `simd_gemm` (**3–7×** PP vs **0.8×** `M=1`), `64×64` CPU FA (**12.4–27.9×** op / **2.86–8.28×** projector), `#30966` fractional CPU miss share (**1.97×** @ `6.4 GiB` vs **0.83×** @ `19.4 GiB`), and `amx.cpp:149` `MUL_MAT_ID` exclusion |
 | [`mlx-and-metal-fastpath-and-effectiveness.md`](mlx-and-metal-fastpath-and-effectiveness.md) | **`mlx`, `mlx-lm`, `mlx-vlm` vs `llama.cpp`, `TensorFold`, `uzu`, `Magnitude`, `Strata`, `vLLM Metal`, `ExecuTorch`, `LiteRT-LM`** | `c22548bf9`, `3c5fda5c25`, `b62c1b58fc`, `4f70dda5` (`#34226`, `#33533`), `daa4094`, `c359fa0`, `d21dd16`, `7c93bc0` | Apple Silicon `M1–M6` (`g13–g18`), `A17–A19`, Metal 3/4 `NAX`, CoreML ANE, TB5 `jaccl` | 41-mechanism `MLX` audit + 14-runtime Metal matrix: `<=32` `MTLResidencySet` (**56.3×**), `qmv_mma`/`qmv_nax` `M<=16` (**2.89×**), `[64, 4E)` MoE sort trap, `#34226` `F_NOCACHE` `pread` (**5.07–7.43×**), `vLLM Metal` varlen (**3.02×**), `d21dd16` `100 ms` / `15×` idle keepalive, isolated `8fe6fb6` `F8_E4M3` LUT (**+30.8% / +5.2%**), and `uzu` `log2(v_scale)` integer $PV$ |
 
+## Additional Source Audits
+
+- [MTPLX](mtplx.md) · Native speculative round ownership, accepted-prefix replay, and small-width verifier parity.
+- [BaseRT](basert.md) · Packed-weight provenance, negotiated resume position, and the public Metal reload contract.
+
 ## Companion Cross-Pollination, Checklists & Visual Routers
 
 - Phase 2–5 Cross-Runtime Syntheses & Beyond-SOTA Composites: [`../cross-pollination/README.md`](../cross-pollination/README.md)

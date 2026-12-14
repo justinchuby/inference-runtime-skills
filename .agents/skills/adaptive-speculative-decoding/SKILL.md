@@ -22,6 +22,8 @@ In a profiler, compare bytes and wall time per emitted token, and look for gaps 
 - Read the [drafter and controller matrix](references/drafter-and-controller-matrix.md) for executable contracts, layouts, and fallback rules.
 - For a [diffusion target](references/diffusion-llm-decoding.md), qualify its remasking schedule and commit only finalized, prefix-stable KV; it is not an autoregressive verifier.
 
+For native round replay or a verifier that batches candidate rows, use the [transaction and row-stability playbook](references/transactional-round-replay-and-row-stability.md) to prove publication, RNG advancement, and single-row parity.
+
 ## Quantitative Crossovers & Equations
 
 ### Exactness before throughput
