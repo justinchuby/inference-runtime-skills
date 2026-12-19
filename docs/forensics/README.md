@@ -25,6 +25,11 @@ This directory preserves the **11 primary commit-history forensic investigations
 
 ## Additional Source Audits
 
+- [OpenVINO GPU, NPU and HETERO](openvino-gpu-npu-hetero.md) · Partition cycles, asynchronous compilation, prefix negotiation and padded state.
+- [AITER and hipBLASLt](amd-aiter-hipblaslt.md) · Split attention, MoE stage pairing and tuning cache validity.
+- [Composable Kernel and rocWMMA](amd-ck-rocwmma.md) · Page boundaries, GQA, LDS reuse and accumulation semantics.
+- [AMD dispatch in llama.cpp](amd-client-dispatch.md) · Driver-specific conversion, per-format tiles and uneven expert workloads.
+
 - [Apple Neural Engine history](ane-history.md) · 1,138 commits across Anemll Forge, Rustane and Neural Engine. Check actual placement, projection staging, verifier width and cache lifetime.
 
 - [MTPLX source](mtplx.md) and [commit history](mtplx-commit-history.md) · Native speculative round ownership, accepted-prefix replay, and small-width verifier parity.

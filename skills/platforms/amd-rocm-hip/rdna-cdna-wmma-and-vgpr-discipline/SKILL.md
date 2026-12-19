@@ -24,6 +24,8 @@ Use this when adding a quantized matrix tile, shared attention walk, allocator, 
 Start with the compiler target (`gfx` identifier), served tensor shapes, observed wave width, and whether the GPU shares system memory with the CPU.
 Use the [hardware matrix and cookbook](references/amd-gfx-isa-and-vgpr-matrix.md) for lane layouts, recovery sequences, and evidence.
 
+[Choose a deployment experiment](references/amd-gfx-isa-and-vgpr-matrix.md#7-select-an-inference-experiment-by-deployment) for Instinct collective and GEMM tuning, Radeon occupancy or Ryzen shared memory.
+
 ## Quantitative Crossovers & Equations
 
 ### 1. Select by actual rows and the cost of reused bytes

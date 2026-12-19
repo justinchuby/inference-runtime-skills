@@ -128,6 +128,60 @@ output   += activation_scale * (d*scale_dot - dmin*min_dot)
 
 **Measurements:** llama.cpp's OpenVINO import/reclamation path reduced host RSS from 5,765 to 3,314 MiB (−43%). ExecuTorch `69e414e5` separately reduced peak OpenVINO partition-compilation RSS from 6.02 to 4.27 GiB. Neither measurement proves that all CPU/iGPU/NPU boundaries alias on a new driver.
 
+### OpenVINO GPU and NPU placement experiments
+
+Start with the runtime version, plugin and driver versions, device IDs, artifact digest, input shapes and a forced token trace.
+Keep prompt ingestion, generation and concurrent requests separate in every comparison.
+The [OpenVINO 2026 NPU device guide](https://docs.openvino.ai/2026/openvino-workflow/running-inference/inference-devices-and-modes/npu-device.html) limits HETERO support to some models.
+Treat compilation and execution of the exact graph as admission tests.
+A GenAI pipeline accepting an NPU target does not establish that its state can cross plugins.
+
+| Symptom | Experiment | Evidence to retain |
+| --- | --- | --- |
+| GPU latency spikes on new shapes | Replay small → large → small → large, then reverse the order in a fresh process. Repeat fixed shapes until dispatch stabilizes. | Allocation high-water mark, kernel names, compilation events and per-shape latency |
+| Prompt time barely changes with length | Sweep actual prompt length around the configured chunk boundary with fixed context capacity. | Valid and padded rows, chunk count, time to first token and peak memory |
+| Adding a device slows a graph | Compare the best single device with automatic and explicitly coalesced partitions. | Actual subgraphs, boundary tensors, waits, conversions and end-to-end time |
+| More requests improve throughput only | Separate single-request latency from steady throughput and queue time. | In-flight request count, stage overlap and p95 latency |
+
+**GPU specialization.** The [GPU plugin guide](https://docs.openvino.ai/2026/openvino-workflow/running-inference/inference-devices-and-modes/gpu-device.html) describes generic kernels that can run while specialized kernels compile asynchronously.
+A larger shape can also force reallocation.
+To separate the two, replay a previously unseen shape below the existing high-water mark, then introduce a new maximum.
+Compare static and bounded dynamic builds at the same useful row count.
+Warm recurring production shapes under a realistic memory budget and retest after a long tail of rare shapes.
+Report first process load, first occurrence per shape and steady execution separately.
+
+**NPU phase selection.** For the [2026 GenAI LLM pipeline](https://docs.openvino.ai/2026/openvino-workflow-generative/inference-with-genai/inference-with-genai-on-npu.html), budget context as `MAX_PROMPT_LEN + MIN_RESPONSE_LEN`.
+Count template tokens and retained turns against the prompt allowance.
+For example, a 4096 + 512 configuration with 3584 prompt tokens leaves at most 1024 context positions for output.
+An earlier stop remains possible.
+Hold that budget fixed and compare `PREFILL_HINT` values `STATIC` and `DYNAMIC` at short, common and tail lengths.
+Test `GENERATE_HINT` values `FAST_COMPILE` and `BEST_PERF` independently.
+For an extra cold cost C and positive savings S per generated token, require more than C/S generated tokens over the executable lifetime to recover compilation.
+Repeat on a cache hit and include any prefill difference in the request cost.
+
+**HETERO partition audit.** Follow the [heterogeneous execution guide](https://docs.openvino.ai/2026/openvino-workflow/running-inference/inference-devices-and-modes/hetero-execution.html).
+
+1. On a fresh graph, inspect `query_model` and compile the requested priority order. Log unsupported operations and rejected shapes.
+2. Enable `OPENVINO_HETERO_VISUALIZE` for a diagnostic run. Compare `hetero_affinity_*.dot` and `hetero_subgraphs_*.dot` with execution profiling. Count every transition on the critical path.
+3. For a small unsupported island, try moving adjacent operations onto the same device to cross at a smaller tensor. Initialize a complete affinity map before overriding selected nodes. Recompile from a clean graph for the automatic control.
+4. Estimate each materialized edge as elements × storage bytes × traversals. A single FP16 [1,512,4096] activation is 4 MiB. A return edge of equal size doubles the logical traffic. Measure physical copies separately.
+5. Compare saved compute against exposed synchronization, packing and transfer time. Use interval unions for overlaps. Recheck logits and cache state with visualization disabled.
+
+Pipeline distribution partitions a graph into stages. A prefill/decode handoff instead needs compatible state across two executions.
+Before trying a handoff, enumerate KV and recurrent owners, dtypes, strides, positions, visibility fences and rollback behavior.
+Compare the first continuation after migration against a single-device replay, including a partial final chunk.
+If the runtime cannot export the required state, keep that request on one device and test independent request routing.
+
+### OpenVINO regression fixtures
+
+- **Partition contraction.** Give A → B → C affinities X → Y → X. Merging both X nodes into one execution unit would create X → Y → X at the partition level. Verify topological order after grouping, including shared constants and fan-out. Count distinct producer ports, consumer edges and measured transfers separately.
+- **Concurrent specialization.** Send two first requests for the same new shape. If the generic kernel cannot serve the actual layout and fused epilogue, keep a single synchronous build for the key. Otherwise test background compilation under load. Check duplicate compilation, output parity and scratch ownership.
+- **Quantized projections.** The [pinned GPU selector](https://github.com/openvinotoolkit/openvino/blob/cff7a63ade9298e22945708cc400a7f461a64570/src/plugins/intel_gpu/src/graph/primitive_inst.cpp#L1857-L1877) disables the fully connected async candidate for compressed i4/u4 weights when the product of input extents before the final axis differs from one. Check one and multiple effective rows separately before assuming a warmup miss.
+- **Prefix reuse.** Treat the local common prefix as a proposal. Continue only from the length accepted by the compiled backend for this turn. Test a shorter grant, zero grant, failure and retry against full replay.
+- **Padded recurrence.** For a matched update S′ = exp(g) S + b U with finite U, a padded step needs g=0 and b=0. Preserve convolution history immediately before the first valid input for left padding. Compare a partial second chunk against an unpadded continuation with nonzero history. Include an unmasked negative control.
+
+See the [OpenVINO and GenAI source history](../../../../docs/forensics/openvino-gpu-npu-hetero.md) for the individual fixes and the limits of the state rewrites.
+
 ## 7. WebGPU: stream by byte offset, not by whole file
 
 Wasm32 can address at most 4 GiB; usable linear memory is often smaller. Loading a 3 GB file into Wasm and uploading another 3 GB to the GPU looks like one model but temporarily owns two copies. A bounded loader splits the source span, not the model graph's tensor semantics.

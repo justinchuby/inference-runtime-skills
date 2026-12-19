@@ -19,6 +19,8 @@ Every new token needs information from earlier tokens, stored as keys and values
 - Use the browser path if startup memory or readback latency dominates on WebGPU (browser GPU API, also exposed natively by Dawn), especially in Wasm32 (32-bit-addressed WebAssembly).
 - Start by isolating cache/bandwidth, register spills, host boundaries, and loading peak memory; use the [Xe2 and WebGPU reference](references/xe2-sycl-and-webgpu-matrix.md) for kernel and lifetime details.
 
+For OpenVINO GPU and NPU, [audit HETERO partitions](references/xe2-sycl-and-webgpu-matrix.md#openvino-gpu-and-npu-placement-experiments) and separate shape compilation from prompt and generation costs.
+
 ## Quantitative Crossovers & Equations
 
 | Decision | Measurement or cost model |

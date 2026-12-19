@@ -415,7 +415,7 @@ def route_skills(
             )
             or (
                 v in ("intel", "amd", "auto")
-                and d not in ("cuda", "rocm", "hip", "sycl", "vulkan", "webgpu", "metal", "qnn", "npu")
+                and d not in ("cuda", "rocm", "hip", "sycl", "vulkan", "webgpu", "metal", "qnn", "npu", "hetero")
                 and any(k in a for k in X86_CPU_ARCH_HINTS)
             )
         )
@@ -457,7 +457,15 @@ def route_skills(
         else:
             _add(platform_skills, "skills/platforms/amd-rocm-hip/rdna-cdna-wmma-and-vgpr-discipline/SKILL.md")
             _add(platform_skills, "skills/platforms/vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp/SKILL.md")
-        guardrails.append("Default RDNA4 KV to FP16/K8V4 (-17% FP8 regression); map all HIP VMM granules before zeroing.")
+        guardrails.append("Verify the selected AMD kernel for this architecture, driver, packing and row count before reusing tuning data.")
+        if d in ("hip", "rocm"):
+            guardrails.append("Map all HIP VMM granules before zeroing. Validate low-bit KV support and parity on the active backend.")
+        if s == "moe" or "moe" in feats:
+            guardrails.append("Compare per-expert padding under actual route skew with scripts/expert_tile_fill.py in the AMD skill.")
+    elif v == "intel" and d in ("npu", "hetero"):
+        _add(platform_skills, "skills/platforms/vulkan-intel-xpu-webgpu/intel-xe2-sycl-and-webgpu-streaming/SKILL.md")
+        _add(platform_skills, "skills/platforms/mobile-npu-arm-cpu/heterogeneous-npu-disaggregation-and-zero-copy/SKILL.md")
+        guardrails.append("Verify OpenVINO HETERO eligibility on the exact graph. Measure boundary copies and validate recurrent state after padded prefill.")
     elif v in ("intel", "webgpu") or d in ("sycl", "vulkan", "webgpu"):
         _add(platform_skills, "skills/platforms/vulkan-intel-xpu-webgpu/intel-xe2-sycl-and-webgpu-streaming/SKILL.md")
         _add(platform_skills, "skills/platforms/vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp/SKILL.md")
@@ -619,7 +627,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Route (vendor, driver, uma, arch, model_features, os, symptom) to exact skills/common and skills/platforms paths.",
     )
     p.add_argument("--vendor", default="auto", help=f"Hardware vendor ({', '.join(VALID_VENDORS)}).")
-    p.add_argument("--driver", default="auto", help="Backend/driver (cuda, metal, hip, vulkan, sycl, webgpu, qnn, cpu).")
+    p.add_argument("--driver", default="auto", help="Backend/driver (cuda, metal, hip, vulkan, sycl, webgpu, qnn, npu, hetero, cpu).")
     p.add_argument("--uma", action="store_true", help="Set when running on Unified Memory (Apple, Strix Halo, Spark, Tegra, SoC).")
     p.add_argument("--arch", default="", help="Microarchitecture string (e.g. sm100, sm120, gfx1151, gfx1201, m5, xe2, spr, zen5, rv64gcv).")
     p.add_argument(
