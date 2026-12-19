@@ -25,6 +25,8 @@ The key/value (KV) cache stores prior attention keys and values. Per-layer embed
 
 Use the [backend and buffer cookbook](references/npu-backends-and-zero-copy-matrix.md) for layout, fences and vendor details. Pair with [liveness and arenas](../../../skills/common/liveness-safe-graph-fusion-and-arenas/SKILL.md) and [KV caching](../../../skills/common/radix-kv-prefix-and-swa-caching/SKILL.md).
 
+For Apple Neural Engine, [verify placement and price each shape](references/ane-placement-and-state.md) with batched controls, output consumption and retained KV buffers across context changes.
+
 ## Quantitative Crossovers & Equations
 
 | Decision | Calculate and measure |
