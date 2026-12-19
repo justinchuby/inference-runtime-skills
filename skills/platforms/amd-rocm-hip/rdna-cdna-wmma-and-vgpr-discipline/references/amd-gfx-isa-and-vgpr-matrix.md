@@ -182,3 +182,63 @@ Use five correctness classes: element-wise nonfinite classification, repeated-ru
 Then measure end-to-end before shipping. TensorFold `#3305` saw `+3.4–5.9%` in 3–4-row kernels but `-2.3–3.2%` two-stream because draft depth/acceptance changed. Record prompt time and verification acceptance, not only kernel cycles.
 Strix Halo and RDNA3 may benefit from a supported Vulkan 1.4 path when HIP availability or performance is unsuitable; see the [Vulkan platform skill](../../../vulkan-intel-xpu-webgpu/vulkan-coopmat-command-batching-and-tp/SKILL.md) rather than applying Vulkan compiler fixes to HIP.
 Source corpus: [TensorFold forensics](../../../../../docs/forensics/tensorfold.md), [llama.cpp forensics](../../../../../docs/forensics/llama-cpp.md), [Strata and RustingStrata forensics](../../../../../docs/forensics/strata-and-rustingstrata.md), [kernel and verification synthesis](../../../../../docs/cross-pollination/tensorfold-verification-pdl-and-fsr.md), [Wave 3 synthesis](../../../../../docs/cross-pollination/wave3-14-runtime-synthesis.md).
+
+## 7. Select an inference experiment by deployment
+
+Log the GPU target, driver, ROCm or graphics stack, kernel provider, weight packing, context distribution and concurrency.
+Use matched prompts, forced tokens and identical expert routing for timing.
+Keep tuning and profiler instrumentation out of the final timed runs.
+
+### Instinct servers
+
+**First identify the executed implementation.** The [ROCm vLLM V1 guide](https://rocm.docs.amd.com/projects/ai-ecosystem/en/latest/optimization/vllm-v1-optimization.html) distinguishes attention implementations by architecture, attention type and head size.
+Record the observed prefill and decode kernel names independently.
+Sweep a supported head size and a fallback case, keeping each case paired with its own reference.
+A global AITER switch can change several operations together.
+Isolate attention, normalization and MoE choices where the runtime permits and record the remaining coupled changes.
+
+**Tune actual library calls.** Use the [hipBLASLt offline tuning workflow](https://rocm.docs.amd.com/projects/hipBLASLt/en/latest/how-to/how-to-use-hipblaslt-offline-tuning.html) only after confirming the hot operation calls hipBLASLt.
+Packed custom kernels need their own timing path.
+
+1. Collect a representative trace with `HIPBLASLT_LOG_MASK=32` on a compatible build. Rank problems by cumulative time. Include single-row decode, verifier widths, prefill tails and routed expert row counts.
+2. Replay emitted `hipblaslt-bench` problems with original transpose, strides, workspace budget, dtypes and epilogue. Rotate buffers to avoid measuring only cache-resident inputs.
+3. Isolate results by GPU and library build. The documented bench-generated rows can match problems with differing strides, epilogues or devices. Keep a richer external manifest and test for collisions.
+4. Replay the candidate with `HIPBLASLT_TUNING_OVERRIDE_FILE` on compatible versions. Confirm the selected solution. Test two equal-MNK problems with different leading dimensions and compare numerical outputs and latency to the heuristic.
+5. If the lookup cannot distinguish conflicting winners, omit the override for that family. Retest unseen shapes and the served mix before shipping.
+
+**Price collectives by message size.** For tensor parallel inference, histogram actual bytes and exposed wait per collective and rank.
+At fixed rank count, compare the existing RCCL or custom path against supported Quick Reduce modes on applicable MI300-class systems.
+Start with floating point. Check for BF16 to FP16 conversion even in a floating-point run.
+Evaluate quantized reductions separately with outlier inputs, long forced continuations and task quality gates.
+Include reserved scratch in the KV budget and remeasure maximum concurrency.
+A larger message win can disappear if fewer requests fit in memory.
+Report the slowest rank and end-to-end latency at both interactive and saturated load.
+
+### Radeon discrete GPUs
+
+Use the [GPUOpen occupancy guide](https://gpuopen.com/learn/occupancy-explained/) to distinguish resource limits from lack of runnable work.
+On a supported Vulkan or DirectX capture, inspect the dominant compute dispatch in Radeon GPU Profiler.
+For HIP, use a profiler supporting the exact architecture and inspect the compiled kernel resources.
+Record workgroups, wave size, VGPR allocation, LDS, scratch traffic, achieved occupancy and elapsed time.
+
+- Too few workgroups at one row? Try splitting the reduction and include the final merge in the measurement.
+- Register limited? Shorten the live range of unpacked weights or reduce unroll. Verify that the resource change admits another wave and check for spills.
+- More resident waves but slower execution? Compare cache misses and memory traffic. Keep the faster full dispatch including reductions.
+- Near the local memory budget? Hold kernel choices fixed and sweep offloaded layers and KV capacity. Track migrations and host transfers alongside p95 token latency.
+
+Compare HIP and Vulkan only where both support the same model semantics.
+Report different quantization layouts, fused attention coverage and actual offload counts.
+Attribute differences to the complete tested paths until a matched kernel experiment isolates the cause.
+
+### Ryzen integrated GPUs
+
+The [Linux RDNA 3.5 system guide](https://rocm.docs.amd.com/en/docs-10.1.0/reference/system-optimization/rdna3-5.html) describes reserved VRAM and flexible GTT mappings on shared-memory APUs.
+Record the kernel, firmware reservation, GTT limit and available system RAM.
+Treat mapping limits and physical memory as separate constraints.
+Avoid summing overlapping CPU and GPU views as independent capacity.
+
+1. At fixed weights and context, compare GPU execution alone with simultaneous CPU tokenization or expert work.
+2. Track shared memory bandwidth, page faults, resident bytes and clocks across sustained runs. Repeat with the CPU work serialized.
+3. Increase context at fixed batch, then batch at fixed context. Identify the first allocation failure or tail-latency jump and record free system memory at that point.
+4. Test an explicit copy against a compatible shared mapping. Verify the writer fence and the next consumer's values on every reuse.
+5. Keep firmware and OS configuration fixed during kernel comparisons. Treat any system configuration experiment separately and scope it to the tested OS and driver.
