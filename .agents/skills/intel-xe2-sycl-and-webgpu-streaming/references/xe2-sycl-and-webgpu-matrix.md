@@ -172,6 +172,16 @@ Before trying a handoff, enumerate KV and recurrent owners, dtypes, strides, pos
 Compare the first continuation after migration against a single-device replay, including a partial final chunk.
 If the runtime cannot export the required state, keep that request on one device and test independent request routing.
 
+### OpenVINO regression fixtures
+
+- **Partition contraction.** Give A → B → C affinities X → Y → X. Merging both X nodes into one execution unit would create X → Y → X at the partition level. Verify topological order after grouping, including shared constants and fan-out. Count distinct producer ports, consumer edges and measured transfers separately.
+- **Concurrent specialization.** Send two first requests for the same new shape. If the generic kernel cannot serve the actual layout and fused epilogue, keep a single synchronous build for the key. Otherwise test background compilation under load. Check duplicate compilation, output parity and scratch ownership.
+- **Quantized projections.** The [pinned GPU selector](https://github.com/openvinotoolkit/openvino/blob/cff7a63ade9298e22945708cc400a7f461a64570/src/plugins/intel_gpu/src/graph/primitive_inst.cpp#L1857-L1877) disables the fully connected async candidate for compressed i4/u4 weights when the product of input extents before the final axis differs from one. Check one and multiple effective rows separately before assuming a warmup miss.
+- **Prefix reuse.** Treat the local common prefix as a proposal. Continue only from the length accepted by the compiled backend for this turn. Test a shorter grant, zero grant, failure and retry against full replay.
+- **Padded recurrence.** For a matched update S′ = exp(g) S + b U with finite U, a padded step needs g=0 and b=0. Preserve convolution history immediately before the first valid input for left padding. Compare a partial second chunk against an unpadded continuation with nonzero history. Include an unmasked negative control.
+
+See the [OpenVINO and GenAI source history](../../../../docs/forensics/openvino-gpu-npu-hetero.md) for the individual fixes and the limits of the state rewrites.
+
 ## 7. WebGPU: stream by byte offset, not by whole file
 
 Wasm32 can address at most 4 GiB; usable linear memory is often smaller. Loading a 3 GB file into Wasm and uploading another 3 GB to the GPU looks like one model but temporarily owns two copies. A bounded loader splits the source span, not the model graph's tensor semantics.

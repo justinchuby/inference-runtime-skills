@@ -242,3 +242,43 @@ Avoid summing overlapping CPU and GPU views as independent capacity.
 3. Increase context at fixed batch, then batch at fixed context. Identify the first allocation failure or tail-latency jump and record free system memory at that point.
 4. Test an explicit copy against a compatible shared mapping. Verify the writer fence and the next consumer's values on every reuse.
 5. Keep firmware and OS configuration fixed during kernel comparisons. Treat any system configuration experiment separately and scope it to the tested OS and driver.
+
+## 8. Transfer the dispatch rules, then recalibrate
+
+### Route attention in two decisions
+
+1. Count query blocks × KV heads for the unsplit grid. Sweep active sequences and maximum visible keys independently. For ragged batches include a single long outlier. Record maximum lengths and useful lengths.
+2. Compare unsplit time with the split producer **plus** workspace writes, reduction and result conversion. A small grid may benefit from KV splitting. Added heads or requests can remove that benefit at the same context length.
+3. Profile the merge itself. For an underfilled merge compare partitioning the value dimension against a full-width reduction. Check empty partitions and unequal softmax maxima. Combine partial outputs using the corresponding log-sum-exp weights.
+4. For paged attention, validate the reader and the merge independently. Use shuffled physical pages at lengths 15/16/17 and 31/32/33 with 16-row pages. Check speculative table reads before masking. Reject invalid geometry before issuing a load.
+5. For grouped queries, count distinct KV heads when estimating reuse. Index each group by the full number of query heads per KV head even if the inner loop handles only a subset.
+
+The [AITER investigation](../../../../docs/forensics/amd-aiter-hipblaslt.md) has separate Radeon and Instinct fixtures. One threshold counts keys and another counts sequence-head pairs.
+The [CK and rocWMMA investigation](../../../../docs/forensics/amd-ck-rocwmma.md) covers tile eligibility, reduction constraints, overflow semantics and test exclusions.
+
+### Check routing skew and two-stage MoE
+
+Use the [tile fill estimator](../scripts/expert_tile_fill.py) from this skill directory.
+Supply a JSON array containing the post-routing row count for every local expert in a single dispatch, including zeros.
+
+```sh
+printf '%s\n' '[29,1,1,1]' > counts.json
+python3 scripts/expert_tile_fill.py counts.json --tiles 4 8 16
+```
+
+With eight-row tiles this trace wastes 24 slots. A balanced [8,8,8,8] trace with the same mean wastes none.
+The estimator assumes independent padding, skips empty experts and estimates row slots only.
+If a kernel mixes experts within tiles or always schedules empty slots, measure its actual work distribution instead.
+Compare against the [HIP and Vulkan cases](../../../../docs/forensics/amd-client-dispatch.md) with fixed routing and unchanged result reduction.
+
+Check both stages of each tuned pair. Poison unused intermediate columns and run widths immediately below, at and above the physical tile size.
+Prove that every stage-two read sees an initialized value under all eligible layout and fallback combinations.
+A zero weight multiplied by a NaN still produces a NaN.
+
+### Expire tuning data safely
+
+Include ISA, wave size, driver, library build, problem layout, epilogue and workspace limit in the replay manifest.
+Check the kernel name and support predicates when replaying a numeric solution index.
+Separate incomplete searches from completed runs and report the number of valid timed probes.
+Graph capture may skip exploration. Validate capture and replay separately.
+Revisit partial searches only when reuse can recover the extra cost.
