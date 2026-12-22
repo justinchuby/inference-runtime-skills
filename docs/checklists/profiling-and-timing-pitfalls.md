@@ -119,6 +119,7 @@ Never collapse an inference run into a single "tokens/sec" number. Report five d
 | **5. Peak / Backed Memory (`GiB`)** | Peak physical RSS + device HBM/UMA + DMA-BUF high-water | Measuring steady-state VRAM while ignoring a `2.5×` startup repack spike that OOMs edge devices |
 
 - [ ] **P7.1 · Explicitly control and label Cold vs. Warm OS Page Cache (`llama.cpp #33490`):** Running an `mmap` or NVMe MoE benchmark twice in a row serves Run 2 from **RAM page cache (`50–200 GB/s`)** instead of NVMe (`3–7 GB/s`)! In `llama.cpp #33490`, switching load/I/O paths delivered a **2.69× cold-cache speedup** alongside a **0.52× warm-cache regression**. Flush caches before every cold trial (`sync && echo 3 | sudo tee /proc/sys/vm/drop_caches` on Linux; `sudo purge` on macOS) and record **both** cohorts.
+- [ ] **P7.2 · Label the source and denominator of streamed throughput:** Prefer engine timings and committed token counts. Final usage can correct client token estimates, but not the timing of individual tokens in coalesced chunks. State the prefix-cache hit count, keep aggregate throughput over one wall interval separate from per-request decode and peak-window rate, and label request-to-first-output estimates as client-side. See the [Nibbler App benchmark audit](../forensics/nibbler-app.md#separate-engine-timings-from-client-estimates).
 
 ---
 
