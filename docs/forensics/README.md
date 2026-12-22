@@ -34,6 +34,7 @@ This directory preserves the **11 primary commit-history forensic investigations
 
 - [MTPLX source](mtplx.md) and [commit history](mtplx-commit-history.md) · Native speculative round ownership, accepted-prefix replay, and small-width verifier parity.
 - [BaseRT source](basert.md) and [commit history](basert-history.md) · Packed-weight provenance, negotiated resume position, and the public Metal reload contract.
+- [Nibbler App control plane](nibbler-app.md) · Shared-memory startup plans, process handoff, binary capability negotiation, streaming benchmark boundaries, and artifact installation.
 
 ## Companion Cross-Pollination, Checklists & Visual Routers
 
