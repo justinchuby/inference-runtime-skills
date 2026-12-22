@@ -1,6 +1,6 @@
 # Nibbler App: supervising local inference on a shared-memory desktop
 
-[Nibbler App](https://github.com/HelgeMagnusKeck/Nibbler-App/blob/afeb40c4c541dc56976a1a865af3982cbd8fc6be/README.md#L1-L16) installs, configures, and supervises separate inference servers for Qwen4-35B-A3B and Mistral 5 Nano on RTX/DGX Spark. The app does not execute kernels. This source audit is pinned to [`afeb40c4`](https://github.com/HelgeMagnusKeck/Nibbler-App/commit/afeb40c4c541dc56976a1a865af3982cbd8fc6be); it does not reproduce the upstream speed figures or establish engine parity.
+[Nibbler App](https://github.com/HelgeMagnusKeck/Nibbler-App/blob/afeb40c4c541dc56976a1a865af3982cbd8fc6be/README.md#L1-L16) installs, configures, and supervises separate inference servers for Qwen4-35B-A3B and Mistral 5 Nano on RTX/DGX Spark. The app does not execute kernels; see [why the Qwen inference server is fast](nibbler-throughput.md) for the comparison with llama.cpp and Basalt. This app source audit is pinned to [`afeb40c4`](https://github.com/HelgeMagnusKeck/Nibbler-App/commit/afeb40c4c541dc56976a1a865af3982cbd8fc6be).
 
 ## Plan for the memory state at launch
 
